@@ -190,9 +190,24 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
             observer.onError(e);
         } catch (RuntimeException e) {
             observer.onError(Status.INTERNAL
-                    .withDescription(e.getMessage() == null ? "Query failed" : e.getMessage())
+                    .withDescription(describe(e))
                     .withCause(e)
                     .asRuntimeException());
         }
+    }
+
+    /**
+     * The exception's message followed by each cause's first line, so a wrapped SQL failure
+     * carries the Postgres error text instead of stopping at "Failed to query GTFS data".
+     */
+    private static String describe(Throwable e) {
+        var message = new StringBuilder(e.getMessage() == null ? "Query failed" : e.getMessage());
+        for (var cause = e.getCause(); cause != null; cause = cause.getCause()) {
+            var detail = cause.getMessage();
+            if (detail != null && !detail.isBlank()) {
+                message.append(": ").append(detail.lines().findFirst().orElse("").trim());
+            }
+        }
+        return message.toString();
     }
 }

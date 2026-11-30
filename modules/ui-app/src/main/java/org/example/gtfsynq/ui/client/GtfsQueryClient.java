@@ -260,7 +260,9 @@ public class GtfsQueryClient {
             case UNAVAILABLE -> translate("error.api.unavailable");
             case DEADLINE_EXCEEDED -> translate("error.api.deadline", deadlineSeconds);
             case INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION -> description(e, translate("error.api.rejected"));
-            default -> translate("error.api.status", e.getStatus().getCode());
+            // INTERNAL and the rest: the API puts the failure's detail in the status description,
+            // so show it instead of the bare code.
+            default -> description(e, translate("error.api.status", e.getStatus().getCode()));
         };
     }
 
