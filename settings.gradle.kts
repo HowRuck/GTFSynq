@@ -19,11 +19,11 @@ pluginManagement {
         }
         // Backstop for CI runners whose Maven mirror replaces mavenCentral() and has not
         // cached a freshly bumped artifact yet: fall through to real Central. Declared last
-        // so the mirror stays the primary source, and under the canonical Central URL so a
+        // so the mirror stays the primary source, and under the repo1.maven.org host (the runner appears to rewrite repo.maven.apache.org too) so a
         // mirror rewrite of mavenCentral() does not rewrite this one too.
         maven {
             name = "mavenCentralFallback"
-            url = uri("https://repo.maven.apache.org/maven2")
+            url = uri("https://repo1.maven.org/maven2")
         }
     }
 }
@@ -52,11 +52,11 @@ dependencyResolutionManagement {
         }
         // Backstop for CI runners whose Maven mirror replaces mavenCentral() and has not
         // cached a freshly bumped artifact yet: fall through to real Central. Declared last
-        // so the mirror stays the primary source, and under the canonical Central URL so a
+        // so the mirror stays the primary source, and under the repo1.maven.org host (the runner appears to rewrite repo.maven.apache.org too) so a
         // mirror rewrite of mavenCentral() does not rewrite this one too.
         maven {
             name = "mavenCentralFallback"
-            url = uri("https://repo.maven.apache.org/maven2")
+            url = uri("https://repo1.maven.org/maven2")
         }
     }
 }
