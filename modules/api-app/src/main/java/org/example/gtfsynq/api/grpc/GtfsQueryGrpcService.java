@@ -189,10 +189,8 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
             // A query can choose its own status, for example NOT_FOUND for a row that just expired.
             observer.onError(e);
         } catch (RuntimeException e) {
-            observer.onError(Status.INTERNAL
-                    .withDescription(describe(e))
-                    .withCause(e)
-                    .asRuntimeException());
+            observer.onError(
+                    Status.INTERNAL.withDescription(describe(e)).withCause(e).asRuntimeException());
         }
     }
 
@@ -205,7 +203,8 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
         for (var cause = e.getCause(); cause != null; cause = cause.getCause()) {
             var detail = cause.getMessage();
             if (detail != null && !detail.isBlank()) {
-                message.append(": ").append(detail.lines().findFirst().orElse("").trim());
+                message.append(": ")
+                        .append(detail.lines().findFirst().orElse("").trim());
             }
         }
         return message.toString();

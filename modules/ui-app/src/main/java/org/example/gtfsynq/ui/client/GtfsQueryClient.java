@@ -262,7 +262,8 @@ public class GtfsQueryClient {
             case INVALID_ARGUMENT, NOT_FOUND, FAILED_PRECONDITION -> description(e, translate("error.api.rejected"));
             // INTERNAL and the rest: the API puts the failure's detail in the status description,
             // so show it instead of the bare code.
-            default -> description(e, translate("error.api.status", e.getStatus().getCode()));
+            default ->
+                description(e, translate("error.api.status", e.getStatus().getCode()));
         };
     }
 
