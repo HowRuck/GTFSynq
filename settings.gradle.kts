@@ -21,12 +21,13 @@ pluginManagement {
         // every repository on repo.maven.apache.org, repo1.maven.org or the Google Central
         // mirror to cache.avrea.com, and Gradle then drops the duplicates, so a freshly
         // published artifact the mirror has not cached yet cannot fall through to Central.
-        // The trailing dot makes the host a fully qualified name: it is still Maven Central
-        // but no longer matches the runner's rewrite regex. Declared last so the mirror
+        // The explicit :443 port keeps it on Maven Central
+        // (a trailing dot fails Java TLS hostname checks) but no longer matches the runner's
+        // rewrite regex, which expects "/" right after the host. Declared last so the mirror
         // stays the primary source.
         maven {
             name = "mavenCentralFallback"
-            url = uri("https://repo.maven.apache.org./maven2")
+            url = uri("https://repo.maven.apache.org:443/maven2")
         }
     }
 }
@@ -57,12 +58,13 @@ dependencyResolutionManagement {
         // every repository on repo.maven.apache.org, repo1.maven.org or the Google Central
         // mirror to cache.avrea.com, and Gradle then drops the duplicates, so a freshly
         // published artifact the mirror has not cached yet cannot fall through to Central.
-        // The trailing dot makes the host a fully qualified name: it is still Maven Central
-        // but no longer matches the runner's rewrite regex. Declared last so the mirror
+        // The explicit :443 port keeps it on Maven Central
+        // (a trailing dot fails Java TLS hostname checks) but no longer matches the runner's
+        // rewrite regex, which expects "/" right after the host. Declared last so the mirror
         // stays the primary source.
         maven {
             name = "mavenCentralFallback"
-            url = uri("https://repo.maven.apache.org./maven2")
+            url = uri("https://repo.maven.apache.org:443/maven2")
         }
     }
 }
