@@ -9,7 +9,7 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
         // The Vaadin Gradle plugin is published to the prerelease repository
-        // alongside the platform it builds (25.4 is an alpha).
+        // alongside the platform it builds (25.4 is a pre-release).
         maven {
             name = "vaadinPrereleases"
             url = uri("https://maven.vaadin.com/vaadin-prereleases")
@@ -46,7 +46,7 @@ plugins {
 dependencyResolutionManagement {
     repositories {
         mavenCentral()
-        // Vaadin prereleases (the UI is built on a 25.4 alpha).
+        // Vaadin prereleases (the UI is built on a 25.4 pre-release).
         maven {
             name = "vaadinPrereleases"
             url = uri("https://maven.vaadin.com/vaadin-prereleases")

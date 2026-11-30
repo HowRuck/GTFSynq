@@ -110,19 +110,6 @@ jobs:
       - name: set-up-gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # Temporary diagnostic: show how the Avrea runner rewrites Maven repositories.
-      - name: dump-runner-maven-config
-        if: matrix.app == 'ui-app'
-        run: |
-          set +e
-          echo "--- ~/.avrea-github-job-started.sh"; cat /home/runner/.avrea-github-job-started.sh
-          echo "--- gradle init scripts"; ls -la /home/runner/.gradle/init.d/ 2>&1
-          for f in /home/runner/.gradle/init.d/* /home/runner/.gradle/init.gradle /home/runner/.gradle/gradle.properties; do
-            [ -f "$f" ] && { echo "=== $f"; cat "$f"; }
-          done
-          echo "--- env"; env | grep -iE 'maven|mirror|avrea|gradle' | sed -E 's/(token|password|secret)=.*/\1=***/I'
-          echo "--- /etc/gradle*, ~/.m2"; ls -la /etc/gradle* /home/runner/.m2 2>&1; cat /home/runner/.m2/settings.xml 2>&1
-
       - name: cache-vaadin-toolchain-and-pnpm-store
         # Vaadin downloads its own Node/pnpm toolchain and frontend packages.
         if: matrix.app == 'ui-app'
