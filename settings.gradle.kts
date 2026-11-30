@@ -17,13 +17,16 @@ pluginManagement {
                 includeGroupByRegex("com\\.vaadin.*")
             }
         }
-        // Backstop for CI runners whose Maven mirror replaces mavenCentral() and has not
-        // cached a freshly bumped artifact yet: fall through to real Central. Declared last
-        // so the mirror stays the primary source, and under the repo1.maven.org host (the runner appears to rewrite repo.maven.apache.org too) so a
-        // mirror rewrite of mavenCentral() does not rewrite this one too.
+        // Backstop for Avrea CI runners. Their ~/.gradle/init.d/avrea-mirror.gradle rewrites
+        // every repository on repo.maven.apache.org, repo1.maven.org or the Google Central
+        // mirror to cache.avrea.com, and Gradle then drops the duplicates, so a freshly
+        // published artifact the mirror has not cached yet cannot fall through to Central.
+        // The trailing dot makes the host a fully qualified name: it is still Maven Central
+        // but no longer matches the runner's rewrite regex. Declared last so the mirror
+        // stays the primary source.
         maven {
             name = "mavenCentralFallback"
-            url = uri("https://repo1.maven.org/maven2")
+            url = uri("https://repo.maven.apache.org./maven2")
         }
     }
 }
@@ -50,13 +53,16 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.vaadin.*")
             }
         }
-        // Backstop for CI runners whose Maven mirror replaces mavenCentral() and has not
-        // cached a freshly bumped artifact yet: fall through to real Central. Declared last
-        // so the mirror stays the primary source, and under the repo1.maven.org host (the runner appears to rewrite repo.maven.apache.org too) so a
-        // mirror rewrite of mavenCentral() does not rewrite this one too.
+        // Backstop for Avrea CI runners. Their ~/.gradle/init.d/avrea-mirror.gradle rewrites
+        // every repository on repo.maven.apache.org, repo1.maven.org or the Google Central
+        // mirror to cache.avrea.com, and Gradle then drops the duplicates, so a freshly
+        // published artifact the mirror has not cached yet cannot fall through to Central.
+        // The trailing dot makes the host a fully qualified name: it is still Maven Central
+        // but no longer matches the runner's rewrite regex. Declared last so the mirror
+        // stays the primary source.
         maven {
             name = "mavenCentralFallback"
-            url = uri("https://repo1.maven.org/maven2")
+            url = uri("https://repo.maven.apache.org./maven2")
         }
     }
 }
