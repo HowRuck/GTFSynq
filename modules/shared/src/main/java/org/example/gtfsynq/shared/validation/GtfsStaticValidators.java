@@ -24,8 +24,10 @@ import org.example.gtfsynq.shared.validation.GtfsStaticRows.TripRow;
  * that the reference marks optional-but-closed are enforced; purely cosmetic notices are not.
  *
  * <p>Validators are static and thread-safe, allocate nothing per row, and are built once at class
- * initialization. YAVI accumulates violations rather than failing fast, so every predicate here is
- * null-safe: an absent cell must be rejected by the predicate, not throw.
+ * initialization. YAVI accumulates violations rather than failing fast, and it treats a {@code null}
+ * value as valid without calling the predicate ({@code NullAs.VALID}), so an absent optional cell
+ * passes on its own: no predicate here guards against {@code null}, it only has to handle the value
+ * YAVI passes it.
  */
 public final class GtfsStaticValidators {
 
@@ -213,17 +215,18 @@ public final class GtfsStaticValidators {
             .build();
 
     /**
-     * Applies a predicate to non-blank cells only, so an absent optional field is valid.
+     * Applies a predicate to present cells only, so an absent optional field is valid.
      *
-     * <p>Every predicate passed here must reject the empty string itself; the null guard is the only
-     * thing this wrapper adds.
+     * <p>YAVI already skips a constraint's predicates for a {@code null} value, so this wrapper only
+     * attaches the message key and format; every predicate passed here must reject the empty string
+     * itself.
      */
     private static <T> CharSequenceConstraint<T, String> whenPresent(
             CharSequenceConstraint<T, String> constraint,
             Predicate<String> predicate,
             String messageKey,
             String message) {
-        return constraint.predicate(v -> v == null || predicate.test(v), messageKey, message);
+        return constraint.predicate(predicate, messageKey, message);
     }
 
     /** Constrains a cell to the given closed set of values; absent cells are valid. */
@@ -285,9 +288,6 @@ public final class GtfsStaticValidators {
      * mistyped code such as {@code 9999} is still rejected rather than silently accepted.
      */
     private static boolean isRouteType(String value) {
-        if (value == null) {
-            return false;
-        }
         if (ROUTE_TYPES.contains(value)) {
             return true;
         }

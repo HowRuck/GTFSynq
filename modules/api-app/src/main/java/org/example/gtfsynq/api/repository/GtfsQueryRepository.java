@@ -316,41 +316,7 @@ public class GtfsQueryRepository {
             String kind,
             String sort,
             String direction) {
-        // A feed may describe several agencies, so they are aggregated into one array beside the
-        // feed's row instead of widening the page by one row per agency.
-        String rows = """
-            SELECT f.feed_id::text, f.sha256, f.bucket, f.object_key, f.source_url,
-                   f.object_etag, f.source_etag, f.source_last_modified, f.size_bytes,
-                   f.ingested_at, f.loaded_at, a.agency_names,
-                   'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at
-            FROM static_feeds f
-            LEFT JOIN LATERAL (
-                SELECT last_status, last_polled_at
-                FROM feed_poll_state
-                WHERE kind = 'static' AND feed_id = f.feed_id::text
-                ORDER BY last_polled_at DESC
-                LIMIT 1
-            ) p ON TRUE
-            LEFT JOIN LATERAL (
-                SELECT array_agg(agency_name ORDER BY agency_id) AS agency_names
-                FROM static_agency
-                WHERE feed_id = f.feed_id
-            ) a ON TRUE
-            """;
-        // Polled GTFS-RT feeds have no stored archive: bucket and object key are empty, sha256 is the
-        // digest of the last body, ingested_at is the last poll that brought a new body and loaded_at
-        // the last poll of any outcome.
-        if (includeRealtime || "realtime".equals(kind)) {
-            rows += """
-                UNION ALL
-                SELECT r.feed_id, COALESCE(r.sha256, ''), '', '', r.source_url,
-                       NULL, r.source_etag, r.source_last_modified, r.size_bytes,
-                       COALESCE(r.last_changed_at, r.last_polled_at), r.last_polled_at, NULL::text[],
-                       'realtime', r.last_status::text, r.last_polled_at
-                FROM feed_poll_state r
-                WHERE r.kind = 'realtime'
-                """;
-        }
+        String rows = feedRows(includeRealtime, kind);
 
         List<String> conditions = new ArrayList<>();
         List<Object> parameters = new ArrayList<>();
@@ -391,6 +357,53 @@ public class GtfsQueryRepository {
                         rs.getString("kind"),
                         rs.getString("poll_status"),
                         rs.getObject("last_polled_at", OffsetDateTime.class)));
+    }
+
+    /**
+     * The rows the feed list pages over: the static archive rows, plus the polled realtime feeds
+     * when they are asked for.
+     *
+     * @param includeRealtime whether realtime feeds are listed even when no kind filter asks for them
+     * @param kind the requested feed kind, or {@code null} to leave it unfiltered
+     * @return the row source the page and count queries both select from
+     */
+    private static String feedRows(boolean includeRealtime, String kind) {
+        // A feed may describe several agencies, so they are aggregated into one array beside the
+        // feed's row instead of widening the page by one row per agency.
+        String rows = """
+            SELECT f.feed_id::text, f.sha256, f.bucket, f.object_key, f.source_url,
+                   f.object_etag, f.source_etag, f.source_last_modified, f.size_bytes,
+                   f.ingested_at, f.loaded_at, a.agency_names,
+                   'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at
+            FROM static_feeds f
+            LEFT JOIN LATERAL (
+                SELECT last_status, last_polled_at
+                FROM feed_poll_state
+                WHERE kind = 'static' AND feed_id = f.feed_id::text
+                ORDER BY last_polled_at DESC
+                LIMIT 1
+            ) p ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT array_agg(agency_name ORDER BY agency_id) AS agency_names
+                FROM static_agency
+                WHERE feed_id = f.feed_id
+            ) a ON TRUE
+            """;
+        // Polled GTFS-RT feeds have no stored archive: bucket and object key are empty, sha256 is the
+        // digest of the last body, ingested_at is the last poll that brought a new body and loaded_at
+        // the last poll of any outcome.
+        if (includeRealtime || "realtime".equals(kind)) {
+            rows += """
+                UNION ALL
+                SELECT r.feed_id, COALESCE(r.sha256, ''), '', '', r.source_url,
+                       NULL, r.source_etag, r.source_last_modified, r.size_bytes,
+                       COALESCE(r.last_changed_at, r.last_polled_at), r.last_polled_at, NULL::text[],
+                       'realtime', r.last_status::text, r.last_polled_at
+                FROM feed_poll_state r
+                WHERE r.kind = 'realtime'
+                """;
+        }
+        return rows;
     }
 
     /**

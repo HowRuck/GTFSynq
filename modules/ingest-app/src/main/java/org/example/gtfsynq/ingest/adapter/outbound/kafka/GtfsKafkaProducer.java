@@ -27,9 +27,17 @@ public class GtfsKafkaProducer {
      * Writes the W3C trace context into record headers so downstream consumers
      * (e.g. {@code store-app}'s {@code @Incoming} listener) join this trace rather
      * than starting a detached root span.
+     *
+     * <p>{@link TextMapSetter#set} declares its carrier nullable, so a null carrier is
+     * part of the contract and has to be tolerated; with no record there is nowhere to
+     * put the field, and the context is dropped rather than failing the send.
      */
-    private static final TextMapSetter<Headers> HEADER_SETTER =
-            (headers, key, value) -> headers.add(key, value.getBytes(StandardCharsets.UTF_8));
+    private static final TextMapSetter<Headers> HEADER_SETTER = (headers, key, value) -> {
+        if (headers == null) {
+            return;
+        }
+        headers.add(key, value.getBytes(StandardCharsets.UTF_8));
+    };
 
     /**
      * Kafka producer for sending messages
