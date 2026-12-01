@@ -7,6 +7,12 @@
  * dark. Tokens are resolved through a hidden element because their values may
  * be light-dark() or color-mix() expressions, which a canvas cannot parse.
  *
+ * Series colours work the same way: the server writes a series as an Aura token
+ * reference (var(--aura-blue-text) and so on) instead of a fixed hex value, and
+ * the plugin below replaces that reference with the colour the active theme
+ * paints. One palette therefore lives in aura-theme.css and both colour schemes
+ * follow it.
+ *
  * Chart.js arrives as a global from the vaadin-chartjs-wrapper, not as an npm
  * import, so only the members used here are typed.
  */
@@ -94,8 +100,30 @@ interface ChartDefaults {
   };
 }
 
+interface ChartDataset {
+  borderColor?: unknown;
+  backgroundColor?: unknown;
+  pointBackgroundColor?: unknown;
+  pointBorderColor?: unknown;
+  [key: string]: unknown;
+}
+
+interface ChartData {
+  datasets: ChartDataset[];
+}
+
+interface ChartLike extends ChartInstance {
+  data: ChartData;
+}
+
+interface ChartPlugin {
+  id: string;
+  beforeUpdate: (chart: ChartLike) => void;
+}
+
 interface ChartConstructor {
   defaults: ChartDefaults;
+  register(plugin: ChartPlugin): void;
   getChart(canvas: HTMLCanvasElement): ChartInstance | undefined;
 }
 
@@ -112,7 +140,46 @@ const TEXT_TOKENS = ['--vaadin-text-color-secondary'] as const;
 
 const BORDER_TOKENS = ['--vaadin-border-color-secondary'] as const;
 
-function resolveColor(names: readonly string[], fallback: string): string {
+// Series colours are written by the server as token references, such as var(--aura-blue-text).
+const TOKEN_REFERENCE = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i;
+
+const SERIES_COLOR_KEYS = [
+  'borderColor',
+  'backgroundColor',
+  'pointBackgroundColor',
+  'pointBorderColor',
+] as const;
+
+type SeriesColorKey = (typeof SERIES_COLOR_KEYS)[number];
+
+// Opacity of the area filled under a single-series line.
+const FILL_ALPHA = 0.12;
+
+// The Kanso accent, used only if a token is missing from the theme.
+const SERIES_FALLBACK = '#4d699b';
+
+/**
+ * Reads a CSS colour through a canvas pixel, so a token that resolves to oklch() or color-mix() —
+ * which is how Aura expresses every palette colour — becomes the sRGB value Chart.js parses. The
+ * painted alpha is folded in, which keeps Aura's semi-transparent tokens semi-transparent.
+ */
+function toRgba(color: string, alpha: number): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) {
+    return color;
+  }
+  context.clearRect(0, 0, 1, 1);
+  context.fillStyle = color;
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue, painted] = context.getImageData(0, 0, 1, 1).data;
+  return `rgba(${red}, ${green}, ${blue}, ${(alpha * painted) / 255})`;
+}
+
+/** Resolves the first of `names` that the theme defines to an sRGB colour, or returns the fallback. */
+function resolveColor(names: readonly string[], fallback: string, alpha = 1): string {
   const root = getComputedStyle(document.documentElement);
   for (const name of names) {
     if (!root.getPropertyValue(name).trim()) {
@@ -125,10 +192,60 @@ function resolveColor(names: readonly string[], fallback: string): string {
     const resolved = getComputedStyle(probe).color;
     probe.remove();
     if (resolved) {
-      return resolved;
+      return toRgba(resolved, alpha);
     }
   }
   return fallback;
+}
+
+/**
+ * The token each dataset was written with. Keeping it lets a colour-scheme change resolve the
+ * colour again from the token instead of from the colour painted for the previous scheme.
+ */
+const datasetTokens = new WeakMap<ChartDataset, Partial<Record<SeriesColorKey, string>>>();
+
+function resolveDatasetColors(dataset: ChartDataset): void {
+  let tokens = datasetTokens.get(dataset);
+  if (!tokens) {
+    tokens = {};
+    for (const key of SERIES_COLOR_KEYS) {
+      const value = dataset[key];
+      const token = typeof value === 'string' ? TOKEN_REFERENCE.exec(value.trim())?.[1] : undefined;
+      if (token) {
+        tokens[key] = token;
+      }
+    }
+    datasetTokens.set(dataset, tokens);
+  }
+  for (const key of SERIES_COLOR_KEYS) {
+    const token = tokens[key];
+    if (!token) {
+      continue;
+    }
+    dataset[key] = resolveColor([token], SERIES_FALLBACK, key === 'backgroundColor' ? FILL_ALPHA : 1);
+  }
+}
+
+// Chart.js reads dataset colours as it draws, which is after this hook, so the references are
+// replaced before the first draw and again on every update, including the one after a
+// colour-scheme change.
+const auraSeriesColors: ChartPlugin = {
+  id: 'gtfsynqAuraSeriesColors',
+  beforeUpdate(chart: ChartLike): void {
+    for (const dataset of chart.data.datasets) {
+      resolveDatasetColors(dataset);
+    }
+  },
+};
+
+let seriesColorsRegistered = false;
+
+function registerSeriesColors(chart: ChartConstructor): void {
+  if (seriesColorsRegistered) {
+    return;
+  }
+  chart.register(auraSeriesColors);
+  seriesColorsRegistered = true;
 }
 
 function apply(): void {
@@ -136,6 +253,7 @@ function apply(): void {
   if (!chart) {
     return;
   }
+  registerSeriesColors(chart);
 
   const defaults = chart.defaults;
   const text = resolveColor(TEXT_TOKENS, '#666666');
