@@ -516,6 +516,11 @@ vaadin-grid::part(active-trip first-column-cell) {
     color: var(--vaadin-text-color-disabled);
 }
 
+/* The marker circle is smaller than the default icon box, so the glyph is scaled to fit it. */
+.trip-timeline-icon {
+    --vaadin-icon-size: 0.8rem;
+}
+
 .trip-timeline-row.reached .trip-timeline-marker {
     border-color: var(--aura-green-text);
     color: var(--aura-green-text);

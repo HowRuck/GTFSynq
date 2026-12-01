@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Chart.js draws on a canvas, so it cannot inherit CSS custom properties. The defaults for
  * text, grid, ticks and font are applied by {@code metrics-chart-theme.ts}, which resolves them
- * from the Aura/Lumo theme tokens before a chart is built and refreshes them when the browser
+ * from the Aura theme tokens before a chart is built and refreshes them when the browser
  * switches between light and dark.
  */
 @JsModule("./metrics-chart-theme.ts")

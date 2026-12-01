@@ -1,5 +1,5 @@
 /*
- * Applies the Aura/Lumo theme to Chart.js charts.
+ * Applies the Aura theme to Chart.js charts.
  *
  * Chart.js draws on a canvas and cannot inherit CSS custom properties, so the
  * text, grid, tick and font defaults are resolved from the theme tokens before a
@@ -106,13 +106,11 @@ interface ChartThemeWindow extends Window {
 
 const chartWindow = window as ChartThemeWindow;
 
-const TEXT_TOKENS = [
-  '--vaadin-text-color-secondary',
-  '--lumo-secondary-text-color',
-  '--lumo-body-text-color',
-] as const;
+// Aura tokens only: the console runs Aura, which defines the --vaadin-* base tokens and no
+// --lumo-* ones.
+const TEXT_TOKENS = ['--vaadin-text-color-secondary'] as const;
 
-const BORDER_TOKENS = ['--vaadin-border-color-secondary', '--lumo-contrast-20pct'] as const;
+const BORDER_TOKENS = ['--vaadin-border-color-secondary'] as const;
 
 function resolveColor(names: readonly string[], fallback: string): string {
   const root = getComputedStyle(document.documentElement);

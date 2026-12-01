@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { themeColor } from './map-basemap';
 import aerialLiftIcon from './icons/transit-aerial-lift.svg?raw';
 import busIcon from './icons/transit-bus.svg?raw';
 import ferryIcon from './icons/transit-ferry.svg?raw';
@@ -153,10 +154,17 @@ function drawToImageData(image: HTMLImageElement): ImageData | undefined {
 }
 
 function svgDataUrl(markup: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(whiteGlyph(markup))}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(tintedGlyph(markup))}`;
 }
 
-/** The glyphs ship black; the marker's coloured circle supplies the background, so it is white. */
-function whiteGlyph(markup: string): string {
-  return markup.replace('<svg ', '<svg fill="#ffffff" ');
+/**
+ * The glyphs ship black; the marker's coloured circle supplies the background, so the glyph takes
+ * the theme's background colour. That keeps the contrast in both schemes: the delay-coloured
+ * points are dark in light mode and bright in dark mode, and the background colour is the
+ * opposite of each. Resolved per install, because a theme switch drops the rasterised images and
+ * the next install re-creates them.
+ */
+function tintedGlyph(markup: string): string {
+  const fill = themeColor(['--vaadin-background-color'], '#ffffff');
+  return markup.replace('<svg ', `<svg fill="${fill}" `);
 }

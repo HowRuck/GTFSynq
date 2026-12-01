@@ -3,12 +3,10 @@ package org.example.gtfsynq.ui.component;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.badge.BadgeVariant;
-import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.format.UiFormat;
@@ -91,20 +89,6 @@ public final class UiComponents {
         var span = new Span(UiFormat.elideId(value));
         span.setTitle(UiFormat.text(value));
         return span;
-    }
-
-    /** Overview KPI: a quiet label and a dominant, tabular value. */
-    public static Card statCard(String label, String value) {
-        var card = new Card();
-        var title = new Span(label);
-        title.addClassName("stat-label");
-        var amount = new Span(value);
-        amount.addClassName("stat-value");
-        var content = new VerticalLayout(title, amount);
-        content.setPadding(false);
-        content.setSpacing(false);
-        card.add(content);
-        return card;
     }
 
     /** Formats a nullable string for a cell. */

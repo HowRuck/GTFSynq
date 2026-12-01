@@ -83,7 +83,6 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     private Panel panel(String titleKey, String unitKey, String query) {
         var chart = new MetricsChart();
         var card = new Card();
-        card.addClassName("metrics-card");
         card.addThemeVariants(CardVariant.ELEVATED);
         card.setTitle(getTranslation(titleKey));
         card.setSubtitle(getTranslation(unitKey));

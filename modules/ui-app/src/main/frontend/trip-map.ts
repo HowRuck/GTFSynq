@@ -2,7 +2,7 @@ import { Map as MapLibreMap, Marker, Popup } from 'maplibre-gl';
 import type { GeoJSONSource, PointLike } from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import { BasemapElement, parseJsonArray, type FitOptions } from './basemap-element';
-import { pointCoordinates, popupOffset } from './map-basemap';
+import { pointCoordinates, popupOffset, themeColor } from './map-basemap';
 
 /**
  * One stop as a compact tuple: [lat, lon, name, state].
@@ -24,11 +24,28 @@ const ROUTE_DONE_LAYER = 'trip-path-done-line';
 const STOPS_SOURCE = 'trip-stops';
 const STOP_LAYER = 'trip-stops-dots';
 
-/** Delay-style colours matching the live overview map, readable on both basemaps. */
-const COLOUR_REACHED = '#22c55e';
-const COLOUR_CURRENT = '#ff8904';
-const COLOUR_UPCOMING = '#9ca3af';
-const COLOUR_HALO = 'rgba(255, 255, 255, 0.9)';
+/**
+ * Stop colours resolved from the Aura tokens, so the trip map matches the timeline beside it and
+ * the live overview map: reached stops, the current stop and upcoming stops read the same on
+ * every surface, in both light and dark mode. MapLibre cannot read Aura's `oklch()` /
+ * `light-dark()` values, so the tokens are resolved through a probe element when the layers are
+ * (re)installed — a theme switch reloads the style and reinstalls the layers.
+ */
+interface StopPalette {
+  reached: string;
+  current: string;
+  upcoming: string;
+  halo: string;
+}
+
+function stopPalette(): StopPalette {
+  return {
+    reached: themeColor(['--aura-green-text'], '#22c55e'),
+    current: themeColor(['--aura-accent-color'], '#ff8904'),
+    upcoming: themeColor(['--vaadin-text-color-secondary'], '#9ca3af'),
+    halo: themeColor(['--vaadin-background-color'], 'rgba(255, 255, 255, 0.9)'),
+  };
+}
 
 const CURRENT_MARKER_SVG = `
   <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
@@ -148,11 +165,14 @@ class TripMap extends BasemapElement {
     if (!map) {
       return;
     }
+    // Resolved here, on every style load, so a light/dark switch repaints the path and stops in
+    // the new scheme's colours.
+    const palette = stopPalette();
     this.installRouteLayer(map, {
       sourceId: ROUTE_SOURCE,
       layerId: ROUTE_LAYER,
       data: this.routeFeature(),
-      color: COLOUR_UPCOMING,
+      color: palette.upcoming,
       width: 3,
       opacity: 0.8,
     });
@@ -160,12 +180,12 @@ class TripMap extends BasemapElement {
       sourceId: ROUTE_DONE_SOURCE,
       layerId: ROUTE_DONE_LAYER,
       data: this.routeDoneFeature(),
-      color: COLOUR_CURRENT,
+      color: palette.current,
       width: 4,
       opacity: 1,
     });
 
-    this.installStopLayer(map);
+    this.installStopLayer(map, palette);
   }
 
   private installRouteLayer(map: MapLibreMap, spec: RouteLayerSpec): void {
@@ -186,7 +206,7 @@ class TripMap extends BasemapElement {
     });
   }
 
-  private installStopLayer(map: MapLibreMap): void {
+  private installStopLayer(map: MapLibreMap, palette: StopPalette): void {
     if (map.getSource(STOPS_SOURCE)) {
       return;
     }
@@ -200,14 +220,14 @@ class TripMap extends BasemapElement {
           'match',
           ['get', 'state'],
           STATE_REACHED,
-          COLOUR_REACHED,
+          palette.reached,
           STATE_CURRENT,
-          COLOUR_CURRENT,
-          COLOUR_UPCOMING,
+          palette.current,
+          palette.upcoming,
         ],
         'circle-radius': ['match', ['get', 'state'], STATE_CURRENT, 7, STATE_REACHED, 5, 4],
         'circle-stroke-width': 2,
-        'circle-stroke-color': COLOUR_HALO,
+        'circle-stroke-color': palette.halo,
       },
     });
   }

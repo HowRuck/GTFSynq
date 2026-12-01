@@ -279,9 +279,12 @@ class LiveMap extends BasemapElement {
     if (!map) {
       return;
     }
+    // Resolved here, on every style load, so a light/dark switch repaints the markers in the
+    // new scheme's colours.
+    const palette = markerPalette();
     this.ensureMarkerSource(map);
-    this.installClusterLayers(map);
-    this.installPointLayer(map);
+    this.installClusterLayers(map, palette);
+    this.installPointLayer(map, palette);
     // The glyphs sit inside the delay-coloured points, so they go on top of them.
     installModeIcons(map);
     this.installModeLayer(map);
@@ -300,7 +303,7 @@ class LiveMap extends BasemapElement {
     });
   }
 
-  private installClusterLayers(map: MapLibreMap): void {
+  private installClusterLayers(map: MapLibreMap, palette: MarkerPalette): void {
     if (!map.getLayer(CLUSTER_LAYER)) {
       map.addLayer({
         id: CLUSTER_LAYER,
@@ -308,10 +311,10 @@ class LiveMap extends BasemapElement {
         source: SOURCE_ID,
         filter: ['has', 'point_count'],
         paint: {
-          'circle-color': COLOUR_CLUSTER,
+          'circle-color': palette.cluster,
           'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24],
           'circle-stroke-width': 2,
-          'circle-stroke-color': COLOUR_HALO,
+          'circle-stroke-color': palette.halo,
           'circle-opacity': 0.92,
         },
       });
@@ -328,12 +331,12 @@ class LiveMap extends BasemapElement {
           'text-font': ['Noto Sans Bold'],
           'text-size': 12,
         },
-        paint: { 'text-color': '#ffffff' },
+        paint: { 'text-color': palette.clusterText },
       });
     }
   }
 
-  private installPointLayer(map: MapLibreMap): void {
+  private installPointLayer(map: MapLibreMap, palette: MarkerPalette): void {
     if (map.getLayer(POINT_LAYER)) {
       return;
     }
@@ -347,19 +350,19 @@ class LiveMap extends BasemapElement {
           'match',
           ['get', 'delayClass'],
           'early',
-          COLOUR_EARLY,
+          palette.early,
           'on-time',
-          COLOUR_ON_TIME,
+          palette.onTime,
           'late',
-          COLOUR_LATE,
+          palette.late,
           'severe',
-          COLOUR_SEVERE,
-          COLOUR_UNKNOWN,
+          palette.severe,
+          palette.unknown,
         ],
         // Big enough to hold the mode glyph while still reading as a point, not a cluster.
         'circle-radius': 9,
         'circle-stroke-width': 2,
-        'circle-stroke-color': COLOUR_HALO,
+        'circle-stroke-color': palette.halo,
       },
     });
   }
