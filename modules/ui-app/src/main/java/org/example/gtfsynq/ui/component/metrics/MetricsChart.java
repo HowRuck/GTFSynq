@@ -25,9 +25,10 @@ import tools.jackson.databind.ObjectMapper;
  * serialises POJOs reflectively, which would need reflection registrations in the native image.
  *
  * <p>Chart.js draws on a canvas, so it cannot inherit CSS custom properties. The defaults for
- * text, grid, ticks and font are applied by {@code metrics-chart-theme.ts}, which resolves them
+ * text, grid, tick and font are applied by {@code metrics-chart-theme.ts}, which resolves them
  * from the Aura theme tokens before a chart is built and refreshes them when the browser
- * switches between light and dark.
+ * switches between light and dark. Series colours name Aura palette tokens for the same reason;
+ * that module also resolves them, and repaints when the colour scheme changes.
  */
 @JsModule("./metrics-chart-theme.ts")
 public class MetricsChart extends ChartContainer {
@@ -39,12 +40,19 @@ public class MetricsChart extends ChartContainer {
     private static final String APPLY_THEME = "if (window.gtfsynqChartTheme) { window.gtfsynqChartTheme.apply(); }";
 
     /**
-     * Line colours for the series inside one panel. Mid-tone hues stay legible on both the light and
-     * dark chart background, where a theme token cannot be used because Chart.js paints a canvas.
+     * The Aura palette tokens that colour the series inside one panel, in series order. A series
+     * names its token instead of a colour: Chart.js paints a canvas and cannot read CSS custom
+     * properties, so {@code metrics-chart-theme.ts} resolves the token to the colour the theme
+     * paints, in whichever light or dark scheme is active. The {@code -text} variants are Aura's
+     * contrast-adjusted palette, which keeps every line legible on both chart backgrounds.
      */
-    private static final List<String> PALETTE = List.of(
-            "#3b82f6", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#db2777", "#64748b", "#65a30d",
-            "#ea580c");
+    private static final List<String> SERIES_TOKENS = List.of(
+            "var(--aura-blue-text)",
+            "var(--aura-green-text)",
+            "var(--aura-orange-text)",
+            "var(--aura-red-text)",
+            "var(--aura-purple-text)",
+            "var(--aura-yellow-text)");
 
     public MetricsChart() {
         setWidthFull();
@@ -122,9 +130,9 @@ public class MetricsChart extends ChartContainer {
                 }
             }
 
-            var color = PALETTE.get(index % PALETTE.size());
+            var color = SERIES_TOKENS.get(index % SERIES_TOKENS.size());
             dataset.put("borderColor", color);
-            dataset.put("backgroundColor", translucent(color));
+            dataset.put("backgroundColor", color);
             dataset.put("pointBackgroundColor", color);
             dataset.put("pointBorderColor", color);
             dataset.put("pointRadius", 0);
@@ -154,12 +162,5 @@ public class MetricsChart extends ChartContainer {
         layout.addClassName("metrics-chart-state");
         layout.addClassName(variant);
         add(layout);
-    }
-
-    private static String translucent(String hex) {
-        var red = Integer.parseInt(hex.substring(1, 3), 16);
-        var green = Integer.parseInt(hex.substring(3, 5), 16);
-        var blue = Integer.parseInt(hex.substring(5, 7), 16);
-        return "rgba(%d, %d, %d, 0.12)".formatted(red, green, blue);
     }
 }
