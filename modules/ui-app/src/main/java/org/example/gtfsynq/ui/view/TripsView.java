@@ -28,14 +28,7 @@ public class TripsView extends VerticalLayout implements HasDynamicTitle {
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
         setSizeFull();
-        add(
-                PageHeader.create(
-                        getTranslation("page.trips.title"),
-                        getTranslation("page.trips.subtitle"),
-                        feed,
-                        direction,
-                        search),
-                table);
+        add(PageHeader.create(feed, direction, search), table);
         setFlexGrow(1, table);
     }
 

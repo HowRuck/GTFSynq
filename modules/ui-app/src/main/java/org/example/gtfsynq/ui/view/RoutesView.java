@@ -27,14 +27,7 @@ public class RoutesView extends VerticalLayout implements HasDynamicTitle {
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
         setSizeFull();
-        add(
-                PageHeader.create(
-                        getTranslation("page.routes.title"),
-                        getTranslation("page.routes.subtitle"),
-                        feed,
-                        routeType,
-                        search),
-                table);
+        add(PageHeader.create(feed, routeType, search), table);
         setFlexGrow(1, table);
     }
 

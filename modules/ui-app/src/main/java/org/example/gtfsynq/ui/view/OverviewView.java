@@ -6,7 +6,6 @@ import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
-import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
@@ -90,11 +89,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                 statGrid(realtimeFeedsCard, liveTripUpdatesCard, liveStopTimeUpdatesCard, freshnessCard),
                 realtimeTiles);
 
-        var welcome = new Div(
-                new Span(getTranslation("overview.welcome.title")), new Span(getTranslation("overview.welcome.body")));
-        welcome.addClassName("overview-welcome");
-
-        add(welcome, staticSection, realtimeSection);
+        add(staticSection, realtimeSection);
     }
 
     private static Div statGrid(StatCard... cards) {

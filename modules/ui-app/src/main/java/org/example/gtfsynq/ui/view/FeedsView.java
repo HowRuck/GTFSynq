@@ -53,14 +53,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
         setSizeFull();
-        add(
-                PageHeader.create(
-                        getTranslation("page.feeds.title"),
-                        getTranslation("page.feeds.subtitle"),
-                        feed,
-                        kindFilter,
-                        search),
-                table);
+        add(PageHeader.create(feed, kindFilter, search), table);
         setFlexGrow(1, table);
     }
 

@@ -173,8 +173,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         layout.addClassName("live-detail-closed");
 
         setSizeFull();
-        var header =
-                PageHeader.create(getTranslation("page.live.title"), getTranslation("page.live.subtitle"), refresh);
+        var header = PageHeader.create(refresh);
         setFlexShrink(0, header);
         add(header, layout);
         setFlexGrow(1, layout);

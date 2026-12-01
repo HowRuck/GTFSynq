@@ -28,14 +28,7 @@ public class StopsView extends VerticalLayout implements HasDynamicTitle {
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
         setSizeFull();
-        add(
-                PageHeader.create(
-                        getTranslation("page.stops.title"),
-                        getTranslation("page.stops.subtitle"),
-                        feed,
-                        locationType,
-                        search),
-                table);
+        add(PageHeader.create(feed, locationType, search), table);
         setFlexGrow(1, table);
     }
 

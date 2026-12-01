@@ -76,10 +76,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         panels.forEach(panel -> grid.add(panel.card()));
 
         setSizeFull();
-        add(
-                PageHeader.create(
-                        getTranslation("page.metrics.title"), getTranslation("page.metrics.subtitle"), refresh),
-                grid);
+        add(PageHeader.create(refresh), grid);
         setFlexGrow(1, grid);
     }
 
