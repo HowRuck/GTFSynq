@@ -217,6 +217,10 @@ the umbrella `postgres` reference), then the broader one for context.
   CSS belongs in `styles.css`. Do not put app CSS back into the theme file.
 - Use Aura tokens (`--aura-*`, `--vaadin-*`). Do **not** use `LumoUtility` or `lumo-*` tokens
   with Aura. Do not hardcode colours when a token exists.
+- A chart series names an Aura token instead of a colour (`var(--aura-blue-text)`); Chart.js
+  paints a canvas and cannot read custom properties, so `metrics-chart-theme.ts` resolves the
+  token to sRGB before every draw and again when the colour scheme changes. Add a series colour
+  to the palette in `aura-theme.css`, never a hex value to the chart payload.
 - Prefer component theme variants (`ButtonVariant`, `BadgeVariant`, `GridVariant`) and shadow
   parts before writing custom CSS.
 - Server push is enabled; long backend calls run on worker/virtual threads and update the UI via
@@ -249,8 +253,8 @@ the umbrella `postgres` reference), then the broader one for context.
 1. Load `vaadin-frontend-design`; add `aura-theme` for tokens, `vaadin-form-layout` for forms.
 2. Inspect the current view, its component, `MainLayout`, `aura-theme.css` and `styles.css`
    before choosing a pattern.
-3. State the direction in one line, for example: "dense operations console, warm orange accent,
-   Stone surfaces, Inter, compact tables". Every choice should reinforce it.
+3. State the direction in one line, for example: "dense operations console, Kanso pearl and ink
+   surfaces with the Kanso blue accent, Inter, compact tables". Every choice should reinforce it.
 4. Change in this order: theme token → component variant → shadow part/custom CSS.
 5. Add or change strings in all three translation bundles.
 6. Keep data loading off the session lock; use `CompletableFuture`/worker threads plus
