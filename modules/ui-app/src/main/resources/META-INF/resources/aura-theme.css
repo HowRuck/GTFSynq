@@ -1,15 +1,18 @@
 /*
- * Aura theme configuration for the GTFSynq console.
+ * Kanso palette for the GTFSynq console.
  *
- * The palette, font and shaping live here; styles.css holds application styles. Inter is
- * self-hosted (the woff2 files are beside this stylesheet under fonts/) so the console does not
- * depend on a third-party font CDN at runtime.
+ * Colours are taken from the Kanso Neovim colourscheme (https://github.com/webhooked/kanso.nvim):
+ * its "pearl" scheme for light mode and its "ink" scheme for dark mode. Kanso pairs an ink-washed,
+ * low-chroma background with muted chromatic foreground colours, so the console keeps that pair
+ * instead of Aura's stock cool grey and saturated blue.
  *
- * The Stone neutral pair is the curated Aura background. The accent keeps the warm Orange hue but
- * uses a desaturated clay variant of the preset pair: the stock Orange light accent (#ca3500) and
- * dark accent (#fb923c) are fully saturated, which made selected tabs, links and primary actions
- * read as an alarm rather than as branding. Both remain dark/light enough for text and small icons
- * (5.0:1 on the light background, 7.7:1 on the dark one).
+ * Only the palette is set here. Aura derives text, border, surface and overlay colours from these
+ * tokens, so contrast follows the active light or dark scheme; overriding a derived token would
+ * break that. The accent is Kanso's blue, the colour the scheme itself uses for interactive chrome:
+ * pearl blue4 (#4d699b) in light mode and ink blue (#7fb4ca) in dark mode.
+ *
+ * Inter is self-hosted (the woff2 files are beside this stylesheet under fonts/) so the console
+ * does not depend on a third-party font CDN at runtime.
  */
 @font-face {
   font-family: 'Inter';
@@ -37,19 +40,32 @@
 html {
   /* Also set by @ColorScheme(SYSTEM) on AppShell; kept here so the theme is self-contained. */
   color-scheme: light dark;
-  --aura-accent-color-dark: #d9a06f;
-  --aura-accent-color-light: #a4532b;
-  --aura-background-color-dark: #1c1917;
-  --aura-background-color-light: #f5f5f4;
+  /* pearl pearlWhite0 / ink inkBg0 */
+  --aura-background-color-light: #f2f1ef;
+  --aura-background-color-dark: #14171d;
+  /* Kanso's blue, the scheme's own interactive colour: pearl pearlBlue4, ink blue. */
+  --aura-accent-color-light: #4d699b;
+  --aura-accent-color-dark: #7fb4ca;
   --aura-base-radius: 4;
   --aura-font-family: 'Inter', var(--aura-font-family-system);
   /*
-   * The stock orange (oklch(0.61 0.35 87)) yields a text variant of #bc4d00 on the light
-   * background, which measures 4.27:1 and misses WCAG AA for normal text; the "late" delay cells
-   * in the live table use that token. A slightly deeper, less chromatic orange derives #a64e00
-   * (4.83:1) in light mode and #ffaa00 (9.46:1) in dark mode.
+   * Kanso's semantic colours, at their pearl values: Aura derives the light and dark text variant
+   * of each one, so a single value per hue is all the palette needs. Text built from these keeps
+   * WCAG AA on both backgrounds; see the note on --aura-orange below.
    */
-  --aura-orange: oklch(0.58 0.29 87);
+  --aura-blue: #4d699b;
+  --aura-green: #6f894e;
+  /*
+   * pearl pearlOrange (#cc6d00) rather than the stock orange (oklch(0.61 0.35 87), #d95a00): the
+   * delay tokens in the live table and the trip timeline print this colour as text, and the stock
+   * value derives a text variant that measures 4.27:1 on the light background, which misses WCAG
+   * AA for normal text. Kanso's orange is darker and less chromatic, and its derived text variant
+   * clears 4.5:1 in light mode and stays legible in dark mode.
+   */
+  --aura-orange: #cc6d00;
+  --aura-purple: #624c83;
+  --aura-red: #c84053;
+  --aura-yellow: #de9800;
   --aura-overlay-surface-opacity: 1;
   --aura-surface-level: -0.5;
 }
