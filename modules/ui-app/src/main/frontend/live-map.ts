@@ -74,12 +74,12 @@ interface MarkerPalette {
 
 function markerPalette(): MarkerPalette {
   return {
-    early: themeColor(['--aura-blue-text'], '#3b82f6'),
-    onTime: themeColor(['--aura-green-text'], '#22c55e'),
-    late: themeColor(['--aura-orange-text'], '#f59e0b'),
-    severe: themeColor(['--aura-red-text'], '#ef4444'),
-    unknown: themeColor(['--vaadin-text-color-secondary'], '#9ca3af'),
-    cluster: themeColor(['--aura-accent-color'], '#ff8904'),
+    early: themeColor(['--aura-blue-text'], '#4d699b'),
+    onTime: themeColor(['--aura-green-text'], '#6f894e'),
+    late: themeColor(['--aura-orange-text'], '#cc6d00'),
+    severe: themeColor(['--aura-red-text'], '#c84053'),
+    unknown: themeColor(['--vaadin-text-color-secondary'], '#6d6d69'),
+    cluster: themeColor(['--aura-accent-color'], '#4d699b'),
     clusterText: themeColor(['--aura-accent-contrast-color'], '#ffffff'),
     halo: themeColor(['--vaadin-background-color'], 'rgba(255, 255, 255, 0.9)'),
   };

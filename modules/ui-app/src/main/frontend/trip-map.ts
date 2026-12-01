@@ -40,9 +40,9 @@ interface StopPalette {
 
 function stopPalette(): StopPalette {
   return {
-    reached: themeColor(['--aura-green-text'], '#22c55e'),
-    current: themeColor(['--aura-accent-color'], '#ff8904'),
-    upcoming: themeColor(['--vaadin-text-color-secondary'], '#9ca3af'),
+    reached: themeColor(['--aura-green-text'], '#6f894e'),
+    current: themeColor(['--aura-accent-color'], '#4d699b'),
+    upcoming: themeColor(['--vaadin-text-color-secondary'], '#6d6d69'),
     halo: themeColor(['--vaadin-background-color'], 'rgba(255, 255, 255, 0.9)'),
   };
 }

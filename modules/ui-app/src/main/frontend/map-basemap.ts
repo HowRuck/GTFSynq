@@ -84,7 +84,7 @@ export function rasterFallbackStyle(): StyleObject {
       {
         id: 'background',
         type: 'background',
-        paint: { 'background-color': themeColor(['--vaadin-background-color'], '#e8e6e1') },
+        paint: { 'background-color': themeColor(['--vaadin-background-color'], '#f2f1ef') },
       },
       { id: 'osm', type: 'raster', source: 'osm' },
     ],

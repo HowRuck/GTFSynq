@@ -256,8 +256,8 @@ function apply(): void {
   registerSeriesColors(chart);
 
   const defaults = chart.defaults;
-  const text = resolveColor(TEXT_TOKENS, '#666666');
-  const background = resolveColor(['--vaadin-background-color'], '#ffffff');
+  const text = resolveColor(TEXT_TOKENS, '#6d6d69');
+  const background = resolveColor(['--vaadin-background-color'], '#f2f1ef');
   const border = resolveColor(BORDER_TOKENS, 'rgba(0, 0, 0, 0.1)');
 
   defaults.color = text;
