@@ -2,7 +2,7 @@ import { Map as MapLibreMap, Popup } from 'maplibre-gl';
 import type { GeoJSONSource, PointLike } from 'maplibre-gl';
 import { BasemapElement, parseJsonPayload, type FitOptions } from './basemap-element';
 import { installModeIcons, modeForRouteType, modeIconName } from './map-mode-icons';
-import { pointCoordinates, popupOffset } from './map-basemap';
+import { pointCoordinates, popupOffset, themeColor } from './map-basemap';
 
 /**
  * One trip position as a compact tuple:
@@ -55,17 +55,35 @@ const CLUSTER_MAX_ZOOM = 16;
 const CLUSTER_RADIUS = 48;
 
 /**
- * Delay colours are literal hex values rather than theme tokens: MapLibre parses its style colours
- * itself and cannot read Aura's `oklch()` / `light-dark()` values. The hues are mid-tone so they
- * stay legible on both the light and the dark basemap.
+ * Marker colours resolved from the Aura tokens, so the map reads exactly like the table's delay
+ * cells and the trip timeline: the same delay gets the same colour on every surface, in both
+ * light and dark mode. MapLibre parses its style colours itself and cannot read Aura's
+ * `oklch()` / `light-dark()` values, so the tokens are resolved through a probe element when the
+ * layers are (re)installed — a theme switch reloads the style and reinstalls the layers.
  */
-const COLOUR_EARLY = '#3b82f6';
-const COLOUR_ON_TIME = '#22c55e';
-const COLOUR_LATE = '#f59e0b';
-const COLOUR_SEVERE = '#ef4444';
-const COLOUR_UNKNOWN = '#9ca3af';
-const COLOUR_CLUSTER = '#ff8904';
-const COLOUR_HALO = 'rgba(255, 255, 255, 0.9)';
+interface MarkerPalette {
+  early: string;
+  onTime: string;
+  late: string;
+  severe: string;
+  unknown: string;
+  cluster: string;
+  clusterText: string;
+  halo: string;
+}
+
+function markerPalette(): MarkerPalette {
+  return {
+    early: themeColor(['--aura-blue-text'], '#3b82f6'),
+    onTime: themeColor(['--aura-green-text'], '#22c55e'),
+    late: themeColor(['--aura-orange-text'], '#f59e0b'),
+    severe: themeColor(['--aura-red-text'], '#ef4444'),
+    unknown: themeColor(['--vaadin-text-color-secondary'], '#9ca3af'),
+    cluster: themeColor(['--aura-accent-color'], '#ff8904'),
+    clusterText: themeColor(['--aura-accent-contrast-color'], '#ffffff'),
+    halo: themeColor(['--vaadin-background-color'], 'rgba(255, 255, 255, 0.9)'),
+  };
+}
 
 /** Longest popup label shown before it is elided; matches the table's id limit. */
 const MAX_POPUP_LABEL_LENGTH = 32;
@@ -97,13 +115,15 @@ function delayClass(delay: number | null): MarkerProperties['delayClass'] {
   if (delay === null) {
     return 'unknown';
   }
-  if (delay > 300) {
+  // The same thresholds as Columns.delayPart() in the grid, so one delay value colours the map
+  // marker and the table cell the same way.
+  if (delay >= 300) {
     return 'severe';
   }
-  if (delay > 60) {
+  if (delay >= 60) {
     return 'late';
   }
-  if (delay < -60) {
+  if (delay <= -60) {
     return 'early';
   }
   return 'on-time';

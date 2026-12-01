@@ -36,9 +36,36 @@ export function styleFor(customStyleUrl?: string): string {
 type StyleObject = Exclude<Parameters<MapLibreMap['setStyle']>[0], string | null>;
 
 /**
+ * Resolves a theme token to a concrete colour. MapLibre parses style colours itself and cannot
+ * read Aura's `oklch()` / `light-dark()` values, so the token is resolved through a hidden probe
+ * element, which the browser evaluates against the active light/dark scheme. Call this when
+ * (re)installing layers or building a style: a theme switch reloads the style and reinstalls
+ * them, so the resolved colours follow the scheme.
+ */
+export function themeColor(names: readonly string[], fallback: string): string {
+  const root = getComputedStyle(document.documentElement);
+  for (const name of names) {
+    if (!root.getPropertyValue(name).trim()) {
+      continue;
+    }
+    const probe = document.createElement('span');
+    probe.style.display = 'none';
+    probe.style.color = `var(${name})`;
+    document.body.appendChild(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    if (resolved) {
+      return resolved;
+    }
+  }
+  return fallback;
+}
+
+/**
  * The raster fallback used when the vector basemap cannot be loaded: one source, no glyphs, no
  * sprite, so it renders even where the OpenFreeMap CDN is unreachable. OpenStreetMap's tile usage
- * policy allows this light use, and the attribution is embedded in the style.
+ * policy allows this light use, and the attribution is embedded in the style. The background
+ * follows the theme so the fallback does not stay light in dark mode.
  */
 export function rasterFallbackStyle(): StyleObject {
   return {
@@ -54,7 +81,11 @@ export function rasterFallbackStyle(): StyleObject {
       },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#e8e6e1' } },
+      {
+        id: 'background',
+        type: 'background',
+        paint: { 'background-color': themeColor(['--vaadin-background-color'], '#e8e6e1') },
+      },
       { id: 'osm', type: 'raster', source: 'osm' },
     ],
   };
