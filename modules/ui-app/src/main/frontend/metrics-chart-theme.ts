@@ -353,7 +353,9 @@ function watchColorScheme(): void {
       return;
     }
     document.querySelectorAll('canvas').forEach((canvas) => {
-      chart.getChart(canvas)?.update('none');
+      // 'none' skips re-resolving the per-element options, which keeps the old scheme's line
+      // colours; a plain update re-reads them from the tokens.
+      chart.getChart(canvas)?.update();
     });
   });
 }
