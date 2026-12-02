@@ -365,6 +365,31 @@ vaadin-split-layout.live-detail-closed::part(splitter) {
 }
 
 /*
+ * The live table's per-row open control is the only interactive cell content in the console.
+ * Aura sizes a small button from its own padding and line box, so it is 30px tall at the default
+ * density; that pushed the live rows to about 47px while every other table keeps Aura's text row
+ * (32px at the default base size). Sizing the button to the cell's line box restores the shared
+ * row height. The ::after box grows the pointer target to the 24x24 WCAG 2.2 SC 2.5.8 minimum
+ * without adding layout height; the inset derives from the same line-height token, so it stays
+ * correct if the Aura base size changes.
+ */
+.live-trip-open {
+    --vaadin-icon-size: 0.8lh;
+    inline-size: var(--aura-line-height-m);
+    min-inline-size: 0;
+    block-size: var(--aura-line-height-m);
+    min-block-size: 0;
+    padding: 0;
+    position: relative;
+}
+
+.live-trip-open::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((var(--aura-line-height-m) - 24px) / 2));
+}
+
+/*
  * Live updates: the trip whose detail pane is open keeps a marker in the table
  * while the minute poll replaces the visible page underneath it.
  */

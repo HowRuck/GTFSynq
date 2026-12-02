@@ -177,6 +177,9 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
         addComponentColumn(trip -> {
                     var open = new Button(VaadinIcon.ARROW_RIGHT.create());
                     open.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+                    // The button is sized to one text line in styles.css; a default small button
+                    // would add 15px to this table's rows and break the shared row height.
+                    open.addClassName("live-trip-open");
                     open.setAriaLabel(openLabel);
                     open.setTooltipText(openLabel);
                     open.addClickListener(event -> openTripHandler.accept(trip));
