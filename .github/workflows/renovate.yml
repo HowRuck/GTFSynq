@@ -111,7 +111,7 @@ jobs:
           --allow-build core-js-pure
           --allow-build protobufjs
           --allow-build dtrace-provider
-          renovate@44
+          renovate@45
         env:
           RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
           RENOVATE_REPOSITORIES: ${{ github.repository }}
