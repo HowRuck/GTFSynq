@@ -12,7 +12,8 @@ name: renovate
 # repository, or both will run.
 on:
   schedule:
-    # Inside the 0-5 UTC window that renovate.json5 allows updates in.
+    # Daily. renovate.json5 sets no schedule of its own, so this cron is the
+    # whole schedule; a workflow_dispatch run is not restricted to any hour.
     - cron: "0 1 * * *"
   workflow_dispatch:
 

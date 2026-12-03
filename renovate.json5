@@ -2,134 +2,49 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: [
     'config:recommended',
+    // Automerge minor, patch and pin updates in every manager once the PR's
+    // checks pass. The frameworks the build is pinned to opt out below.
+    ':automergeMinor',
   ],
-  // One pull request per dependency: turn off the presets that group packages.
-  ignorePresets: [
-    'group:monorepos',
-    'group:recommended',
-  ],
-  ignorePaths: [
-    '**/node_modules/**',
-    '**/bower_components/**',
-    '**/vendor/**',
-    '**/examples/**',
-    '**/__tests__/**',
-    '**/test/**',
-    '**/tests/**',
-    '**/__fixtures__/**',
-    '**/build/**',
-    '**/target/**',
-  ],
-  schedule: [
-    '* 0-5 * * *',
-  ],
-  semanticCommitType: 'build',
-  semanticCommitScope: 'deps',
-  commitMessageAction: 'bump',
-  dependencyDashboard: {
-    enabled: true,
-    // Render a `## Vulnerabilities` section in the dashboard issue from
-    // osv.dev, grouped by manager / package file / package, one line per CVE
-    // with a `(fixed in x)` note when OSV knows a fix. Unlike the update list,
-    // this section is not limited to dependencies Renovate can extract: it
-    // reports whatever the managers extracted, and the counts line above it
-    // says how many of those CVEs `osvVulnerabilityAlerts` can actually fix.
-    //
-    // 'all' lists every CVE; 'unresolved' lists only the CVEs without a known
-    // fix, i.e. the ones Renovate cannot open a PR for and a human must
-    // triage. 'none' (the default) disables the section.
-    //
-    // Renovate v45 moved this from the flat
-    // `dependencyDashboardOSVVulnerabilitySummary` option into this object; a
-    // flat key is auto-migrated but logs a config-migration warning.
-    osvVulnerabilitySummary: 'all',
-  },
-  dependencyDashboardApproval: false,
-  prCreation: 'immediate',
-  automerge: false,
-  automergeType: 'pr',
-  platformAutomerge: false,
   labels: [
     'dependencies',
   ],
+  // Off by default. Opens a PR for OSV advisories that have a fix, and feeds
+  // the Vulnerability section of the Dependency Dashboard.
   osvVulnerabilityAlerts: true,
-  customManagers: [
-    {
-      customType: 'regex',
-      managerFilePatterns: [
-        '/\\.java$/',
-      ],
-      matchStrings: [
-        '@NpmPackage\\(\\s*value\\s*=\\s*"(?<depName>[^"]+)"\\s*,\\s*version\\s*=\\s*"(?<currentValue>[^"]+)"',
-        '@NpmPackage\\(\\s*version\\s*=\\s*"(?<currentValue>[^"]+)"\\s*,\\s*value\\s*=\\s*"(?<depName>[^"]+)"',
-      ],
-      datasourceTemplate: 'npm',
-    },
-  ],
+  dependencyDashboard: {
+    // 'all' lists every CVE; 'unresolved' lists only the ones without a known
+    // fix, i.e. the ones Renovate cannot open a PR for and a human must triage.
+    osvVulnerabilitySummary: 'all',
+  },
+  // Let Renovate merge the PR itself instead of handing it to GitHub's native
+  // auto-merge, which requires the repository to have auto-merge enabled.
+  platformAutomerge: false,
   packageRules: [
-    {
-      matchManagers: [
-        'gradle',
-      ],
-      addLabels: [
-        'java',
-      ],
-    },
-    {
-      matchManagers: [
-        'gradle-wrapper',
-      ],
-      addLabels: [
-        'gradle',
-      ],
-    },
-    {
-      matchManagers: [
-        'cargo',
-      ],
-      addLabels: [
-        'rust',
-      ],
-    },
+    // Images built from this repository: the tag is not a published version.
     {
       matchManagers: [
         'docker-compose',
       ],
-      addLabels: [
-        'docker',
+      matchPackageNames: [
+        '/^ghcr\\.io\\/howruck\\/gtfsynq-/',
       ],
+      enabled: false,
     },
+    // pgadmin4 publishes dated tags next to the semver ones.
     {
       matchManagers: [
-        'github-actions',
-      ],
-      addLabels: [
-        'github-actions',
-      ],
-    },
-    {
-      matchManagers: [
-        'custom.regex',
-      ],
-      matchFileNames: [
-        'modules/ui-app/src/main/java/**',
-      ],
-      addLabels: [
-        'npm',
-        'frontend',
-      ],
-    },
-    {
-      matchManagers: [
-        'gradle',
+        'docker-compose',
       ],
       matchPackageNames: [
-        'io.quarkus*',
+        'docker.io/dpage/pgadmin4',
       ],
-      addLabels: [
-        'quarkus',
-      ],
+      allowedVersions: '/^\\d+(\\.\\d+)*$/',
     },
+    // The Vaadin version drives ui-app's generated package.json and pnpm files,
+    // so a bump has to regenerate them on the same branch. The Gradle manager
+    // does not read the repositories declared in settings.gradle.kts, so the
+    // prerelease repository has to be spelled out here.
     {
       matchManagers: [
         'gradle',
@@ -141,51 +56,6 @@
         'https://maven.vaadin.com/vaadin-prereleases',
         'https://repo1.maven.org/maven2',
       ],
-      addLabels: [
-        'vaadin',
-        'frontend',
-      ],
-    },
-    {
-      matchManagers: [
-        'gradle-wrapper',
-      ],
-      enabled: true,
-    },
-    {
-      matchManagers: [
-        'docker-compose',
-      ],
-      matchPackageNames: [
-        '/^ghcr\\.io\\/howruck\\/gtfsynq-/',
-      ],
-      enabled: false,
-    },
-    {
-      matchManagers: [
-        'docker-compose',
-      ],
-      matchPackageNames: [
-        'docker.io/dpage/pgadmin4',
-      ],
-      allowedVersions: '/^\\d+(\\.\\d+)*$/',
-    },
-    {
-      matchManagers: [
-        'npm',
-      ],
-      matchFileNames: [
-        'modules/ui-app/**',
-      ],
-      enabled: false,
-    },
-    {
-      matchManagers: [
-        'custom.regex',
-      ],
-      matchFileNames: [
-        'modules/ui-app/src/main/java/**',
-      ],
       postUpgradeTasks: {
         commands: [
           './gradlew :ui-app:quarkusBuild -x test --console=plain',
@@ -197,53 +67,7 @@
         executionMode: 'update',
       },
     },
-    {
-      matchManagers: [
-        'gradle',
-      ],
-      matchPackageNames: [
-        'com.vaadin*',
-      ],
-      postUpgradeTasks: {
-        commands: [
-          './gradlew :ui-app:quarkusBuild -x test --console=plain',
-        ],
-        fileFilters: [
-          'modules/ui-app/package.json',
-          'modules/ui-app/pnpm-workspace.yaml',
-        ],
-        executionMode: 'update',
-      },
-    },
-    {
-      matchManagers: [
-        'gradle-wrapper',
-      ],
-      postUpgradeTasks: {
-        commands: [
-          './scripts/update-gradle-wrapper.sh',
-        ],
-        fileFilters: [
-          'gradlew',
-          'gradlew.bat',
-          'gradle/wrapper/gradle-wrapper.jar',
-          'gradle/wrapper/gradle-wrapper.properties',
-        ],
-        executionMode: 'update',
-      },
-    },
-    {
-      matchManagers: [
-        'gradle',
-      ],
-      matchUpdateTypes: [
-        'minor',
-        'patch',
-        'pin',
-        'digest',
-      ],
-      automerge: true,
-    },
+    // Bumped together and verified by hand, not by :automergeMinor above.
     {
       matchManagers: [
         'gradle',
@@ -251,16 +75,6 @@
       matchPackageNames: [
         'io.quarkus*',
         'com.vaadin*',
-      ],
-      automerge: false,
-    },
-    {
-      matchManagers: [
-        'gradle-wrapper',
-        'docker-compose',
-        'github-actions',
-        'custom.regex',
-        'cargo',
       ],
       automerge: false,
     },
