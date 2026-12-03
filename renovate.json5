@@ -28,6 +28,21 @@
   commitMessageAction: 'bump',
   dependencyDashboard: {
     enabled: true,
+    // Render a `## Vulnerabilities` section in the dashboard issue from
+    // osv.dev, grouped by manager / package file / package, one line per CVE
+    // with a `(fixed in x)` note when OSV knows a fix. Unlike the update list,
+    // this section is not limited to dependencies Renovate can extract: it
+    // reports whatever the managers extracted, and the counts line above it
+    // says how many of those CVEs `osvVulnerabilityAlerts` can actually fix.
+    //
+    // 'all' lists every CVE; 'unresolved' lists only the CVEs without a known
+    // fix, i.e. the ones Renovate cannot open a PR for and a human must
+    // triage. 'none' (the default) disables the section.
+    //
+    // Renovate v45 moved this from the flat
+    // `dependencyDashboardOSVVulnerabilitySummary` option into this object; a
+    // flat key is auto-migrated but logs a config-migration warning.
+    osvVulnerabilitySummary: 'all',
   },
   dependencyDashboardApproval: false,
   prCreation: 'immediate',
