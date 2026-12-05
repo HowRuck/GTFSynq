@@ -3,11 +3,14 @@ package org.example.gtfsynq.ui.view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.Timestamp;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.splitlayout.SplitLayout;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -170,6 +173,37 @@ class LiveUpdatesViewTest {
             assertTrue(child(view, "trip-detail-loading").isVisible(), "the pane shows that data is loading");
             assertFalse(child(view, "trip-detail-split").isVisible(), "the timeline waits for the stop times");
         });
+    }
+
+    @Test
+    void opensTheDetailPaneInTheSplitOnWideViewports() {
+        withView(view -> {
+            view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
+
+            assertSame(child(view, "trip-detail"), overviewSplit(view).getSecondaryComponent());
+            assertFalse(view.detailDialog.isOpened(), "wide viewports keep the split pane, not a dialog");
+        });
+    }
+
+    @Test
+    void opensTheDetailPaneAsADialogOverlayOnNarrowViewports() {
+        withView(view -> {
+            view.mobile = true;
+            view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
+
+            assertTrue(view.detailDialog.isOpened(), "the pane opens as a modal overlay");
+            assertTrue(
+                    view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")));
+            assertNull(overviewSplit(view).getSecondaryComponent(), "the map and table keep the full width");
+        });
+    }
+
+    private static SplitLayout overviewSplit(LiveUpdatesView view) {
+        return view.getChildren()
+                .filter(component -> component instanceof SplitLayout)
+                .map(component -> (SplitLayout) component)
+                .findFirst()
+                .orElseThrow();
     }
 
     /** The first descendant with the class, so a test can inspect a nested pane. */

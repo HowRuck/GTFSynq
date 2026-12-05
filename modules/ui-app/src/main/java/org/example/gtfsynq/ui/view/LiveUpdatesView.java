@@ -8,6 +8,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -52,6 +53,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     private static final int POLL_INTERVAL_MS = 60_000;
 
+    /** Viewports up to this width get the detail pane as a dialog overlay instead of a split pane. */
+    static final int NARROW_VIEWPORT_PX = 640;
+
     /** Markers older than this are too out of date to trust, so the map is locked until a refresh. */
     static final Duration MAX_MARKER_AGE = Duration.ofMinutes(15);
 
@@ -67,6 +71,12 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     private final LiveMap map = new LiveMap();
     private final SplitLayout layout = new SplitLayout(SplitLayout.Orientation.HORIZONTAL);
     private final TripDetailPanel detail = new TripDetailPanel();
+    final Dialog detailDialog = new Dialog();
+    // Whether the viewport is narrow enough for the dialog overlay; set from the client details.
+    boolean mobile;
+    // Set while the pane is moved between the dialog and the split, so the dialog's close event
+    // is not mistaken for the user closing the pane.
+    private boolean movingDetailPane;
     private final Div lockOverlay;
     private final Card lockCard;
     private final Icon lockIcon;
@@ -83,6 +93,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     double transportOverlayOpacity;
 
     private Registration pollRegistration;
+    private Registration resizeRegistration;
     private boolean attached;
     // Written by the watchdog's fallback path as well as the UI thread; a stuck load must never
     // leave the guard set and block every later poll.
@@ -151,6 +162,16 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         table.setOpenTripHandler(this::openTrip);
 
         detail.addCloseListener(event -> closeTrip());
+        // On a narrow viewport the pane opens in a modal dialog instead of the split, so the map
+        // and table keep the full width; the dialog supplies the overlay, ESC handling and focus.
+        detailDialog.setCloseOnOutsideClick(false);
+        detailDialog.setWidth("100%");
+        detailDialog.setHeight("100%");
+        detailDialog.addDialogCloseListener(event -> {
+            if (!movingDetailPane && selectedTrip != null) {
+                closeTrip();
+            }
+        });
         Shortcuts.addShortcutListener(
                 this,
                 event -> {
@@ -246,13 +267,51 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         selectedTrip = trip;
         detailLoaded = false;
         lastDetailError = null;
-        if (layout.getSecondaryComponent() == null) {
-            layout.removeClassName("live-detail-closed");
-            layout.addToSecondary(detail);
-            layout.setSplitterPosition(detailSplitPosition);
-        }
+        placeDetailPane();
         detail.showLoading(trip);
         table.setActiveTrip(trip);
+    }
+
+    /**
+     * Puts the detail pane in the container that fits the viewport: the modal dialog on a narrow
+     * screen, the draggable split pane on a wide one. Runs when a trip opens and when the window
+     * crosses {@link #NARROW_VIEWPORT_PX} while a trip is open.
+     */
+    private void placeDetailPane() {
+        if (mobile) {
+            if (layout.getSecondaryComponent() == detail) {
+                layout.remove(detail);
+                layout.addClassName("live-detail-closed");
+            }
+            if (!detailDialog.isOpened()) {
+                if (detail.getParent().isEmpty()) {
+                    detailDialog.add(detail);
+                }
+                detailDialog.open();
+            }
+        } else {
+            if (detailDialog.isOpened()) {
+                closeDialogQuietly();
+            }
+            if (detail.getParent().filter(detailDialog::equals).isPresent()) {
+                detailDialog.remove(detail);
+            }
+            if (layout.getSecondaryComponent() == null) {
+                layout.removeClassName("live-detail-closed");
+                layout.addToSecondary(detail);
+                layout.setSplitterPosition(detailSplitPosition);
+            }
+        }
+    }
+
+    /** Closes the dialog without its close event being read as the user closing the pane. */
+    private void closeDialogQuietly() {
+        movingDetailPane = true;
+        try {
+            detailDialog.close();
+        } finally {
+            movingDetailPane = false;
+        }
     }
 
     /** Closes the detail pane and cancels any stop times still on the way. */
@@ -262,7 +321,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         tripLookupRequest++;
         detailRequest++;
         table.setActiveTrip(null);
-        if (layout.getSecondaryComponent() == detail) {
+        if (mobile) {
+            closeDialogQuietly();
+        } else if (layout.getSecondaryComponent() == detail) {
             var position = layout.getSplitterPosition();
             if (position != null) {
                 // Keep the width the user dragged the pane to for the next trip.
@@ -689,6 +750,21 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
             loadMarkers(ui, false);
             loadTripDetail(ui, false);
         });
+        // The pane's container depends on the viewport width: below NARROW_VIEWPORT_PX it opens as
+        // a dialog overlay. The initial width comes with the extended client details; resizes are
+        // pushed by the browser, and a crossing while a trip is open moves the pane across.
+        var page = ui.getPage();
+        page.retrieveExtendedClientDetails(details ->
+                ui.access(() -> mobile = details.getBodyClientWidth() <= NARROW_VIEWPORT_PX));
+        resizeRegistration = page.addBrowserWindowResizeListener(event -> {
+            var narrow = event.getWidth() <= NARROW_VIEWPORT_PX;
+            if (narrow != mobile) {
+                mobile = narrow;
+                if (selectedTrip != null) {
+                    placeDetailPane();
+                }
+            }
+        });
         loadMarkers(ui, true);
     }
 
@@ -698,6 +774,10 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         if (pollRegistration != null) {
             pollRegistration.remove();
             pollRegistration = null;
+        }
+        if (resizeRegistration != null) {
+            resizeRegistration.remove();
+            resizeRegistration = null;
         }
         detachEvent.getUI().setPollInterval(-1);
         super.onDetach(detachEvent);
