@@ -33,10 +33,25 @@ constraints that the skill cannot know.
 4. **Verify with the checklist in section 6.** A skill's workflow ends with verification; do not
    stop at "it compiles".
 
-The skills are checked in under `.agents/skills/<name>/SKILL.md`; the `skills-lock.json` at the
-repository root records where each came from. In OpenCode, invoke the skill tool with the
-directory name (for example `aura-theme`); other editors can read the same `SKILL.md` and its
-reference files directly.
+The skills are not checked in: `.agents/skills/` is gitignored and restored locally with the
+[skills CLI](https://github.com/vercel-labs/skills) (`npx skills install`). The
+[`skills-lock.json`](skills-lock.json) at the repository root pins every skill to its source
+repository and commit, so `npx skills install` fetches exactly those commits and
+`npx skills check` verifies the on-disk files against the recorded hashes. In OpenCode, invoke
+the skill tool with the directory name (for example `aura-theme`); other editors can read the
+same `SKILL.md` and its reference files directly - the `.claude/skills/<name>` symlinks resolve
+once the skills are installed.
+
+Upstream sources (each pinned by commit in `skills-lock.json`):
+
+- [vaadin/agent-skills](https://github.com/vaadin/agent-skills) - `aura-theme`, `vaadin-form-layout`, `vaadin-frontend-design`
+- [timescale/pg-aiguide](https://github.com/timescale/pg-aiguide) - the PostgreSQL/TimescaleDB skills (`postgres`, `schema-exploration`, `design-postgres-tables`, and friends)
+- [grafana/skills](https://github.com/grafana/skills) - `dashboarding`, `datasources-provisioning`, `grafana-oss`, `opentelemetry`, `prometheus`, `promql`
+- [quarkusio/skills](https://github.com/quarkusio/skills) - `quarkus-update`, `scaffold-quarkus-mcp-server`, `migrate-spring-to-quarkus`
+- [gradle/gradle-skills](https://github.com/gradle/gradle-skills) - `gradle-best-practices`, `gradle-wrapper-upgrade`
+- [microsoft/skills](https://github.com/microsoft/skills) - `microsoft-docs`
+- [AdamBien/airails](https://github.com/AdamBien/airails) - `java-conventions`
+- [cressie176/cressie176-claude-marketplace](https://github.com/cressie176/cressie176-claude-marketplace) - `typescript-clean-code-cookbook`, `typescript-pragmatic-programmer`
 
 ### Configured MCP servers
 
