@@ -26,6 +26,9 @@ replay_pid*
 target/
 bin/
 build/
+# Vendored agent skills carry a modules/build/ folder of their own; keep it checked in.
+!.agents/skills/**/build/
+!.agents/skills/**/build/**
 dist/
 out/
 *.iml
