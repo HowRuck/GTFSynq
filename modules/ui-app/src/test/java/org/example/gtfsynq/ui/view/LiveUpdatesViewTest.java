@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.protobuf.Timestamp;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.splitlayout.SplitLayout;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -169,6 +170,24 @@ class LiveUpdatesViewTest {
             assertTrue(child(view, "trip-detail").isVisible(), "the marker opens the pane immediately");
             assertTrue(child(view, "trip-detail-loading").isVisible(), "the pane shows that data is loading");
             assertFalse(child(view, "trip-detail-split").isVisible(), "the timeline waits for the stop times");
+        });
+    }
+
+    @Test
+    void marksTheOverviewSplitSoMobileStylesCanOverlayTheDetailPane() {
+        withView(view -> {
+            var overview = view.getChildren()
+                    .filter(component -> component instanceof SplitLayout)
+                    .map(component -> (SplitLayout) component)
+                    .findFirst()
+                    .orElseThrow();
+
+            assertTrue(overview.hasClassName("live-detail-split"), "the hook class the mobile overlay CSS targets");
+            assertTrue(overview.hasClassName("live-detail-closed"), "the splitter is hidden before a trip opens");
+
+            view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
+
+            assertFalse(overview.hasClassName("live-detail-closed"), "the overlay styles apply while a trip is open");
         });
     }
 

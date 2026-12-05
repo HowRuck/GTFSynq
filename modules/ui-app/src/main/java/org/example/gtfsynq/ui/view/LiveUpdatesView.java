@@ -171,6 +171,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         layout.setSizeFull();
         // No detail content yet, so there is nothing to resize; the class hides the empty splitter.
         layout.addClassName("live-detail-closed");
+        // Distinguishes the overview/detail split from the map/table split inside the primary, so
+        // the mobile overlay styles in styles.css can target only this splitter and pane.
+        layout.addClassName("live-detail-split");
 
         setSizeFull();
         var header = PageHeader.create(refresh);
