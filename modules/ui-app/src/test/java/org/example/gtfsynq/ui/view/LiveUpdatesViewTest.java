@@ -3,6 +3,8 @@ package org.example.gtfsynq.ui.view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.Timestamp;
@@ -174,21 +176,34 @@ class LiveUpdatesViewTest {
     }
 
     @Test
-    void marksTheOverviewSplitSoMobileStylesCanOverlayTheDetailPane() {
+    void opensTheDetailPaneInTheSplitOnWideViewports() {
         withView(view -> {
-            var overview = view.getChildren()
-                    .filter(component -> component instanceof SplitLayout)
-                    .map(component -> (SplitLayout) component)
-                    .findFirst()
-                    .orElseThrow();
-
-            assertTrue(overview.hasClassName("live-detail-split"), "the hook class the mobile overlay CSS targets");
-            assertTrue(overview.hasClassName("live-detail-closed"), "the splitter is hidden before a trip opens");
-
             view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
 
-            assertFalse(overview.hasClassName("live-detail-closed"), "the overlay styles apply while a trip is open");
+            assertSame(child(view, "trip-detail"), overviewSplit(view).getSecondaryComponent());
+            assertFalse(view.detailDialog.isOpened(), "wide viewports keep the split pane, not a dialog");
         });
+    }
+
+    @Test
+    void opensTheDetailPaneAsADialogOverlayOnNarrowViewports() {
+        withView(view -> {
+            view.mobile = true;
+            view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
+
+            assertTrue(view.detailDialog.isOpened(), "the pane opens as a modal overlay");
+            assertTrue(
+                    view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")));
+            assertNull(overviewSplit(view).getSecondaryComponent(), "the map and table keep the full width");
+        });
+    }
+
+    private static SplitLayout overviewSplit(LiveUpdatesView view) {
+        return view.getChildren()
+                .filter(component -> component instanceof SplitLayout)
+                .map(component -> (SplitLayout) component)
+                .findFirst()
+                .orElseThrow();
     }
 
     /** The first descendant with the class, so a test can inspect a nested pane. */

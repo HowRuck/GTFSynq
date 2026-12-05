@@ -365,31 +365,6 @@ vaadin-split-layout.live-detail-closed::part(splitter) {
 }
 
 /*
- * On a phone the overview/detail split leaves both panes too narrow to read, so the detail pane
- * opens as an overlay instead: it leaves the split flow as a fixed full-viewport layer and the
- * overview keeps the whole width underneath. Its splitter is hidden because there is nothing to
- * drag while the pane overlays, and the primary pane's split size is reset so no empty strip is
- * left where the pane used to sit. The map/table split inside the primary is untouched - it does
- * not carry the live-detail-split class.
- */
-@media (max-width: 640px) {
-    vaadin-split-layout.live-detail-split:not(.live-detail-closed)::part(splitter) {
-        display: none;
-    }
-
-    vaadin-split-layout.live-detail-split:not(.live-detail-closed) > :first-child {
-        flex: 1 1 100% !important;
-    }
-
-    vaadin-split-layout.live-detail-split > .trip-detail {
-        position: fixed;
-        inset: 0;
-        z-index: 10;
-        background-color: var(--vaadin-background-color);
-    }
-}
-
-/*
  * The live table's per-row open control is the only interactive cell content in the console.
  * Aura sizes a small button from its own padding and line box, so it is 30px tall at the default
  * density; that pushed the live rows to about 47px while every other table keeps Aura's text row
