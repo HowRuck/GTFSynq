@@ -6,8 +6,8 @@ Follow [`docs/development.md`](docs/development.md). It maps UI, database, Gradl
 frontend work to the matching skill under `.agents/skills/`, lists the repository conventions
 that apply on top of that skill, and defines the verification checklist. Load the matching skill
 before editing; where a skill's default conflicts with the development guide, the guide wins.
-The skills are not checked in - run `npx skills install` once to restore them from the commits
-pinned in `skills-lock.json` (see [docs/development.md](docs/development.md)).
+The skills are checked in under `.agents/skills/`, pinned by commit in `skills-lock.json`
+(see [docs/development.md](docs/development.md)).
 
 ## Git
 

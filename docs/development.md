@@ -33,14 +33,13 @@ constraints that the skill cannot know.
 4. **Verify with the checklist in section 6.** A skill's workflow ends with verification; do not
    stop at "it compiles".
 
-The skills are not checked in: `.agents/skills/` is gitignored and restored locally with the
-[skills CLI](https://github.com/vercel-labs/skills) (`npx skills install`). The
+The skills are checked in under `.agents/skills/<name>/SKILL.md`; the
 [`skills-lock.json`](skills-lock.json) at the repository root pins every skill to its source
-repository and commit, so `npx skills install` fetches exactly those commits and
-`npx skills check` verifies the on-disk files against the recorded hashes. In OpenCode, invoke
-the skill tool with the directory name (for example `aura-theme`); other editors can read the
-same `SKILL.md` and its reference files directly - the `.claude/skills/<name>` symlinks resolve
-once the skills are installed.
+repository and commit. Run `npx skills check` ([skills CLI](https://github.com/vercel-labs/skills))
+to verify the checked-in files against the recorded hashes, and `npx skills update` to move the
+pins forward upstream. In OpenCode, invoke the skill tool with the directory name (for example
+`aura-theme`); other editors can read the same `SKILL.md` and its reference files directly - the
+`.claude/skills/<name>` symlinks point into `.agents/skills/`.
 
 Upstream sources (each pinned by commit in `skills-lock.json`):
 
