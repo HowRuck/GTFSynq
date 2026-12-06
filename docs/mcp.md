@@ -86,11 +86,14 @@ package, `/regex/` against FQNs, plus `*`/`?` wildcards. A stray word is a searc
 `class VirtualList` returns every `_class` field in the JDK, Jackson and Lombok. Use the field
 prefix.
 
-**Compile warnings.** `query_build` with `kind: "PROBLEMS"` aggregates javac's summary notes
-(`... uses unchecked or unsafe operations`) without a location, because javac only prints
-`file:line` when the lint category is enabled. To place a warning, query the console:
-`query_build(buildId, kind: "CONSOLE", query: "(warning|unchecked|deprecat|Note:)")`. Enable
-`-Xlint` for a module when its warnings should become first-class problems.
+**Compile warnings.** `gtfsynq.java-conventions` compiles every module and its tests with
+`-Xlint:unchecked,deprecation`, so javac prints `file:line` and `query_build` with
+`kind: "PROBLEMS"` reports a located problem instead of the unanchored summary note
+(`... uses unchecked or unsafe operations`) it reported before. Treat a new one as a defect to fix:
+the build stays green while one stands, so nothing else will flag it. An unavoidable cast is
+suppressed at the narrowest declaration with `@SuppressWarnings("unchecked")`, never by dropping the
+flag for a module. `-Xlint:all` and `-Werror` are off; a category outside the two above still
+appears only in the console, via `query_build(buildId, kind: "CONSOLE", query: "(warning|Note:)")`.
 
 **App lifecycle.** This is the server that owns an app started through Gradle: `gradle` with
 `background: true` returns a Build ID, `wait_build` with a `waitFor` regex waits for the startup

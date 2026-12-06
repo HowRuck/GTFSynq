@@ -754,8 +754,15 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         // a dialog overlay. The initial width comes with the extended client details; resizes are
         // pushed by the browser, and a crossing while a trip is open moves the pane across.
         var page = ui.getPage();
-        page.retrieveExtendedClientDetails(
-                details -> ui.access(() -> mobile = details.getBodyClientWidth() <= NARROW_VIEWPORT_PX));
+        var clientDetails = page.getExtendedClientDetails();
+        if (clientDetails.getBodyClientWidth() != -1) {
+            // Collected at UI initialization, so the width is already known: no roundtrip.
+            mobile = clientDetails.getBodyClientWidth() <= NARROW_VIEWPORT_PX;
+        } else {
+            // A placeholder (-1) means the browser has not reported its size yet.
+            clientDetails.refresh(
+                    details -> ui.access(() -> mobile = details.getBodyClientWidth() <= NARROW_VIEWPORT_PX));
+        }
         resizeRegistration = page.addBrowserWindowResizeListener(event -> {
             var narrow = event.getWidth() <= NARROW_VIEWPORT_PX;
             if (narrow != mobile) {

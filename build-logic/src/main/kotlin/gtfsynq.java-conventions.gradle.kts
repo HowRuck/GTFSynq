@@ -27,6 +27,13 @@ java {
     }
 }
 
+// javac prints a warning's location only for a lint category that is enabled; without these it
+// reports "uses unchecked or unsafe operations" once per class with no file to go to, which makes
+// `query_build(kind: "PROBLEMS")` a dead end. Enabled for every module, tests included.
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.addAll(listOf("-Xlint:unchecked", "-Xlint:deprecation"))
+}
+
 spotless {
     java {
         targetExclude("build/generated/**")
