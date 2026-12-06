@@ -37,10 +37,6 @@ plugins {
     id("com.gradle.develocity") version "4.6.1"
     id("com.autonomousapps.build-health") version "3.21.0"
     id("io.github.ag-libs.lathe") version "0.4.0"
-    // Lathe's Gradle settings plugin is not yet resolvable from the Gradle Plugin Portal
-    // (first-version review is pending). Uncomment once the plugin page resolves:
-    // https://plugins.gradle.org/plugin/io.github.ag-libs.lathe
-    // id("io.github.ag-libs.lathe") version "0.3.1"
 }
 
 dependencyResolutionManagement {

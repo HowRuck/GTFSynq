@@ -12,12 +12,22 @@ The skills are checked in under `.agents/skills/`, pinned by commit in `skills-l
 ## MCP servers
 
 `.mcp.json` at the repository root is the canonical MCP server list for every agent and editor,
-regardless of vendor. Use those entries instead of inventing your own set: clients that speak the
-`mcpServers` format can load the file directly, and the per-client mapping (Claude Code, OpenCode,
-Zed, Cursor, VS Code, Codex CLI) is in
-[docs/development.md](docs/development.md#configured-mcp-servers). The servers are optional
-helpers; if one is unavailable, fall back to `./gradlew`, the scripts under `scripts/` or the
-source, and do not block a change on MCP availability.
+regardless of vendor. [MCP servers](docs/mcp.md) says when to reach for each of the eight servers,
+its first calls, prerequisites, fallback, tool-name forms and per-client mapping. Pick by task:
+
+- Vaadin 25.4 API, component styling, theme tokens or dependency coordinates → `vaadin`; an add-on
+  → `vaadin-directory`.
+- A build, task, dependency, or JDK/Gradle source question → `gradle`.
+- A Java rename, reference, call-hierarchy or compile check → `lathe`; on a fresh clone or
+  worktree, run `./gradlew latheSync -Plathe.capture.only=true --continue` first.
+- A Quarkus app's lifecycle, Dev MCP tools, docs or extension patterns → `quarkus-agent`.
+- A dashboard, panel query, datasource or PromQL check against local Grafana → `grafana`.
+- Container, image, network or volume state → `podman`.
+- The running console in Chrome → `playwright`; enable it in `.mcp.json` first.
+
+Each server is optional: when it is unavailable, use its fallback in [MCP servers](docs/mcp.md) and
+keep the change moving. For Java symbol work, use `lathe` in preference to text search; the tool
+rules and result notes are in [using Lathe from an agent](docs/lathe.md#using-lathe-from-an-agent).
 
 ## Git
 

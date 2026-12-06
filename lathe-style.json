@@ -1,0 +1,6 @@
+{
+  "formatter": {
+    "engine": "command-file",
+    "command": ["%MVN%", "spotlessApply", "-PspotlessIdeHook=%FILE%"]
+  }
+}

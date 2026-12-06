@@ -2,6 +2,5 @@
 
 @AGENTS.md
 
-The MCP server list for this repository is [`.mcp.json`](.mcp.json); see
-[Configured MCP servers](docs/development.md#configured-mcp-servers) for how to use it from any
-client.
+The MCP server list and per-server usage are in [`.mcp.json`](.mcp.json) and
+[docs/mcp.md](docs/mcp.md).
