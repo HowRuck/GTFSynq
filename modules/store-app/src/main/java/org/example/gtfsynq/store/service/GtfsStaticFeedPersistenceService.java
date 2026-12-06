@@ -10,6 +10,7 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 import org.example.gtfsynq.shared.validation.GtfsStaticArchiveReader;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedRepository;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedWriter;
+import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
 import org.example.gtfsynq.store.config.StaticPersistenceProperties;
 import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics;
 
@@ -32,6 +33,8 @@ import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics;
 public class GtfsStaticFeedPersistenceService {
 
     private final StaticFeedRepository repository;
+
+    private final TripUpdateRepository tripUpdates;
 
     private final StaticPersistenceProperties properties;
 
@@ -75,6 +78,13 @@ public class GtfsStaticFeedPersistenceService {
                 reader.read(archive, properties.batchSize(), writer);
             }
             writer.commit();
+            if (!writer.unchanged()) {
+                // The feed's static schedule has just been replaced, so the derived latest-stop
+                // rows were validated against a revision that no longer applies. Dropping them
+                // lets each live trip rebuild its marker against the new one on its next update.
+                var dropped = tripUpdates.deleteLatestStopsByFeed(event.getFeedId());
+                log.debug("Dropped {} derived latest-stop rows for {}", dropped, event.getFeedId());
+            }
             var result = result(writer);
             metrics.recordResult(event.getFeedId(), result);
             metrics.recordRows(event.getFeedId(), writer.rows(), writer.rowsByTable());

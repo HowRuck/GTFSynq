@@ -127,6 +127,108 @@ public class TripUpdateRepository {
             last_seen_at = NOW()
         """;
 
+    /**
+     * When a stop's event happens, for the hot stop rows aliased {@code s}: the time the sink
+     * stored (the published one, else the static plan shifted by the delay), then the feed's own
+     * scheduled columns. {@code NULL} means the row says nothing about time.
+     *
+     * <p>Kept identical to the expression the api-app used to apply at read time, so moving the
+     * derivation to write time cannot change which stop counts as reached.
+     */
+    private static final String STOP_EVENT_TIME = """
+        COALESCE(
+            s.effective_arrival_time,
+            s.effective_departure_time,
+            s.arrival_time,
+            s.departure_time,
+            s.scheduled_arrival_time + make_interval(secs => s.arrival_delay),
+            s.scheduled_departure_time + make_interval(secs => s.departure_delay),
+            s.scheduled_arrival_time,
+            s.scheduled_departure_time)\
+        """;
+
+    /**
+     * Drops the latest-stop rows for the trips this batch touched. Paired with
+     * {@link #INSERT_LATEST_STOPS_SQL} as a delete-then-insert so that a trip which no longer has
+     * any reached stop - every stop sequence invalidated by a newer static revision - loses its
+     * marker instead of keeping a stale one.
+     */
+    private static final String DELETE_LATEST_STOPS_SQL = """
+        DELETE FROM rt_trip_latest_stop
+        WHERE trip_update_id = ANY(?::bigint[])
+        """;
+
+    /**
+     * Rebuilds the latest reached stop for the trips this batch touched, so the live map reads one
+     * row per trip instead of re-deriving it on every refresh.
+     *
+     * <p>The two derived values match what the marker query used to compute per request:
+     * <ul>
+     *   <li>{@code stop_time} is the reached stop's event time;
+     *   <li>{@code delay_seconds} is that stop's own delay, else the highest stop sequence that
+     *       reports a delay - the lowest sequence is often a stale value for a stop the trip has
+     *       already passed.
+     * </ul>
+     *
+     * <p>A stop sequence that no longer exists in the trip's static schedule is skipped, the same
+     * guard the read path applied: an older static revision can leave a sequence behind that the
+     * current one has dropped.
+     */
+    private static final String INSERT_LATEST_STOPS_SQL = """
+        INSERT INTO rt_trip_latest_stop (
+            trip_update_id,
+            feed_id,
+            stop_sequence,
+            stop_id,
+            stop_time,
+            delay_seconds,
+            updated_at
+        )
+        SELECT h.trip_update_id,
+               h.feed_id,
+               ls.stop_sequence,
+               ls.stop_id,
+               ls.stop_time,
+               COALESCE(
+                   ls.stop_delay,
+                   (SELECT s.delay_seconds
+                    FROM rt_stop_time_updates_hot s
+                    WHERE s.trip_update_id = h.trip_update_id
+                      AND s.delay_seconds IS NOT NULL
+                      AND (${stop_time} IS NULL OR ${stop_time} <= now())
+                    ORDER BY s.stop_sequence DESC
+                    LIMIT 1)),
+               NOW()
+        FROM rt_trip_updates_hot h
+        LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+        LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
+        LEFT JOIN LATERAL (
+            SELECT s.stop_sequence,
+                   COALESCE(s.assigned_stop_id, s.stop_id) AS stop_id,
+                   ${stop_time} AS stop_time,
+                   s.delay_seconds AS stop_delay
+            FROM rt_stop_time_updates_hot s
+            LEFT JOIN static_stop_times st
+                   ON st.feed_id = s.feed_id
+                  AND st.trip_id = m.trip_id
+                  AND st.stop_sequence = s.stop_sequence
+            WHERE s.trip_update_id = h.trip_update_id
+              AND (t.trip_id IS NULL OR st.stop_sequence IS NOT NULL)
+              AND (${stop_time} IS NULL OR ${stop_time} <= now())
+            ORDER BY s.stop_sequence DESC
+            LIMIT 1
+        ) ls ON TRUE
+        WHERE h.trip_update_id = ANY(?::bigint[])
+          AND ls.stop_sequence IS NOT NULL
+        ON CONFLICT (trip_update_id) DO UPDATE SET
+            feed_id = EXCLUDED.feed_id,
+            stop_sequence = EXCLUDED.stop_sequence,
+            stop_id = EXCLUDED.stop_id,
+            stop_time = EXCLUDED.stop_time,
+            delay_seconds = EXCLUDED.delay_seconds,
+            updated_at = NOW()
+        """.replace("${stop_time}", STOP_EVENT_TIME);
+
     private final DataSource dataSource;
 
     /**
@@ -141,7 +243,7 @@ public class TripUpdateRepository {
      */
     public FlushTimings write(TripUpdateRows rows) {
         if (rows.isEmpty()) {
-            return new FlushTimings(0, 0, 0, 0);
+            return new FlushTimings(0, 0, 0, 0, 0);
         }
 
         try (Connection connection = dataSource.getConnection()) {
@@ -169,7 +271,73 @@ public class TripUpdateRepository {
                     this::bindStopTimeUpdateParameters);
             var hotStopTimesNanos = System.nanoTime() - start;
 
-            return new FlushTimings(descriptorsNanos, stopTimesNanos, hotTripRowsNanos, hotStopTimesNanos);
+            start = System.nanoTime();
+            refreshLatestStops(connection, rows);
+            var latestStopsNanos = System.nanoTime() - start;
+
+            return new FlushTimings(
+                    descriptorsNanos, stopTimesNanos, hotTripRowsNanos, hotStopTimesNanos, latestStopsNanos);
+        } catch (SQLException e) {
+            throw new PersistenceException(SqlLogSanitizer.sanitize(e));
+        }
+    }
+
+    /**
+     * Rebuilds {@code rt_trip_latest_stop} for the trips this batch touched.
+     *
+     * <p>Both statements run on the batch's own connection, so the rebuild stays in whatever
+     * transaction the caller opened and never checks out a second connection. The trips are
+     * deduplicated because a batch carries one stop row per (trip, sequence), not per trip.
+     *
+     * @param connection the connection the batch is being written on
+     * @param rows       the batch, whose hot stop rows name the trips to rebuild
+     */
+    private void refreshLatestStops(Connection connection, TripUpdateRows rows) throws SQLException {
+        var tripUpdateIds = rows.hotStopTimes().stream()
+                .map(TripStopTimeUpdateDto::tripKey)
+                .distinct()
+                .toArray(Long[]::new);
+        if (tripUpdateIds.length == 0) {
+            return;
+        }
+
+        var array = connection.createArrayOf("bigint", tripUpdateIds);
+        try {
+            try (PreparedStatement delete = connection.prepareStatement(DELETE_LATEST_STOPS_SQL)) {
+                delete.setArray(1, array);
+                delete.executeUpdate();
+            }
+            try (PreparedStatement insert = connection.prepareStatement(INSERT_LATEST_STOPS_SQL)) {
+                insert.setArray(1, array);
+                insert.executeUpdate();
+            }
+        } finally {
+            array.free();
+        }
+    }
+
+    /**
+     * Drops the derived latest-stop rows of one feed, for when its static schedule has been
+     * replaced.
+     *
+     * <p>Each row carries a reached stop that was validated against the static revision current at
+     * the time. A sequence the new revision no longer contains would otherwise keep a marker
+     * pointing at a stop the trip no longer visits, so the rows are dropped and rebuilt by the
+     * next update of each trip - for a live trip, its next feed poll.
+     *
+     * @param feedId the feed whose static revision was just rewritten
+     * @return how many rows were dropped
+     */
+    public int deleteLatestStopsByFeed(String feedId) {
+        var sql = """
+            DELETE FROM rt_trip_latest_stop
+            WHERE feed_id = ?
+            """;
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+            preparedStatement.setObject(1, feedId, Types.OTHER);
+            return preparedStatement.executeUpdate();
         } catch (SQLException e) {
             throw new PersistenceException(SqlLogSanitizer.sanitize(e));
         }
@@ -286,5 +454,9 @@ public class TripUpdateRepository {
      * Per-phase database timings for one {@link #write} call, in nanoseconds.
      */
     public record FlushTimings(
-            long descriptorsNanos, long stopTimesNanos, long hotTripRowsNanos, long hotStopTimesNanos) {}
+            long descriptorsNanos,
+            long stopTimesNanos,
+            long hotTripRowsNanos,
+            long hotStopTimesNanos,
+            long latestStopsNanos) {}
 }

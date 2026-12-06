@@ -59,23 +59,6 @@ public class GtfsQueryRepository {
             "longName", "route_long_name",
             "routeType", "route_type");
 
-    /**
-     * When a stop's event happens, for a row aliased {@code s}: the time the sink stored (the
-     * published one, else the static plan shifted by the delay), then the feed's own scheduled
-     * columns for feeds without a static match. {@code NULL} means the row says nothing about time.
-     */
-    private static final String STOP_EVENT_TIME = """
-        COALESCE(
-            s.effective_arrival_time,
-            s.effective_departure_time,
-            s.arrival_time,
-            s.departure_time,
-            s.scheduled_arrival_time + make_interval(secs => s.arrival_delay),
-            s.scheduled_departure_time + make_interval(secs => s.departure_delay),
-            s.scheduled_arrival_time,
-            s.scheduled_departure_time)\
-        """;
-
     private static final Map<String, String> STOP_SORTS =
             Map.of("stopId", "stop_id", "stopName", "stop_name", "locationType", "location_type");
 
@@ -799,51 +782,31 @@ public class GtfsQueryRepository {
      * not updates.
      */
     public List<TripMarkerDto> liveTripMarkers() {
+        // Reads the per-trip latest reached stop that store-app maintains as it writes the hot
+        // tables, instead of resolving it here with a lateral subquery per hot trip. That lateral
+        // was millions of correlated probes into the partitioned static_stop_times and measured
+        // ~20s at 3M hot trips, past this datasource's 15s statement_timeout - where a timed-out
+        // refresh is swallowed and the map silently keeps its last good snapshot.
+        //
+        // The terminal check stays here: it compares the reached stop with the trip's final static
+        // stop, which is a property of the static schedule rather than of the live update.
         String sql = """
             SELECT h.feed_id::text AS feed_id, h.trip_update_id,
-                   latest_stop.stop_time, latest_stop.stop_sequence,
+                   ls.stop_time, ls.stop_sequence,
                    latest.stop_lat, latest.stop_lon, latest.stop_name,
                    r.route_short_name, r.route_type, t.trip_short_name,
                    m.route_id, m.trip_id, m.entity_id,
-                   COALESCE(
-                       latest_stop.stop_delay,
-                       (SELECT s.delay_seconds
-                        FROM rt_stop_time_updates_hot s
-                        WHERE s.trip_update_id = h.trip_update_id
-                          AND s.delay_seconds IS NOT NULL
-                          AND (${stop_time} IS NULL
-                               OR ${stop_time} <= now())
-                        ORDER BY s.stop_sequence DESC
-                        LIMIT 1)) AS current_delay
-            FROM rt_trip_updates_hot h
+                   ls.delay_seconds AS current_delay
+            FROM rt_trip_latest_stop ls
+            JOIN rt_trip_updates_hot h ON h.trip_update_id = ls.trip_update_id
             LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
             LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
             LEFT JOIN static_routes r
                    ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
             LEFT JOIN static_agency a
                    ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
-            LEFT JOIN LATERAL (
-                SELECT COALESCE(s.assigned_stop_id, s.stop_id) AS stop_id,
-                       s.delay_seconds AS stop_delay,
-                       ${stop_time} AS stop_time,
-                       s.stop_sequence
-                FROM rt_stop_time_updates_hot s
-                LEFT JOIN static_stop_times st
-                       ON st.feed_id = s.feed_id
-                      AND st.trip_id = m.trip_id
-                      AND st.stop_sequence = s.stop_sequence
-                WHERE s.trip_update_id = h.trip_update_id
-                  -- A trip whose static schedule is loaded may only use stops that still
-                  -- exist in it. That drops a stop sequence left behind by an older static
-                  -- revision without also dropping the unchanged stops of a later update.
-                  AND (t.trip_id IS NULL OR st.stop_sequence IS NOT NULL)
-                  AND (${stop_time} IS NULL
-                       OR ${stop_time} <= now())
-                ORDER BY s.stop_sequence DESC
-                LIMIT 1
-            ) latest_stop ON TRUE
             LEFT JOIN static_stops latest
-                   ON latest.feed_id = h.feed_id AND latest.stop_id = latest_stop.stop_id
+                   ON latest.feed_id = h.feed_id AND latest.stop_id = ls.stop_id
             -- The trip's final static stop, used to tell a running trip from one that has
             -- already finished. The hot tables keep an ended trip for the retention window
             -- (one hour by default) after its last update, so the map has to stop drawing it
@@ -862,8 +825,8 @@ public class GtfsQueryRepository {
                 ORDER BY st.stop_sequence DESC
                 LIMIT 1
             ) terminal ON TRUE
-            -- A trip without a static stop has no position; filtering here keeps those rows off
-            -- the wire instead of dropping them in the UI.
+            -- A trip without a position has no marker; the live rows carry the stop id, so a
+            -- feed whose static stops have no coordinates drops out here.
             WHERE latest.stop_lat IS NOT NULL AND latest.stop_lon IS NOT NULL
               -- Once the reached stop is the final one and its predicted (or, when the feed
               -- publishes no prediction there, its planned) time has passed, the trip is over.
@@ -871,12 +834,12 @@ public class GtfsQueryRepository {
               -- terminal time has just gone by.
               AND NOT (
                   terminal.last_stop_sequence IS NOT NULL
-                  AND latest_stop.stop_sequence >= terminal.last_stop_sequence
-                  AND COALESCE(latest_stop.stop_time, terminal.planned_time) IS NOT NULL
-                  AND COALESCE(latest_stop.stop_time, terminal.planned_time)
+                  AND ls.stop_sequence >= terminal.last_stop_sequence
+                  AND COALESCE(ls.stop_time, terminal.planned_time) IS NOT NULL
+                  AND COALESCE(ls.stop_time, terminal.planned_time)
                       < now() - make_interval(secs => ?)
               )
-            """.replace("${stop_time}", STOP_EVENT_TIME);
+            """;
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setDouble(1, endedGraceSeconds);

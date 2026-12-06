@@ -104,7 +104,7 @@ class GtfsTripUpdateSinkTest {
                 throw new PersistenceException(new SQLException("invalid input value for enum feed_id_enum", "22P02"));
             }
             rows.descriptors().forEach(descriptor -> written.add(descriptor.tripId()));
-            return new FlushTimings(0, 0, 0, 0);
+            return new FlushTimings(0, 0, 0, 0, 0);
         }
     }
 

@@ -276,7 +276,10 @@ Behaviour shared by the tables:
   refresh keeps the previous snapshot, and only a cold start waits once. A trip is
   removed once it has reached its final static stop and that stop's predicted (or
   planned) time is older than `gtfsynq.api.markers.ended-grace` (5 min), rather than
-  staying on the map until the hot row is pruned an hour later. It clusters
+  staying on the map until the hot row is pruned an hour later. Which stop counts as
+  reached is resolved by `store-app` as it writes each flush, into `rt_trip_latest_stop`,
+  so the marker query is a join rather than a per-trip subquery: deriving it at read time
+  measured ~20 s against 3M hot trips, past the API's 15 s `statement_timeout`. It clusters
   markers client-side and falls back to raster tiles when the vector basemap is
   unreachable. Each marker's delay-coloured dot carries a small white glyph for
   the trip's GTFS route type (bus, tram, rail, subway, ferry, and the other base
@@ -613,7 +616,8 @@ realtime feed is never blocked by a static revision that is missing or late.
 4. Kept updates enter an in-memory buffer that flushes every `gtfsynq.sink.flush-interval` (10s),
    and early when the buffer reaches `gtfsynq.sink.max-buffer-size` (20,000). One flush writes the
    trip descriptor, the append-only history (`rt_stop_time_updates_ht`) and the current-state
-   tables (`rt_trip_updates_hot`, `rt_stop_time_updates_hot`) on one connection. Hot rows are
+   tables (`rt_trip_updates_hot`, `rt_stop_time_updates_hot`) and the derived latest-reached-stop
+   row per trip (`rt_trip_latest_stop`) on one connection. Hot rows are
    pruned after `gtfsynq.retention.hours` (1h) by a job that runs every
    `gtfsynq.retention.rate` (15m); the history hypertable is compressed after one day.
 

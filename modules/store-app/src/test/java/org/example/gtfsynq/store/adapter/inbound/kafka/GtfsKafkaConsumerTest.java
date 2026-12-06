@@ -126,7 +126,7 @@ class GtfsKafkaConsumerTest {
         @Override
         public FlushTimings write(TripUpdateRows rows) {
             writtenUpdates += rows.descriptors().size();
-            return new FlushTimings(0, 0, 0, 0);
+            return new FlushTimings(0, 0, 0, 0, 0);
         }
     }
 
