@@ -17,6 +17,13 @@ quarkus:
     jdbc:
       url: jdbc:postgresql://localhost:5432/gtfsynq?reWriteBatchedInserts=true
       max-size: 10
+      # Flyway runs a whole migration script inside one transaction, so a heavy
+      # CREATE INDEX can outlive the server's idle-in-transaction timeout and be
+      # killed mid-build (every statement then rolls back). Lift that guard for
+      # this app's sessions and give index builds room to sort in memory instead
+      # of spilling to disk.
+      additional-jdbc-properties:
+        options: "-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB"
     # Connection pool metrics (agroal_*) for the Grafana dashboards.
     metrics:
       enabled: true

@@ -137,7 +137,12 @@ services:
                 condition: service_healthy
         environment:
             QUARKUS_HTTP_PORT: 8082
-            QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://timescaledb:5432/gtfsynq?reWriteBatchedInserts=true
+            # The `options` parameters lift the server's idle-in-transaction guard for
+            # this app's sessions, because Flyway runs a migration script in a single
+            # transaction and a heavy CREATE INDEX can outlive that timeout; the extra
+            # maintenance_work_mem keeps index builds from spilling to disk.
+            # (The image bakes the same settings into application.yaml.)
+            QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://timescaledb:5432/gtfsynq?reWriteBatchedInserts=true&options=-c%20idle_in_transaction_session_timeout%3D0%20-c%20maintenance_work_mem%3D1GB
             QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
             QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.template)}
             KAFKA_BOOTSTRAP_SERVERS: kafka:9092
