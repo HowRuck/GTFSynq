@@ -22,6 +22,12 @@ commercial status of a feature. This is the Java/Flow server; use `vaadin-direct
 - `get_vaadin_dependency` for exact coordinates; it is more reliable than a Maven index for
   `com.vaadin.*`.
 
+For what Vaadin *does* rather than what it declares — how an annotation's icons are rendered, what
+a build step writes and where — this server documents the parameters and usually stops there; read
+the dependency's source instead, with the `gradle` server's `read_dependency_sources`. That is how
+the `PwaIcon` fill behaviour and the pre-generated `pwa-icons` directory were found, neither of
+which `pwa.md` mentions.
+
 The server is remote, so query text leaves the machine. Some articles are React/Hilla-only; the
 tool declines and names `get_component_react_api`, which is an answer rather than a failure.
 
@@ -44,6 +50,8 @@ Gradle itself). Requires JBang; the first run may fetch it and the tool.
 
 - `gradle` runs the command line and returns a Build ID; `background` is for long builds.
   `query_build` reads TASKS, TESTS, FAILURES, PROBLEMS and CONSOLE; `wait_build` waits.
+- Every tool takes `projectRoot`. The server has no configured default here, so pass the repository
+  root — without it a call fails with `No Gradle project root configured`.
 - `inspect_dependencies` shows the resolved graph and updates; `lookup_maven_versions` checks a
   release before you guess it.
 - `read_dependency_sources` and `search_dependency_sources` open dependency, plugin, JDK and Gradle
@@ -52,6 +60,17 @@ Gradle itself). Requires JBang; the first run may fetch it and the tool.
   version.
 - After a failed build, read PROBLEMS before the console or the build files; prefer `--rerun` over
   `--rerun-tasks`.
+
+**App lifecycle.** This is the server that owns an app started through Gradle: `gradle` with
+`background: true` returns a Build ID, `wait_build` with a `waitFor` regex waits for the startup
+line (`Listening on|Installed features|started in`), `stopBuildId` stops it, and `query_build` reads
+its console afterwards. Prefer it for `:ui-app:quarkusDev`, where the Vaadin frontend build is part
+of the output you need to see. `quarkus-agent` is the alternative when the point is to drive a
+backend app through its Dev MCP tools; see below.
+
+**Behaviour, not configuration.** For questions of what a library *does* rather than what it declares,
+`read_dependency_sources` is the answer — vendor docs routinely omit the side effects (see `vaadin`
+above for an example).
 
 **Fallback:** `./gradlew`.
 
@@ -82,6 +101,12 @@ Quarkus docs or extension patterns. Requires JBang; the first docs search builds
 - An attached app stays owned by the caller: `quarkus_stop` only detaches, and restart/logs go
   through the `devui-logstream_*` tools.
 - Keep `clean` out of a running dev mode; it deletes the test classes the runner needs.
+
+**App lifecycle.** `quarkus_start` owns the process, so it is the right choice for `api-app`,
+`ingest-app` and `store-app`, where the next step is a Dev MCP tool (config, tests, extensions) and
+the app's own log is the interesting output. For `ui-app` in Gradle dev mode prefer the `gradle`
+server above: its Build ID, `wait_build` and console cover a Vaadin frontend build that this
+server's log does not. `quarkus_attach` covers an app someone else started, whichever you pick.
 
 **Fallback:** the extension skill or docs, and run the app in a terminal.
 
@@ -121,8 +146,8 @@ CLI.
 
 **Use** to drive the running console in Google Chrome for visual checks and screenshots.
 
-- Enable the server first: it ships `"disabled": true` in `.mcp.json`. Remove the flag, or enable
-  it in the client, then reload the client.
+- Enabled in `.mcp.json`, so it loads with the other servers; set `"disabled": true` on the entry
+  (or disable it in the client) if you would rather it stayed out of the tool list, then reload.
 - Chrome must be installed at `/opt/google/chrome/chrome` (`npx playwright install chrome` on a
   bare machine); the system Chromium at `/usr/bin/chromium` is not used. If `browser_navigate`
   reports `Chromium distribution 'chrome' is not found`, install Chrome and retry; the server
@@ -156,7 +181,7 @@ server's URL.
 |---|---|---|
 | Claude Code | `.mcp.json` at the project root | Loaded directly; approve the project servers once. |
 | OpenCode V2 | `opencode.json(c)`, under `mcp.servers` | A local entry becomes `type: "local"` with `command: [executable, ...args]`; a remote entry becomes `type: "remote"` with `url`. Use `environment`, `cwd` and `disabled` as needed. Server names do not go directly under `mcp`. |
-| Zed | `.zed/settings.json`, under `context_servers` | Already checked in with the same servers; keep it in sync when `.mcp.json` changes. Zed disables an entry with `"enabled": false` (as done for `playwright`). |
+| Zed | `.zed/settings.json`, under `context_servers` | Already checked in with the same servers; keep it in sync when `.mcp.json` changes. Zed disables an entry with `"enabled": false`, where the other clients use `"disabled": true`. |
 | Cursor | `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global) | Same `mcpServers` shape; copy the entries. |
 | VS Code (Copilot agent mode) | `.vscode/mcp.json` | Uses `servers` instead of `mcpServers`; stdio entries take `type: "stdio"`, remote entries `type: "http"`. |
 | Codex CLI | `~/.codex/config.toml` | `[mcp_servers.<name>]` with `command` and `args` for a local server, or `url` for a remote one. Keep user config uncommitted. |
