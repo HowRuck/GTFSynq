@@ -1,0 +1,51 @@
+# Project config for Mistral Vibe. Vibe reads MCP servers only from config.toml
+# (the mcp.json symlink beside this file serves tools that read the JSON form), so
+# mirror every change to the canonical ../.mcp.json here, the same way
+# .zed/settings.json is kept in sync. Relative stdio commands resolve from the
+# repository root: start the agent there.
+
+[[mcp_servers]]
+name = "vaadin"
+transport = "http"
+url = "https://mcp.vaadin.com/docs"
+
+[[mcp_servers]]
+name = "vaadin-directory"
+transport = "http"
+url = "https://vaadin.com/directory/mcp"
+
+[[mcp_servers]]
+name = "gradle"
+transport = "stdio"
+command = "jbang"
+args = ["run", "--quiet", "--fresh", "gradle-mcp@rnett"]
+
+[[mcp_servers]]
+name = "lathe"
+transport = "stdio"
+command = ".lathe/lathe-mcp-launcher.sh"
+args = []
+
+[[mcp_servers]]
+name = "quarkus-agent"
+transport = "stdio"
+command = "jbang"
+args = ["quarkus-agent-mcp@quarkusio"]
+
+[[mcp_servers]]
+name = "grafana"
+transport = "stdio"
+command = "bash"
+args = ["scripts/run-grafana-mcp.sh"]
+
+[[mcp_servers]]
+name = "podman"
+transport = "stdio"
+command = "npx"
+args = ["-y", "podman-mcp-server@latest"]
+
+[[mcp_servers]]
+name = "playwright"
+transport = "stdio"
+command = "npx"
+args = ["@playwright/mcp@latest", "--output-dir", ".playwright-mcp"]
