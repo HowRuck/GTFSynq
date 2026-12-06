@@ -23,9 +23,9 @@ import com.vaadin.flow.theme.aura.Aura;
  * icon links from {@code icons/icon.png} in the static web resources. Every manifest value is an
  * annotation constant, so unlike the rest of the UI these strings cannot be translated; the name
  * and description are the product name and the one-line description the site already uses. The
- * theme and background colors repeat the icon's own orange rather than an Aura token, because a
+ * theme and background colors repeat the mark's own Kanso blue rather than an Aura token, because a
  * manifest is read by the browser before any stylesheet loads and has no access to CSS custom
- * properties; the same orange is the background of the iOS Splash images Vaadin generates from the
+ * properties; the same blue is the background of the iOS Splash images Vaadin generates from the
  * icon's top-left pixel. The annotation also enables the generated service worker, which caches the
  * shell so an installed console still opens (onto Vaadin's offline page) when the API is
  * unreachable.
@@ -38,6 +38,6 @@ import com.vaadin.flow.theme.aura.Aura;
         name = "GTFSynq",
         shortName = "GTFSynq",
         description = "Public transit data, checked, stored and shown in a web console",
-        themeColor = "#ca3500",
-        backgroundColor = "#ca3500")
+        themeColor = "#4d699b",
+        backgroundColor = "#4d699b")
 public class AppShell implements AppShellConfigurator {}

@@ -238,11 +238,13 @@ no datasource and never calls the REST API.
 `AppShell` also carries `@PWA`, so the console is installable: Vaadin serves a web
 application manifest at `/manifest.webmanifest`, links it from the host page, and
 generates the icon set (16–512 px, apple-touch and iOS Splash images) from
-`modules/ui-app/src/main/resources/META-INF/resources/icons/icon.png`, the bus
-mark the favicon uses. The source of that image is `icon.svg` beside it; replace
-both to rebrand. Manifest strings are annotation constants and cannot be
-translated, which is why they are the product name and the site's one-line
-description rather than translation keys.
+`modules/ui-app/src/main/resources/META-INF/resources/icons/icon.png`. That PNG is
+the brand mark of `src/main/frontend/icons/favicon.svg` — the Kanso-blue squircle
+with the white bus — rendered at 1024 px on an opaque background, so the OS masks
+it cleanly and the iOS Splash gets a blue, not transparent, backdrop; the same
+render supplies the 16–64 px `favicon.ico`. Manifest strings are annotation
+constants and cannot be translated, which is why they are the product name and
+the site's one-line description rather than translation keys.
 
 | Page | Path | Contents |
 |---|---|---|
