@@ -167,8 +167,8 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         detailDialog.setCloseOnOutsideClick(false);
         detailDialog.setWidth("100%");
         detailDialog.setHeight("100%");
-        detailDialog.addDialogCloseListener(event -> {
-            if (!movingDetailPane && selectedTrip != null) {
+        detailDialog.addOpenedChangeListener(event -> {
+            if (!event.isOpened() && event.isFromClient() && !movingDetailPane && selectedTrip != null) {
                 closeTrip();
             }
         });
