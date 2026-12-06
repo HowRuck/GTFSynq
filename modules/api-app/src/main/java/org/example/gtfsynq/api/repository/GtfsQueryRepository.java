@@ -89,7 +89,7 @@ public class GtfsQueryRepository {
             "routeId", "m.route_id");
 
     /** Shared projection of a live trip update, used by the page query and the single-row lookup. */
-    private static final String LIVE_TRIP_UPDATE_SELECT = """
+    private static final String LIVE_TRIP_UPDATE_COLUMNS = """
         SELECT h.trip_update_id, h.feed_id::text AS feed_id, h.feed_ts, h.last_seen_at,
                m.entity_id, m.trip_id, m.route_id, m.start_date, m.start_time,
                t.trip_short_name, r.route_short_name, r.route_long_name, r.route_type, a.agency_name,
@@ -142,8 +142,20 @@ public class GtfsQueryRepository {
                   AND st.trip_id = m.trip_id
                 ORDER BY st.stop_sequence DESC
                 LIMIT 1) AS last_stop_at
+        """;
+
+    /**
+     * The sources of a live trip update: its hot row, its descriptor and the static schedule.
+     *
+     * <p>The descriptor join is an inner join on purpose. The store writes the descriptor and the
+     * hot row in one transaction, so a hot row without a descriptor does not occur; with the inner
+     * join the planner may drive a filtered page from the descriptor's indexes (feed, trip, route
+     * and the search trigram) instead of scanning every hot row, which is what made the search box
+     * take seconds at a few million live trips.
+     */
+    private static final String LIVE_TRIP_UPDATE_FROM = """
         FROM rt_trip_updates_hot h
-        LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+        JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
         LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
         LEFT JOIN static_routes r
                ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
@@ -167,6 +179,9 @@ public class GtfsQueryRepository {
                   LIMIT 1)
         ) latest ON TRUE
         """;
+
+    /** The full live trip update projection, shared by the page query and the single-row lookup. */
+    private static final String LIVE_TRIP_UPDATE_SELECT = LIVE_TRIP_UPDATE_COLUMNS + LIVE_TRIP_UPDATE_FROM;
 
     private final DataSource dataSource;
 
@@ -595,32 +610,120 @@ public class GtfsQueryRepository {
             parameters.add(routeType);
         }
 
+        // A search term is answered from the descriptor's trigram index, and that needs the
+        // descriptor join to be inner. The other counts keep the outer join: with no predicate on
+        // the descriptor, Postgres then leaves the join out and counts the hot rows, where proving
+        // every descriptor exists costs an index probe per live trip (half a second at three
+        // million).
+        var metaJoin = searchTerm == null ? "LEFT JOIN" : "JOIN";
         // The agency condition reaches static_agency through the trip and route joins; only widen
         // the count query when that filter is actually in use.
-        String count = hasText(agency) || hasText(route) || routeType != null ? """
-            SELECT count(*) FROM rt_trip_updates_hot h
-            LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-            LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
-            LEFT JOIN static_routes r
-                   ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
-            LEFT JOIN static_agency a
-                   ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
-            """ : """
-                SELECT count(*) FROM rt_trip_updates_hot h
-                LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-                """;
+        String count = hasText(agency) || hasText(route) || routeType != null
+                ? "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin + """
+                     rt_trip_updates_meta m ON m.id = h.trip_update_id
+                    LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
+                    LEFT JOIN static_routes r
+                           ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
+                    LEFT JOIN static_agency a
+                           ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
+                    """
+                : "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin + """
+                     rt_trip_updates_meta m ON m.id = h.trip_update_id
+                    """;
         String order =
                 sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction) + ", h.trip_update_id DESC";
-        return page(
-                LIVE_TRIP_UPDATE_SELECT,
-                count,
-                conditions,
-                parameters,
-                order,
-                page,
-                size,
-                GtfsQueryRepository::tripUpdate,
-                includeTotal);
+        return livePage(count, conditions, parameters, order, page, size, includeTotal);
+    }
+
+    /**
+     * Pages the live trip updates in two steps: the ids of the page, then the rows of those ids.
+     *
+     * <p>The projection carries several correlated lookups per row (the stop count, the current
+     * delay, the latest stop, two static schedule probes), so evaluating it for every row the sort
+     * walked past made a deep page cost seconds - an {@code OFFSET 100000} page took ten seconds
+     * with three million live trips, because the offset rows are projected before they are
+     * discarded. Selecting only {@code trip_update_id} for the page keeps the walk cheap, and the
+     * projection then runs for the fifty rows that are actually returned.
+     */
+    private PageResponse<TripUpdateDto> livePage(
+            String count,
+            List<String> conditions,
+            List<Object> parameters,
+            String order,
+            int page,
+            int size,
+            boolean includeTotal) {
+        int pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
+        int pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        String where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+
+        try (Connection connection = dataSource.getConnection()) {
+            long total = -1;
+            if (includeTotal) {
+                try (PreparedStatement statement = connection.prepareStatement(count + where)) {
+                    bind(statement, parameters);
+                    try (ResultSet rs = statement.executeQuery()) {
+                        rs.next();
+                        total = rs.getLong(1);
+                    }
+                }
+            }
+
+            List<Long> ids = livePageIds(connection, where, parameters, order, pageIndex, pageSize);
+            List<TripUpdateDto> items = liveRows(connection, ids);
+            int totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
+            return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to query GTFS data", e);
+        }
+    }
+
+    /** The ids of one page of live trips, ordered like the full projection would be. */
+    private List<Long> livePageIds(
+            Connection connection, String where, List<Object> parameters, String order, int pageIndex, int pageSize)
+            throws SQLException {
+        var sql =
+                "SELECT h.trip_update_id " + LIVE_TRIP_UPDATE_FROM + where + " ORDER BY " + order + " LIMIT ? OFFSET ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bind(statement, parameters);
+            statement.setInt(parameters.size() + 1, pageSize);
+            statement.setLong(parameters.size() + 2, (long) pageIndex * pageSize);
+            try (ResultSet rs = statement.executeQuery()) {
+                var ids = new ArrayList<Long>(pageSize);
+                while (rs.next()) {
+                    ids.add(rs.getLong(1));
+                }
+                return ids;
+            }
+        }
+    }
+
+    /** Loads the full projection for the ids of one page, keeping the order of {@code ids}. */
+    private List<TripUpdateDto> liveRows(Connection connection, List<Long> ids) throws SQLException {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id IN (" + "?,".repeat(ids.size() - 1) + "?)";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (var index = 0; index < ids.size(); index++) {
+                statement.setLong(index + 1, ids.get(index));
+            }
+            try (ResultSet rs = statement.executeQuery()) {
+                var byId = new HashMap<Long, TripUpdateDto>(ids.size());
+                while (rs.next()) {
+                    var row = tripUpdate(rs);
+                    byId.put(row.tripUpdateId(), row);
+                }
+                var items = new ArrayList<TripUpdateDto>(ids.size());
+                for (var id : ids) {
+                    var row = byId.get(id);
+                    if (row != null) {
+                        items.add(row);
+                    }
+                }
+                return items;
+            }
+        }
     }
 
     /**
