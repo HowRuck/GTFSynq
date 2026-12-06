@@ -199,6 +199,10 @@ the umbrella `postgres` reference), then the broader one for context.
 - Time-series tables are TimescaleDB hypertables; check existing compression, retention and
   chunk settings before adding a new one.
 - Test migrations against a copy of the dev database, with a rollback or forward-fix plan.
+- A migration that builds an index carries **one** `CREATE INDEX` per file, and uses
+  `CONCURRENTLY` with a sibling `<script>.conf` above a few million rows. Flyway runs a script
+  in a single transaction, so several plain builds become one long lock and one all-or-nothing
+  failure — see [long index builds](#long-index-builds).
 - `schema-exploration` is read-only; do not inspect or export row data without approval.
 
 ---
@@ -285,6 +289,47 @@ the umbrella `postgres` reference), then the broader one for context.
    ```
 5. Document the lock level, expected duration, rollback/forward-fix, and any backfill.
 6. Run `store-app` tests and verify the migration applies cleanly on a fresh database.
+
+#### Long index builds
+
+Flyway keeps one transaction open for a whole script, so a plain `CREATE INDEX` on tens of
+millions of rows runs for tens of minutes **inside** that transaction and holds a `SHARE` lock
+that blocks every write for the duration. Two things follow, both observed on the production
+database:
+
+- The server's `idle_in_transaction_session_timeout` kills the session at its limit
+  (`FATAL: terminating connection due to idle-in-transaction timeout`); the script rolls back and
+  Quarkus fails to start (`FlywaySqlException: Unable to restore connection to its original
+  state`). With `restart: unless-stopped` the container then retries from zero, so the migration
+  never completes and the app never comes up.
+- Nothing is left behind: DDL is transactional, so there is neither an orphan index nor a
+  `flyway_schema_history` row. Confirm with `pg_index` (`indisvalid`, not `pg_indexes.indexname`)
+  before concluding otherwise.
+
+Therefore:
+
+1. One heavy statement per migration. Four `CREATE INDEX` statements in one file are one lock,
+   one transaction, one all-or-nothing outcome — the last statement's failure discards the first
+   three, including twenty minutes of work.
+2. Above a few million rows, use `CREATE INDEX CONCURRENTLY` with a sibling
+   `VYYYYMMDD_NN__description.sql.conf` containing
+   ```
+   executeInTransaction=false
+   ```
+   Flyway reads it through `SqlScriptMetadata.getMetadataResource()`. Writes keep flowing and no
+   long transaction is held. The price: a failed concurrent build leaves an `INVALID` index that
+   must be dropped and rebuilt, and `flyway repair` does not help — it fixes checksums only, and
+   never marks a migration applied.
+3. Give the build memory. The default 64 MB `maintenance_work_mem` spilled gigabytes of GIN
+   tuples to temp files on the production table; `store-app` now passes
+   `-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB` through
+   `additional-jdbc-properties`, and `docker-compose.yaml` repeats it in the JDBC URL for images
+   built before that. It only affects the sort/merge phases, not the heap scan.
+4. Never read an ETA from `blocks_done / blocks_total` without checking the phase. In
+   `sorting live tuples` and both `merging tuples` phases PostgreSQL reports no counter at all
+   (both 0/0, which renders as instantly done); only `scanning table` and `loading tuples in
+   tree` carry numbers. `index_relid` is invisible to other sessions before the commit, so
+   `pg_relation_size(index_relid)` is NULL for the whole build.
 
 ### 4.4 Build, dependency or CI change
 
@@ -572,6 +617,13 @@ npx skills update -p                    # move the pins forward upstream
 # Dev infrastructure
 docker compose -f docker-compose.dev.yaml up -d
 docker compose -f docker-compose.dev.yaml down
+
+# Migrations — what is a build doing, and did it land? (see 4.3, long index builds)
+#   SQL: SELECT p.pid, p.phase, p.blocks_done, p.blocks_total, p.tuples_done,
+#               p.tuples_total, now() - a.query_start AS elapsed
+#        FROM pg_stat_progress_create_index p JOIN pg_stat_activity a USING (pid);
+#   SQL: SELECT version, description, success FROM flyway_schema_history
+#        ORDER BY installed_rank DESC LIMIT 3;
 
 # Monitoring stack
 jq empty monitoring/grafana/dashboards/*.json
