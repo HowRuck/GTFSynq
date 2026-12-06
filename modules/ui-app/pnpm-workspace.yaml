@@ -153,3 +153,4 @@ overrides:
   react: "$react"
   react-dom: "$react-dom"
   react-router: "$react-router"
+  workbox-build>glob: "13.0.6"

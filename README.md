@@ -28,7 +28,7 @@ It is built with **Gradle**, runs on **Java 25**, and is designed to work with *
 - **Static feed ingestion**: Download GTFS static (CSV) archives, store them in S3-compatible object storage, and publish an ingestion event for validation
 - **Event-driven handoff**: Kafka carries GTFS-RT payloads and static feed storage references
 - **Time-series storage**: Store transit data efficiently in TimescaleDB
-- **Web console**: A server-side Vaadin Flow console with an overview, lazy-loaded static feed / route / stop / trip tables, and a live trip-update table with a per-trip map and stop timeline that refresh every minute
+- **Web console**: A server-side Vaadin Flow console with an overview, lazy-loaded static feed / route / stop / trip tables, and a live trip-update table with a per-trip map and stop timeline that refresh every minute; its PWA manifest makes it installable on a phone or desktop
 - **Kafka integration**: Stream transit payloads through Apache Kafka
 - **Protobuf support**: Encode and decode GTFS-RT messages efficiently
 - **GraalVM native images**: Ahead-of-time compile any app into a standalone native executable for fast startup and low memory
@@ -234,6 +234,15 @@ The console in `modules/ui-app` is a server-side Vaadin Flow application. It is 
 pure gRPC client of `api-app`: the browser only talks to `ui-app` on port `8083`,
 while every query is a unary `GtfsQueryService` call made on the server. It opens
 no datasource and never calls the REST API.
+
+`AppShell` also carries `@PWA`, so the console is installable: Vaadin serves a web
+application manifest at `/manifest.webmanifest`, links it from the host page, and
+generates the icon set (16–512 px, apple-touch and iOS Splash images) from
+`modules/ui-app/src/main/resources/META-INF/resources/icons/icon.png`, the bus
+mark the favicon uses. The source of that image is `icon.svg` beside it; replace
+both to rebrand. Manifest strings are annotation constants and cannot be
+translated, which is why they are the product name and the site's one-line
+description rather than translation keys.
 
 | Page | Path | Contents |
 |---|---|---|
@@ -816,7 +825,9 @@ requires via `quarkus.native.additional-build-args` in `application.yaml`:
 The Vaadin console (`ui-app`) is native-capable too: Vaadin's Quarkus extension
 ships the native-image build steps (Atmosphere/websocket patches, reflection and
 resource registrations) and embeds the production frontend bundle, so it needs no
-extra flags or GraalVM configuration.
+extra flags or GraalVM configuration. The build renders the PWA icon set into
+`META-INF/VAADIN/webapp/pwa-icons` (`TaskGeneratePWAIcons`), so a native image
+serves those PNGs instead of running the AWT-based icon generator at startup.
 
 Compose already references the `-native` tags; swap them for the plain tags to
 run the JVM images instead. The native run image is based on UBI micro, which

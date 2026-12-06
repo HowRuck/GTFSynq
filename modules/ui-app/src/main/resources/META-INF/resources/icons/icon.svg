@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="GTFSynq">
+  <rect width="64" height="64" rx="13" fill="#ca3500"/>
+  <path fill="#ffffff"
+        d="M19 10 H45 A4 4 0 0 1 49 14 V44 A3 3 0 0 1 46 47 V50 A1 1 0 0 1 45 51 H42 A1 1 0 0 1 41 50 V46 H22 V50 A1 1 0 0 1 21 51 H18 A1 1 0 0 1 17 50 V47 A3 3 0 0 1 15 44 V14 A4 4 0 0 1 19 10 Z"/>
+  <g fill="#ca3500">
+    <rect x="18" y="20" width="28" height="10" rx="1"/>
+    <circle cx="23" cy="37.5" r="3.5"/>
+    <circle cx="40" cy="37.5" r="3.5"/>
+  </g>
+</svg>
