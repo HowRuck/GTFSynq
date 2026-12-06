@@ -1,6 +1,7 @@
 package org.example.gtfsynq.ui.component.grid;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vaadin.flow.data.provider.Query;
@@ -89,6 +90,21 @@ class LiveUpdatesDataProviderTest {
         assertEquals(2, client.calls, "a changed filter needs a fresh count");
     }
 
+    @Test
+    void doesNotCountARowPage() {
+        provider.fetch(query(0, 25)).count();
+
+        assertEquals(1, client.calls);
+        assertFalse(client.lastCount, "the row page leaves the total to the size query");
+    }
+
+    @Test
+    void countsTheSizeQuery() {
+        provider.size(query(0, 25));
+
+        assertTrue(client.lastCount);
+    }
+
     private static Query<TripUpdate, Void> query(int offset, int limit) {
         return new Query<>(offset, limit, List.<QuerySortOrder>of(), null, null);
     }
@@ -97,11 +113,13 @@ class LiveUpdatesDataProviderTest {
 
         private int calls;
         private PageQuery lastQuery;
+        private boolean lastCount;
 
         @Override
-        public PagedResult<TripUpdate> tripUpdates(PageQuery query) {
+        public PagedResult<TripUpdate> tripUpdates(PageQuery query, boolean count) {
             calls++;
             lastQuery = query;
+            lastCount = count;
             var items = List.of(
                     TripUpdate.newBuilder()
                             .setTripUpdateId(10)

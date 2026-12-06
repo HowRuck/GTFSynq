@@ -202,7 +202,8 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     /** Reloads the table, the markers and the open trip; shared by both refresh buttons. */
     private void refreshAll() {
-        table.refresh();
+        // An explicit refresh counts again; the poll's table.refresh() keeps the cached total.
+        table.reload();
         getUI().ifPresent(ui -> {
             loadMarkers(ui, true);
             loadTripDetail(ui, false);

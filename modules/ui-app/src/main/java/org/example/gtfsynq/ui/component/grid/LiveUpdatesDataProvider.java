@@ -5,6 +5,7 @@ import com.vaadin.flow.data.provider.AbstractBackEndDataProvider;
 import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
@@ -22,6 +23,13 @@ import org.example.gtfsynq.ui.client.PageQuery;
  */
 final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpdate, Void> {
 
+    /**
+     * How long a total is reused before it is counted again. The count is the expensive half of a
+     * filtered page at millions of live trips, and it only changes as trips arrive and expire, so
+     * a poll reuses it and a few minutes of drift in a scrollbar is worth one query less per poll.
+     */
+    private static final long COUNT_TTL_NANOS = TimeUnit.MINUTES.toNanos(2);
+
     private final GtfsQueryClient client;
     private final String defaultSort;
     private final SortDirection defaultDirection;
@@ -35,6 +43,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     private String lastError;
     private CountKey countKey;
     private long total = -1;
+    private long countedAt;
 
     LiveUpdatesDataProvider(
             GtfsQueryClient client,
@@ -54,6 +63,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
             return false;
         }
         feedId = normalized;
+        invalidate();
         return true;
     }
 
@@ -64,6 +74,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
             return false;
         }
         agency = normalized;
+        invalidate();
         return true;
     }
 
@@ -74,6 +85,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
             return false;
         }
         route = normalized;
+        invalidate();
         return true;
     }
 
@@ -83,6 +95,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
             return false;
         }
         routeType = value;
+        invalidate();
         return true;
     }
 
@@ -94,13 +107,15 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
             return false;
         }
         search = normalized;
+        invalidate();
         return true;
     }
 
-    /** Drops the cached count so the next query hits the backend again. */
+    /** Drops the cached count, so a changed filter combination is counted again. */
     void invalidate() {
         countKey = null;
         total = -1;
+        countedAt = 0;
     }
 
     @Override
@@ -111,9 +126,9 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     @Override
     protected Stream<TripUpdate> fetchFromBackEnd(Query<TripUpdate, Void> query) {
         try {
-            var result = client.tripUpdates(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)));
-            total = result.total();
-            countKey = countKey(query);
+            // The row page never counts: the total belongs to the size query, so a filter change
+            // costs one count instead of one per query and a poll costs none at all.
+            var result = client.tripUpdates(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)), false);
             lastError = null;
             return result.items().stream();
         } catch (DataAccessException e) {
@@ -125,15 +140,21 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     /**
      * Counts with a one-row page and reads its total, so the grid never transfers a full page just
      * to display the scrollbar.
+     *
+     * <p>The total is reused across polls and only re-counted when the filters change or after
+     * {@link #COUNT_TTL_NANOS}, because an exact count over millions of live trips is the costly
+     * half of the query and moves slowly.
      */
     @Override
     protected int sizeInBackEnd(Query<TripUpdate, Void> query) {
         var key = countKey(query);
-        if (total < 0 || !key.equals(countKey)) {
+        var expired = countedAt == 0 || System.nanoTime() - countedAt > COUNT_TTL_NANOS;
+        if (total < 0 || !key.equals(countKey) || expired) {
             try {
-                var oneRow = client.tripUpdates(pageQuery(query, 0, 1));
+                var oneRow = client.tripUpdates(pageQuery(query, 0, 1), true);
                 total = oneRow.total();
                 countKey = key;
+                countedAt = System.nanoTime();
                 lastError = null;
             } catch (DataAccessException e) {
                 report(e);

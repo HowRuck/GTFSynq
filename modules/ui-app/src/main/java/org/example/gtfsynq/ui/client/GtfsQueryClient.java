@@ -176,13 +176,25 @@ public class GtfsQueryClient {
     }
 
     public PagedResult<TripUpdate> tripUpdates(PageQuery query) {
+        return tripUpdates(query, true);
+    }
+
+    /**
+     * One page of live trips.
+     *
+     * <p>{@code count=false} skips the exact total, which is the expensive half of a filtered page
+     * on a table holding millions of live trips. The grid asks for a page this way and reads the
+     * total from a separate one-row request, so a filter change costs one count, not one per page
+     * query.
+     */
+    public PagedResult<TripUpdate> tripUpdates(PageQuery query, boolean count) {
         var request = TripUpdatesRequest.newBuilder()
                 .setSearch(query.search())
                 .setPage(query.page())
                 .setSize(query.size())
                 .setSort(query.sort())
                 .setDirection(query.direction())
-                .setCount(true);
+                .setCount(count);
         if (query.feedId() != null) {
             request.setFeedId(query.feedId());
         }

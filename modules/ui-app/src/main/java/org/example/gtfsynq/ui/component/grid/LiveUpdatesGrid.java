@@ -218,8 +218,19 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
         }
     }
 
-    /** Reloads the current page, keeping the open trip marked. */
+    /**
+     * Reloads the current page, keeping the open trip marked.
+     *
+     * <p>The cached total survives a poll: re-counting millions of live trips every minute is the
+     * expensive half of the query and the number barely moves. A filter change drops it on its own,
+     * and {@link #reload()} drops it for an explicit refresh.
+     */
     public void refresh() {
+        provider.refreshAll();
+    }
+
+    /** Reloads the current page and counts it again, for the user's refresh button. */
+    public void reload() {
         provider.invalidate();
         provider.refreshAll();
     }
