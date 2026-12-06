@@ -54,46 +54,64 @@ Upstream sources (each pinned by commit in `skills-lock.json`):
 
 ### Configured MCP servers
 
-The repository's `opencode.json` configures seven MCP servers. They are optional helpers: if one
-is unavailable or fails, fall back to the local source, `./gradlew` or a local Playwright script
-rather than guessing.
+[`.mcp.json`](../.mcp.json) at the repository root is the canonical, vendor-neutral list of MCP
+servers for this project. It uses the common `mcpServers` shape, so clients that accept that file
+or format can use it as-is, and clients with their own configuration translate the same entries
+instead of inventing a local set (see
+[Using the servers from another client](#using-the-servers-from-another-client)). The servers are
+optional helpers: if one is unavailable or fails, fall back to the local source, `./gradlew` or a
+local Playwright script rather than guessing.
 
-| Server | Use | Notes |
+| Server | Use | Transport | Notes |
+|---|---|---|---|
+| `vaadin` | Vaadin 25.4 docs, component styling, Java API symbols, primer and new APIs | Remote HTTP (`https://mcp.vaadin.com/docs`) | Query text leaves the machine. |
+| `vaadin-directory` | Search Vaadin Directory add-ons | Remote HTTP (`https://vaadin.com/directory/mcp`) | Use only when a built-in component or official extension is not enough, and confirm Vaadin 25.4 compatibility before adding the dependency. |
+| `gradle` | Inspect Gradle tasks, dependencies and the build model | Local (`jbang run --quiet --fresh gradle-mcp@rnett`) | The first run may fetch jbang and the tool. Pair with `gradle-best-practices`. |
+| `lathe` | Java code intelligence: definitions, references, rename, call hierarchy, diagnostics | Local (`.lathe/lathe-mcp-launcher.sh`) | The launcher is generated locally and `.lathe/` is git-ignored; see [Lathe](#lathe). |
+| `quarkus-agent` | Start/stop/restart Quarkus apps, proxy Dev MCP tools, search Quarkus docs and load extension skills | Local (`jbang quarkus-agent-mcp@quarkusio`) | Experimental, requires JBang, and the first docs search builds an index. |
+| `grafana` | Validate provisioned dashboards, panel queries and datasource health | Local (`scripts/run-grafana-mcp.sh`, `uvx mcp-grafana`) | Read-only, sources the Grafana admin credentials from `.env`, and needs Grafana on `localhost:3000`. |
+| `playwright` | Drive the running console for visual checks | Local (`npx @playwright/mcp@latest`) | `"disabled": true` in `.mcp.json`; clients that ignore that flag still start it harmlessly, because the browser launches only on a tool call. Launches the **Google Chrome** channel at `/opt/google/chrome/chrome`, not the system Chromium. See [Playwright MCP](#playwright-mcp). |
+| `podman` | Inspect containers, read logs, check ports and start/stop individual containers | Local (`npx -y podman-mcp-server@latest`) | Uses the Podman socket or CLI. **Write-capable**: `container_remove`, `image_remove`, `image_push` and `image_build` mutate host state. No compose support, and `container_run` accepts only image, environment and ports (no volumes, networks or extra hosts). |
+
+Relative commands (`.lathe/lathe-mcp-launcher.sh`, `scripts/run-grafana-mcp.sh`) assume the client
+starts the server with the repository root as its working directory. If yours does not, set the
+server's working directory or use an absolute path.
+
+#### Using the servers from another client
+
+| Client | Where to configure | How to map `.mcp.json` |
 |---|---|---|
-| `vaadin` | Vaadin 25.4 docs, component styling, Java API symbols, primer and new APIs | Remote (`https://mcp.vaadin.com/docs`); query text leaves the machine. |
-| `vaadin-directory` | Search Vaadin Directory add-ons | Remote (`https://vaadin.com/directory/mcp`); use only when a built-in component or official extension is not enough, and confirm Vaadin 25.4 compatibility before adding the dependency. |
-| `gradle` | Inspect Gradle tasks, dependencies and the build model | Local via `jbang run --quiet --fresh gradle-mcp@rnett`; the first run may fetch jbang and the tool. Pair with `gradle-best-practices`. |
-| `quarkus-agent` | Start/stop/restart Quarkus apps, proxy Dev MCP tools, search Quarkus docs and load extension skills | Local via `jbang quarkus-agent-mcp@quarkusio`; experimental, requires JBang, and the first docs search builds an index. |
-| `grafana` | Validate provisioned dashboards, panel queries and datasource health | Local via `scripts/run-grafana-mcp.sh` (`uvx mcp-grafana`); read-only, sources the Grafana admin credentials from `.env`, and needs Grafana on `localhost:3000`. |
-| `playwright` | Drive the running console for visual checks | Local via `npx @playwright/mcp@latest`; launches the **Google Chrome** channel at `/opt/google/chrome/chrome`, not the system Chromium. See [Playwright MCP](#playwright-mcp). |
-| `podman` | Inspect containers, read logs, check ports and start/stop individual containers | Local via `npx -y podman-mcp-server@latest`; uses the Podman socket or CLI. **Write-capable**: `container_remove`, `image_remove`, `image_push` and `image_build` mutate host state. No compose support, and `container_run` accepts only image, environment and ports (no volumes, networks or extra hosts). |
+| Claude Code | `.mcp.json` at the project root | Loaded directly; approve the project servers once. |
+| OpenCode V2 | `opencode.json(c)`, under `mcp.servers` | A local entry becomes `type: "local"` with `command: [executable, ...args]`; a remote entry becomes `type: "remote"` with `url`. Use `environment` for env vars, `cwd` for the working directory, and `disabled` to keep a server configured but disconnected. Server names do not go directly under `mcp`. |
+| Zed | `.zed/settings.json`, under `context_servers` | Already checked in with the same servers; keep it in sync when `.mcp.json` changes. Zed disables an entry with `"enabled": false` (as done for `playwright`). |
+| Cursor | `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global) | Same `mcpServers` shape; copy the entries. |
+| VS Code (Copilot agent mode) | `.vscode/mcp.json` | Uses `servers` instead of `mcpServers`; stdio entries take `type: "stdio"`, remote entries `type: "http"`. |
+| Codex CLI | `~/.codex/config.toml` | `[mcp_servers.<name>]` with `command` and `args` for a local server, or `url` for a remote one. Keep user config uncommitted. |
 
-Lathe is the intended Java language server and MCP replacement for the removed Serena setup, but
-its Gradle settings plugin is still pending its first Gradle Plugin Portal review, so
-`id("io.github.ag-libs.lathe") version "0.3.1"` does not resolve yet. The plugin line in
-`settings.gradle.kts` is commented out, and no `lathe` MCP server is configured. `.lathe/` is
-already ignored. Once [the plugin page](https://plugins.gradle.org/plugin/io.github.ag-libs.lathe)
-resolves:
+If your client is not listed, consult its MCP documentation. The only parts to translate are the
+executable and arguments of a local server, or the URL of a remote one. Every client also has its
+own enable or approval step the first time a project's servers are used.
 
-1. Uncomment the plugin line in `settings.gradle.kts`.
-2. Run `./gradlew latheSync -Plathe.capture.only=true` to write `.lathe/` and the MCP launcher.
-3. Add a local server to `opencode.json`:
-   ```json
-   "lathe": {
-     "type": "local",
-     "command": ["bash", ".lathe/lathe-mcp-launcher.sh"]
-   }
-   ```
+#### Lathe
 
-Tool names carry the server name (for example `vaadin.search_vaadin_docs` or
-`playwright.browser_navigate`). When a server is down, say so and continue with the local
-fallback; do not block a change on MCP availability.
+Lathe provides the Java code intelligence that the removed Serena setup used to. The plugin is
+declared in `settings.gradle.kts`, and the `lathe` server in `.mcp.json` runs the generated
+`.lathe/lathe-mcp-launcher.sh`. Because `.lathe/` is git-ignored, a fresh clone has to generate it
+first:
 
-Local servers are started when OpenCode starts. After changing `opencode.json` or a wrapper
-script, restart OpenCode (or reconnect the server) so the new tool list is loaded. The Grafana
+1. Run `./gradlew latheSync -Plathe.capture.only=true` to write `.lathe/` and the MCP launcher.
+2. Reload your client so it starts the launcher, then use the Lathe tools instead of falling back
+   to text search for symbol-level questions.
+
+Tool names carry the server name; the exact spelling depends on the client (for example
+`vaadin_search_vaadin_docs` or `vaadin.search_vaadin_docs`). When a server is down, say so and
+continue with the local fallback; do not block a change on MCP availability.
+
+Local servers start when your client starts or reloads. After changing `.mcp.json` or a wrapper
+script, restart or reload the client so it picks up the new command and tool list. The Grafana
 wrapper needs `uvx`, the Quarkus and Gradle servers need JBang, Playwright needs Google Chrome
 installed (see [Playwright MCP](#playwright-mcp)), and Podman needs `npx` plus a running Podman
-socket or CLI.
+socket or CLI. Remote servers may ask for an OAuth sign-in the first time.
 
 `podman` is the only write-capable server in this list. Use it to inspect state and read logs;
 only stop or remove containers you started yourself, and never remove, push or rebuild images that
@@ -113,7 +131,7 @@ the configured `vaadin` MCP server:
 
 #### Quarkus Agent MCP
 
-`quarkus-agent` is the Quarkus-specific agent server configured in `opencode.json`. It is
+`quarkus-agent` is the Quarkus-specific agent server configured in `.mcp.json`. It is
 experimental and requires JBang.
 
 - For an existing app, use `quarkus_start` when the agent should own the process, or
@@ -143,7 +161,7 @@ Chrome** (the `chrome` channel), not a browser bundled with the MCP package.
 - If `browser_navigate` fails with `Chromium distribution 'chrome' is not found`, Chrome is
   missing. Install it and retry; the server spawns the browser per call, so no restart is needed.
 - The server runs **headed** by default, so a Chrome window opens on the desktop. Add
-  `"--headless"` to the `command` array in `opencode.json` to keep it off-screen; restart OpenCode
+  `"--headless"` to the Playwright `args` in `.mcp.json` to keep it off-screen; reload your client
   afterwards so the new flags load.
 - File outputs are limited to the allowed roots: the repository root and `.playwright-mcp/` in it.
   A path such as `/tmp/shot.png` is refused with `outside allowed roots`. Write screenshots to

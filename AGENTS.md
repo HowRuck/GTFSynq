@@ -9,6 +9,16 @@ before editing; where a skill's default conflicts with the development guide, th
 The skills are checked in under `.agents/skills/`, pinned by commit in `skills-lock.json`
 (see [docs/development.md](docs/development.md)).
 
+## MCP servers
+
+`.mcp.json` at the repository root is the canonical MCP server list for every agent and editor,
+regardless of vendor. Use those entries instead of inventing your own set: clients that speak the
+`mcpServers` format can load the file directly, and the per-client mapping (Claude Code, OpenCode,
+Zed, Cursor, VS Code, Codex CLI) is in
+[docs/development.md](docs/development.md#configured-mcp-servers). The servers are optional
+helpers; if one is unavailable, fall back to `./gradlew`, the scripts under `scripts/` or the
+source, and do not block a change on MCP availability.
+
 ## Git
 
 Never commit or push on your own. Leave changes in the working tree and only run `git commit`
