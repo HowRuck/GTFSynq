@@ -192,8 +192,7 @@ class LiveUpdatesViewTest {
             view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
 
             assertTrue(view.detailDialog.isOpened(), "the pane opens as a modal overlay");
-            assertTrue(
-                    view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")));
+            assertTrue(view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")));
             assertNull(overviewSplit(view).getSecondaryComponent(), "the map and table keep the full width");
         });
     }
