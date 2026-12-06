@@ -28,6 +28,16 @@ the dependency's source instead, with the `gradle` server's `read_dependency_sou
 the `PwaIcon` fill behaviour and the pre-generated `pwa-icons` directory were found, neither of
 which `pwa.md` mentions.
 
+Answers are version-scoped but not version-exact: the javadoc is cut from a snapshot, which can
+lag the release the build resolves (25.4 answers come from a `25.4.0-beta3` cut, while the build
+here resolves `25.4.0-rc2`). When a detail has to be right for the resolved artifact — a default, a
+side effect, a deprecation — read that artifact's source with the `gradle` server instead, and use
+`inspect_dependencies` to see which version is actually on the classpath.
+
+A signature can name a type without qualifying it, as `VirtualList.setRenderer(Renderer<T>)` does
+for `Renderer`; do not guess which one. `get_java_symbol` on the bare name lists the candidates and
+their hierarchies, which is how `ComponentRenderer` was confirmed as the implementation to pass.
+
 The server is remote, so query text leaves the machine. Some articles are React/Hilla-only; the
 tool declines and names `get_component_react_api`, which is an answer rather than a failure.
 
@@ -61,6 +71,27 @@ Gradle itself). Requires JBang; the first run may fetch it and the tool.
 - After a failed build, read PROBLEMS before the console or the build files; prefer `--rerun` over
   `--rerun-tasks`.
 
+**Source scopes.** `read_dependency_sources` and `search_dependency_sources` take exactly one
+scope, and a source set is not a configuration: `projectPath: ":ui-app"` for a project's
+dependencies, `configurationPath: ":ui-app:runtimeClasspath"` for one resolved configuration,
+`sourceSetPath: ":ui-app:main"` for a source set (a project's plugins are `":buildscript"` or
+`":ui-app:buildscript"`), `gradleOwnSource: true` for Gradle itself. A source set passed as
+`configurationPath` fails with `Configuration 'main' not found`; when several scopes are given, the
+last in that order wins.
+
+**Declaration search.** `search_dependency_sources` with `searchType: "DECLARATION"` is
+case-sensitive and matches declaration names, not code: `name:VirtualList` for simple names,
+`fqn:com.vaadin.flow.component.virtuallist.VirtualList` for one type, `fqn:com.vaadin.*` for a
+package, `/regex/` against FQNs, plus `*`/`?` wildcards. A stray word is a search term: the query
+`class VirtualList` returns every `_class` field in the JDK, Jackson and Lombok. Use the field
+prefix.
+
+**Compile warnings.** `query_build` with `kind: "PROBLEMS"` aggregates javac's summary notes
+(`... uses unchecked or unsafe operations`) without a location, because javac only prints
+`file:line` when the lint category is enabled. To place a warning, query the console:
+`query_build(buildId, kind: "CONSOLE", query: "(warning|unchecked|deprecat|Note:)")`. Enable
+`-Xlint` for a module when its warnings should become first-class problems.
+
 **App lifecycle.** This is the server that owns an app started through Gradle: `gradle` with
 `background: true` returns a Build ID, `wait_build` with a `waitFor` regex waits for the startup
 line (`Listening on|Installed features|started in`), `stopBuildId` stops it, and `query_build` reads
@@ -76,15 +107,18 @@ above for an example).
 
 ## lathe
 
-**Use** for Java symbol work where the compiler knows better than text search: rename, references,
-implementations, call hierarchy, diagnostics, cross-module compile checks, imports, formatting and
-single-test runs. Start with `workspace_summary` in an unfamiliar project.
+**Use** for **every Java edit**, not only renames: look the symbol up before touching it and
+verify the result after. That means `outline` / `describe_symbol` / `get_definition` before editing,
+`analyze_change` / `find_references` before a signature or shared-behaviour change, `rename_symbol`
+for a rename, and `fix_imports` + `format_file` + `verify_change` afterwards. Start with
+`workspace_summary` in an unfamiliar project.
 
 The server needs the generated `.lathe/` directory. Setup, sync, the tool rules and result-note
-handling are in [Lathe setup](lathe.md); `rename_symbol` and `verify_change` are the two calls that
-matter most.
+handling are in [Lathe setup](lathe.md); the required sequence is
+[Every Java edit](lathe.md#every-java-edit).
 
-**Fallback:** `rg` for a rare, distinctive name.
+**Fallback:** only when `.lathe/` cannot be produced after a sync — `rg` plus `./gradlew
+spotlessApply` and the module's compile/test tasks, reported as unverified by Lathe.
 
 ## quarkus-agent
 
@@ -153,9 +187,15 @@ CLI.
   reports `Chromium distribution 'chrome' is not found`, install Chrome and retry; the server
   spawns the browser per call, so no restart is needed.
 - The server runs headed by default; add `"--headless"` to its `args` to keep it off-screen.
-- Outputs stay under the repository root and `.playwright-mcp/` (git-ignored); clean that folder
-  after a check.
-- `browser_take_screenshot` needs `scale` (`"css"` matches the viewport).
+- Artifacts: the entry passes `--output-dir .playwright-mcp`, so files the server names itself go
+  to that git-ignored folder. A `filename` you pass does **not** follow it — it resolves against
+  the workspace root, so write `filename: ".playwright-mcp/timeline.png"`, never
+  `filename: "timeline.png"`, or the file lands in the tree.
+- `browser_take_screenshot` needs `scale` (`"css"` matches the viewport). There is no `clip`
+  parameter: one passed anyway is dropped without an error and you get the whole viewport. Frame a
+  region with `target`/`element` (an element screenshot) or `fullPage`, then crop with `read_image`
+  and a rectangle inside that image's bounds. Prefer `browser_snapshot` for anything you only need
+  to read or click.
 - The console must be running (`./gradlew :ui-app:quarkusDev`, `http://localhost:8083`).
 
 **Fallback:** headless Chromium,
@@ -196,4 +236,10 @@ or approval step the first time a project's servers are used.
   directory to find `.lathe/`.
 - Local servers start when the client starts or reloads. After changing `.mcp.json` or a wrapper
   script, restart or reload the client so it picks up the new command and tool list.
+- Four entries float: `@playwright/mcp@latest` and `podman-mcp-server@latest` through `npx`, and the
+  JBang aliases `gradle-mcp@rnett` and `quarkus-agent-mcp@quarkusio`. Each resolves to the newest
+  release when the client starts, so a tool's arguments can change between sessions with nothing in
+  the repository changing. Pin a version in both files when that gets in the way, and record it
+  beside the finding it explains; Renovate reads neither `.mcp.json` nor the JBang aliases, so a pin
+  is manual until a custom manager covers it.
 - Remote servers may ask for an OAuth sign-in the first time.

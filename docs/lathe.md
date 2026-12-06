@@ -83,22 +83,33 @@ version.
 - After a sync, reload or reconnect the client so it starts the regenerated launcher, then call
   `workspace_summary` to confirm the project loaded.
 
-## Using Lathe from an agent
+## Every Java edit
 
-Lathe returns javac-accurate answers on the build's classpath across all modules. Prefer it over
-text search where the compiler knows better; plain `grep` is still fine for everything else.
+Lathe has no write tool: the edit itself is still made with the editor, and Lathe is the layer that
+decides where the edit belongs and proves it landed. **Every Java edit is bracketed by Lathe**,
+including a one-line change in a single file — not only renames.
 
-- **Renaming** a Java symbol: `rename_symbol`. Never search-and-replace a Java name; text search
-  misses same-named methods in other modules.
-- **Checking an edit**: after changing Java files, run `verify_change` (no arguments) before
-  finishing. It compiles what changed plus its callers in every module, without a build.
-- **Imports**: `fix_imports` after adding code that uses new types.
-- **Formatting**: `format_file` on a file you edited, so it passes the build's formatting check.
-- **Before changing a method's signature or behaviour**: `analyze_change`, for its overrides, users
-  and relevant tests.
-- **Overloaded or polymorphic names**: `find_references`, `find_implementations` and
-  `call_hierarchy`, where grep would mix up same-named methods.
-- **One test**: `run_test` replays a test class or method without a reactor build.
+1. **Locate before editing.** `outline` the file, or `search_symbols` then `get_definition`, so the
+   edit lands on the real declaration rather than a same-named one.
+2. **Scope the change.** Before a signature, field, override or shared-behaviour change, run
+   `analyze_change`; use `find_references`, `call_hierarchy` and `find_implementations` where an
+   overloaded or polymorphic name would fool a text search.
+3. **Edit.** A rename is never edited by hand: `rename_symbol` rewrites the declaration, every
+   override and every call site across modules.
+4. **Close the loop.** `fix_imports` when the edit uses new types, `format_file` on every file
+   touched, then `verify_change` with no arguments. It compiles the changed files and their callers
+   in every module, and leads with errors.
+5. **Test what the edit touches.** `run_test` replays a test class or method without a reactor
+   build.
+
+`grep` is still the right tool for non-Java files, resource strings and finding a file. It is not
+how a Java symbol question is answered, and a Java rename is never a search-and-replace: text search
+misses same-named methods in other modules and cannot see which overload a call resolves to.
+
+If the server cannot start, run the sync first (see [When to run the
+sync](#when-to-run-the-sync)). If `.lathe/` still cannot be produced, say so in the hand-back, fall
+back to `./gradlew spotlessApply` plus the module's compile and test tasks, and treat the change as
+unverified by Lathe instead of quietly changing the rule.
 
 How to call the tools:
 
@@ -137,5 +148,6 @@ at the cost of a Gradle run per format. If the formatter or its configuration ch
 test -x .lathe/lathe-mcp-launcher.sh && echo "lathe launcher ready"
 ```
 
-Then call `workspace_summary` or a definition lookup instead of falling back to text search for
-symbol-level questions. Do not commit `.lathe/`; it is generated locally and ignored by Git.
+Then call `workspace_summary` and let the first Java edit's lookup go through Lathe rather than
+text search, as [Every Java edit](#every-java-edit) requires. Do not commit `.lathe/`; it is
+generated locally and ignored by Git.

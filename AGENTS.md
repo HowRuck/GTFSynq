@@ -20,16 +20,21 @@ its first calls, prerequisites, fallback, tool-name forms and per-client mapping
 - A build, task, dependency, or JDK/Gradle source question → the `gradle` server plus the
   `using-gradle` skill for the workflow; `authoring-gradle-builds` when build files change and
   `advanced-gradle-dependencies` when resolution is the problem.
-- A Java rename, reference, call-hierarchy or compile check → `lathe`; on a fresh clone or
-  worktree, run `./gradlew latheSync -Plathe.capture.only=true --continue` first.
+- **Every Java edit → `lathe`**, before and after the edit, not only renames: `outline` /
+  `describe_symbol` the symbol before touching it, `analyze_change` / `find_references` before
+  changing a signature or shared behaviour, `rename_symbol` for a rename, then `fix_imports`,
+  `format_file` and `verify_change`. On a fresh clone or worktree, run
+  `./gradlew latheSync -Plathe.capture.only=true --continue` first.
 - A Quarkus app's lifecycle, Dev MCP tools, docs or extension patterns → `quarkus-agent`.
 - A dashboard, panel query, datasource or PromQL check against local Grafana → `grafana`.
 - Container, image, network or volume state → `podman`.
 - The running console in Chrome → `playwright`; enable it in `.mcp.json` first.
 
 Each server is optional: when it is unavailable, use its fallback in [MCP servers](docs/mcp.md) and
-keep the change moving. For Java symbol work, use `lathe` in preference to text search; the tool
-rules and result notes are in [using Lathe from an agent](docs/lathe.md#using-lathe-from-an-agent).
+keep the change moving. Every Java edit goes through `lathe`: look the symbol up before touching
+it and verify the result after, and use `grep` only for non-Java files, resource strings and
+finding a file. The workflow, tool rules and result notes are in
+[Every Java edit](docs/lathe.md#every-java-edit).
 
 ## Git
 

@@ -172,6 +172,21 @@ the umbrella `postgres` reference), then the broader one for context.
 - The console must stay native-image friendly: avoid reflection in JSON/serialization paths,
   and check the native build when adding a library or an API that may reflect.
 
+### Java edits
+
+- **Every Java edit goes through `lathe`**, including a one-line change in one file: locate the
+  symbol with `outline` / `describe_symbol` / `get_definition` before touching it, scope a
+  signature or shared-behaviour change with `analyze_change` / `find_references`, then close with
+  `fix_imports`, `format_file` and `verify_change`. The workflow is
+  [Every Java edit](lathe.md#every-java-edit).
+- A Java rename is `rename_symbol`, never a search-and-replace; `grep` is for non-Java files,
+  resource strings and finding a file.
+- `format_file` runs the project's own `spotlessApply` on the edited file, so it is what makes the
+  change pass `spotlessCheck`; it does not replace running the module's tests.
+- If `.lathe/` cannot be produced after a sync, say so in the hand-back and fall back to
+  `./gradlew spotlessApply` plus the module's compile and test tasks. Treat the change as
+  unverified by Lathe; do not silently skip the lookup or the verification.
+
 ### Database rules
 
 - The only schema owner is `store-app`; migrations live in
@@ -194,20 +209,23 @@ the umbrella `postgres` reference), then the broader one for context.
 3. State the direction in one line, for example: "dense operations console, Kanso pearl and ink
    surfaces with the Kanso blue accent, Inter, compact tables". Every choice should reinforce it.
 4. Change in this order: theme token → component variant → shadow part/custom CSS.
-5. Add or change strings in all three translation bundles.
-6. Keep data loading off the session lock; use `CompletableFuture`/worker threads plus
+5. Bracket every Java edit with `lathe`: `outline` the symbol before editing it, then
+   `fix_imports` if needed, `format_file` and `verify_change` after; see
+   [Every Java edit](lathe.md#every-java-edit).
+6. Add or change strings in all three translation bundles.
+7. Keep data loading off the session lock; use `CompletableFuture`/worker threads plus
    `ui.access`, and capture translations on the UI thread.
-7. Run:
+8. Run:
    ```bash
    ./gradlew :ui-app:compileJava :ui-app:test :ui-app:spotlessCheck
    ```
-8. Start the console and check it visually:
+9. Start the console and check it visually:
    ```bash
    ./gradlew :api-app:quarkusDev     # terminal 1
    ./gradlew :ui-app:quarkusDev      # terminal 2, http://localhost:8083
    ```
    If the Compose services are already running, add `-x :devInfra`.
-9. Use the `playwright` MCP server (or the headless Chromium fallback) to check:
+10. Use the `playwright` MCP server (or the headless Chromium fallback) to check:
    - all routes: `/`, `/feeds`, `/routes`, `/stops`, `/trips`, `/live`, `/metrics`;
    - light and dark (`colorScheme: 'light'` and `'dark'`);
    - 1600 px, 820 px and 480 px widths;
@@ -223,7 +241,7 @@ the umbrella `postgres` reference), then the broader one for context.
 
    If `api-app` or VictoriaMetrics is not running, the data views show their expected error or
    empty states; verify the layout and states, not the data.
-10. Update `README.md` only when behaviour or setup changed.
+11. Update `README.md` only when behaviour or setup changed.
 
 ### 4.2 Backend / Quarkus change
 
@@ -231,17 +249,20 @@ the umbrella `postgres` reference), then the broader one for context.
    coding guide.
 2. Keep the module boundary intact: `shared` stays framework-agnostic, `ui-app` stays a pure
    gRPC client, `store-app` owns writes.
-3. Respect the Quarkus BOM; use `application.yaml` with the module's existing `%dev` profile.
-4. For native-impacting changes (reflection, serialization, new client), build the native image:
+3. Bracket every Java edit with `lathe`: `outline` the symbol before editing it, then
+   `fix_imports` if needed, `format_file` and `verify_change` after; see
+   [Every Java edit](lathe.md#every-java-edit).
+4. Respect the Quarkus BOM; use `application.yaml` with the module's existing `%dev` profile.
+5. For native-impacting changes (reflection, serialization, new client), build the native image:
    ```bash
    ./gradlew :<app>:build -Dnative
    ```
-5. Run:
+6. Run:
    ```bash
    ./gradlew :<app>:test :<app>:spotlessCheck
    ./gradlew :<app>:build
    ```
-6. Check `/q/health` and the app log for the affected app.
+7. Check `/q/health` and the app log for the affected app.
 
 ### 4.3 Database / TimescaleDB change
 
@@ -458,6 +479,7 @@ the umbrella `postgres` reference), then the broader one for context.
 
 | Change | Commands | Manual checks |
 |---|---|---|
+| Any Java edit | `lathe` `format_file` + `verify_change`; then the module's compile/test tasks | No errors or warnings in the changed files, callers compile in every module |
 | UI | `./gradlew :ui-app:compileJava :ui-app:test :ui-app:spotlessCheck` | All routes, light/dark, 1600/820/480, console clean, no page overflow, keyboard/focus, reduced motion |
 | Backend | `./gradlew :<app>:test :<app>:spotlessCheck :<app>:build` | `/q/health`, app log, gRPC/REST behaviour |
 | Native | `./gradlew :<app>:build -Dnative` | Startup, health, representative query |
@@ -469,6 +491,8 @@ the umbrella `postgres` reference), then the broader one for context.
 ### Definition of done
 
 - [ ] The matching skill was loaded and its output rules were followed.
+- [ ] Every Java edit was looked up and verified through `lathe` (`format_file`, `verify_change`,
+  `rename_symbol` for a rename).
 - [ ] The change is the smallest one that solves the problem; no unrelated refactors.
 - [ ] User-facing text exists in English, German and French.
 - [ ] Aura tokens and theme variants are used; no Lumo utilities, no hardcoded colours.
@@ -485,6 +509,8 @@ the umbrella `postgres` reference), then the broader one for context.
 
 ## 7. Do not
 
+- Do not edit a Java symbol without looking it up first, and never search-and-replace a Java name;
+  every Java edit is bracketed by `lathe` (see [Every Java edit](lathe.md#every-java-edit)).
 - Do not add a datasource or direct SQL access to `ui-app`; it is a gRPC client.
 - Do not add `com.vaadin:copilot` to the production classpath; Copilot ships through the Vaadin
   Quarkus extension's dev-mode classpath and is disabled in production.
@@ -504,6 +530,10 @@ the umbrella `postgres` reference), then the broader one for context.
 npx skills check                        # verify .agents/skills against skills-lock.json
 npx skills add <owner>/<repo> --list --full-depth
 npx skills update -p                    # move the pins forward upstream
+
+# Lathe — every Java edit
+./gradlew latheSync -Plathe.capture.only=true --continue   # fresh clone or worktree only
+.lathe/lathe-sync.sh --tests                               # record test launches for run_test
 
 # Format and verify
 ./gradlew spotlessApply
