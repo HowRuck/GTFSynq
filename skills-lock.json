@@ -1,10 +1,24 @@
 {
   "skills": {
+    "advanced-gradle-dependencies": {
+      "commit": "aabc7ce770cda29aa5eb57197f70e6531104a0a4",
+      "computedHash": "ea4d262f5456e763e6d23bb9332c8b6e8a5e8568a448ea3f83d5baaae74f9526",
+      "skillPath": "src/main/skills/advanced-gradle-dependencies/SKILL.md",
+      "source": "rnett/gradle-mcp",
+      "sourceType": "github"
+    },
     "aura-theme": {
       "commit": "c0645a9fe3770ce30a86167bf265c4ed105ad2d4",
       "computedHash": "e2105e8a44b34f8cf2d52978cb6f549525ed6ae74c95d3faffcc03b8eaef504c",
       "skillPath": "skills/aura-theme/SKILL.md",
       "source": "vaadin/agent-skills",
+      "sourceType": "github"
+    },
+    "authoring-gradle-builds": {
+      "commit": "aabc7ce770cda29aa5eb57197f70e6531104a0a4",
+      "computedHash": "b888088789184ff0d26e83847d8d29d1c8dad8d7ce5819594988b2b5ad5dbf11",
+      "skillPath": "src/main/skills/authoring-gradle-builds/SKILL.md",
+      "source": "rnett/gradle-mcp",
       "sourceType": "github"
     },
     "dashboarding": {
