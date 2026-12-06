@@ -16,13 +16,11 @@ import org.example.gtfsynq.shared.model.FeedEntityWithMetadata;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
 import org.example.gtfsynq.store.service.GtfsTripUpdateSink;
 
-/**
- * Kafka consumer for GTFS-RT TripUpdate messages.
- *
- * <p>This consumer only parses and routes messages into the buffered sink.
- * Actual database persistence is handled by {@link GtfsTripUpdateSink}, which batches
- * and flushes updates to the relational TimescaleDB schema.
- */
+/// Kafka consumer for GTFS-RT TripUpdate messages.
+///
+/// This consumer only parses and routes messages into the buffered sink.
+/// Actual database persistence is handled by {@link GtfsTripUpdateSink}, which batches
+/// and flushes updates to the relational TimescaleDB schema.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -30,14 +28,12 @@ public class GtfsKafkaConsumer {
 
     private final GtfsTripUpdateSink tripUpdateSink;
 
-    /**
-     * Parses a raw Kafka payload into a GTFS feed entity.
-     *
-     * <p>Only GTFS TripUpdate entities are accepted. Other entity types are ignored.
-     *
-     * @param bytes encoded Kafka value
-     * @return parsed feed entity, or {@code null} if the payload is invalid or not a TripUpdate
-     */
+    /// Parses a raw Kafka payload into a GTFS feed entity.
+    ///
+    /// Only GTFS TripUpdate entities are accepted. Other entity types are ignored.
+    ///
+    /// @param bytes encoded Kafka value
+    /// @return parsed feed entity, or {@code null} if the payload is invalid or not a TripUpdate
     public FeedEntityWithMetadata parseFeedEntity(byte[] bytes) {
         try {
             var typedEntity = BinaryFeedEntityWithMetadata.decode(bytes);
@@ -54,12 +50,10 @@ public class GtfsKafkaConsumer {
         }
     }
 
-    /**
-     * Routes a parsed TripUpdate into the buffered sink.
-     *
-     * @param feedId Kafka key / feed identifier
-     * @param entity parsed GTFS feed entity
-     */
+    /// Routes a parsed TripUpdate into the buffered sink.
+    ///
+    /// @param feedId Kafka key / feed identifier
+    /// @param entity parsed GTFS feed entity
     public void routeToSink(String feedId, FeedEntityWithMetadata entity) {
         if (entity == null) {
             return;
@@ -68,20 +62,18 @@ public class GtfsKafkaConsumer {
         tripUpdateSink.accept(feedId, entity);
     }
 
-    /**
-     * Consumes a polled batch of raw Kafka records.
-     *
-     * <p>Records are acknowledged as soon as they are buffered, so no database latency is in the ack
-     * window and the throttled-commit watchdog cannot close the channel. The batch has to be
-     * acknowledged explicitly: the connector does not do it for a batch message, and a batch left
-     * unacknowledged stalls every later offset until the watchdog fails the channel.
-     *
-     * <p>A batch is itself a message, so the framework accepts only an asynchronous return type
-     * here.
-     *
-     * @param batch records polled by the connector, keyed by feed identifier
-     * @return a completed stage, acknowledging the batch
-     */
+    /// Consumes a polled batch of raw Kafka records.
+    ///
+    /// Records are acknowledged as soon as they are buffered, so no database latency is in the ack
+    /// window and the throttled-commit watchdog cannot close the channel. The batch has to be
+    /// acknowledged explicitly: the connector does not do it for a batch message, and a batch left
+    /// unacknowledged stalls every later offset until the watchdog fails the channel.
+    ///
+    /// A batch is itself a message, so the framework accepts only an asynchronous return type
+    /// here.
+    ///
+    /// @param batch records polled by the connector, keyed by feed identifier
+    /// @return a completed stage, acknowledging the batch
     @Incoming("gtfs-trip-updates")
     @Blocking
     public CompletionStage<Void> consume(KafkaRecordBatch<String, byte[]> batch) {

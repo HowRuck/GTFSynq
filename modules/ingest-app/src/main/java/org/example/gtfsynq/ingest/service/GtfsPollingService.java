@@ -41,10 +41,8 @@ public class GtfsPollingService {
     private final GtfsNativeFilter nativeFilter;
     private final GtfsFeedPollKafkaProducer feedPollProducer;
 
-    /**
-     * ETag / Last-Modified of the last successfully parsed response per feed. Kept in memory only:
-     * after a restart the first poll is unconditional.
-     */
+    /// ETag / Last-Modified of the last successfully parsed response per feed. Kept in memory only:
+    /// after a restart the first poll is unconditional.
     private final ConcurrentMap<String, StaticFeedValidators> validators = new ConcurrentHashMap<>();
 
     public byte[] downloadToBytes(String feedUrl) {

@@ -26,22 +26,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.example.gtfsynq.shared.util.SizeFormat;
 
-/**
- * Downloads GTFS static feed archives
- * <p>
- * Static archives are an order of magnitude larger than GTFS-RT payloads, so they are
- * streamed straight to a temporary file while the SHA-256 digest is computed on the fly
- * instead of being buffered in memory
- * <p>
- * When the previous response carried an {@code ETag} or {@code Last-Modified}, the request is
- * made conditional. An origin that recognises the validator answers {@code 304 Not Modified}
- * and no archive is transferred at all, which is what makes a five-minute poll of an unchanged
- * feed nearly free.
- *
- * <p>A {@code 429 Too Many Requests} answer is reported as {@link StaticFeedRateLimitedException}
- * carrying the origin's {@code Retry-After}, so the caller can back off instead of treating a
- * deliberate throttle as a failure.
- */
+/// Downloads GTFS static feed archives
+///
+/// Static archives are an order of magnitude larger than GTFS-RT payloads, so they are
+/// streamed straight to a temporary file while the SHA-256 digest is computed on the fly
+/// instead of being buffered in memory
+///
+/// When the previous response carried an {@code ETag} or {@code Last-Modified}, the request is
+/// made conditional. An origin that recognises the validator answers {@code 304 Not Modified}
+/// and no archive is transferred at all, which is what makes a five-minute poll of an unchanged
+/// feed nearly free.
+///
+/// A {@code 429 Too Many Requests} answer is reported as {@link StaticFeedRateLimitedException}
+/// carrying the origin's {@code Retry-After}, so the caller can back off instead of treating a
+/// deliberate throttle as a failure.
 @ApplicationScoped
 @Slf4j
 @RequiredArgsConstructor
@@ -70,16 +68,14 @@ public class GtfsStaticFeedDownloader {
     private final HttpClient httpClient;
     private final HttpTimeouts httpTimeouts;
 
-    /**
-     * Downloads a static feed to a temporary file, revalidating it against the given validators.
-     *
-     * @param feedId feed source identifier, used for logging
-     * @param sourceUrl URL of the static feed archive
-     * @param validators validators from the previous poll, or {@link StaticFeedValidators#none()}
-     * @return the downloaded archive, or {@code 304 Not Modified}; the caller owns the temporary
-     *     file and must hand it back via {@link #discard(DownloadedStaticFeed)} when done with it
-     * @throws StaticFeedDownloadException when the archive could not be fetched
-     */
+    /// Downloads a static feed to a temporary file, revalidating it against the given validators.
+    ///
+    /// @param feedId feed source identifier, used for logging
+    /// @param sourceUrl URL of the static feed archive
+    /// @param validators validators from the previous poll, or {@link StaticFeedValidators#none()}
+    /// @return the downloaded archive, or {@code 304 Not Modified}; the caller owns the temporary
+    /// file and must hand it back via {@link #discard(DownloadedStaticFeed)} when done with it
+    /// @throws StaticFeedDownloadException when the archive could not be fetched
     @WithSpan
     public StaticFeedDownload download(String feedId, String sourceUrl, StaticFeedValidators validators) {
         validators = Objects.requireNonNullElse(validators, StaticFeedValidators.none());
@@ -137,14 +133,12 @@ public class GtfsStaticFeedDownloader {
         }
     }
 
-    /**
-     * Downloads a static feed without sending conditional headers.
-     *
-     * @param feedId feed source identifier, used for logging
-     * @param sourceUrl URL of the static feed archive
-     * @return the downloaded archive
-     * @throws StaticFeedDownloadException when the archive could not be fetched
-     */
+    /// Downloads a static feed without sending conditional headers.
+    ///
+    /// @param feedId feed source identifier, used for logging
+    /// @param sourceUrl URL of the static feed archive
+    /// @return the downloaded archive
+    /// @throws StaticFeedDownloadException when the archive could not be fetched
     public DownloadedStaticFeed download(String feedId, String sourceUrl) {
         var download = download(feedId, sourceUrl, StaticFeedValidators.none());
 
@@ -156,11 +150,9 @@ public class GtfsStaticFeedDownloader {
         };
     }
 
-    /**
-     * Deletes the temporary file backing a downloaded archive
-     *
-     * @param feed archive to discard
-     */
+    /// Deletes the temporary file backing a downloaded archive
+    ///
+    /// @param feed archive to discard
     public void discard(DownloadedStaticFeed feed) {
         discard(feed.file());
     }
@@ -230,13 +222,11 @@ public class GtfsStaticFeedDownloader {
                 response.headers().firstValue(LAST_MODIFIED).orElse(null));
     }
 
-    /**
-     * Parses a {@code Retry-After} header, which the HTTP specification allows as either a number
-     * of seconds or an HTTP date.
-     *
-     * @param value header value, or {@code null}
-     * @return the delay requested by the origin, or {@code null} when absent or unparsable
-     */
+    /// Parses a {@code Retry-After} header, which the HTTP specification allows as either a number
+    /// of seconds or an HTTP date.
+    ///
+    /// @param value header value, or {@code null}
+    /// @return the delay requested by the origin, or {@code null} when absent or unparsable
     static Duration parseRetryAfter(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -267,13 +257,11 @@ public class GtfsStaticFeedDownloader {
         }
     }
 
-    /**
-     * A downloaded static feed archive staged in a temporary file
-     *
-     * @param file temporary file holding the archive
-     * @param sha256 hex encoded SHA-256 digest of the archive
-     * @param sizeBytes size of the archive in bytes
-     * @param validators HTTP cache validators to send on the next poll
-     */
+    /// A downloaded static feed archive staged in a temporary file
+    ///
+    /// @param file temporary file holding the archive
+    /// @param sha256 hex encoded SHA-256 digest of the archive
+    /// @param sizeBytes size of the archive in bytes
+    /// @param validators HTTP cache validators to send on the next poll
     public record DownloadedStaticFeed(Path file, String sha256, long sizeBytes, StaticFeedValidators validators) {}
 }

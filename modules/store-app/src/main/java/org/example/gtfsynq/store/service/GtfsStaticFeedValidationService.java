@@ -22,21 +22,19 @@ import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
-/**
- * Stages and validates a GTFS static archive referenced by an ingestion event.
- *
- * <p>The archive never travels over Kafka, so this fetches it from object storage, verifies the
- * SHA-256 digest carried by the event, and streams it through {@link GtfsStaticArchiveValidator}.
- * Validating here, before anything is persisted, is the point: rows reach the database only once
- * they are known good, and a revision that fails validation leaves the previous one in place.
- *
- * <p>The archive is streamed to a temporary file while its digest is computed, so peak memory does
- * not depend on archive size. Staging and validating are one call and the staged file is handed
- * back rather than deleted here, because the stage that follows - persistence - needs the very same
- * bytes; the caller owns the file and releases it with {@link #discard}. Nothing is retained
- * between events: a redelivered event is re-fetched and re-validated, which is idempotent, if
- * wasteful, which is why this is safe to acknowledge after a failure.
- */
+/// Stages and validates a GTFS static archive referenced by an ingestion event.
+///
+/// The archive never travels over Kafka, so this fetches it from object storage, verifies the
+/// SHA-256 digest carried by the event, and streams it through {@link GtfsStaticArchiveValidator}.
+/// Validating here, before anything is persisted, is the point: rows reach the database only once
+/// they are known good, and a revision that fails validation leaves the previous one in place.
+///
+/// The archive is streamed to a temporary file while its digest is computed, so peak memory does
+/// not depend on archive size. Staging and validating are one call and the staged file is handed
+/// back rather than deleted here, because the stage that follows - persistence - needs the very same
+/// bytes; the caller owns the file and releases it with {@link #discard}. Nothing is retained
+/// between events: a redelivered event is re-fetched and re-validated, which is idempotent, if
+/// wasteful, which is why this is safe to acknowledge after a failure.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -56,7 +54,7 @@ public class GtfsStaticFeedValidationService {
 
     private final GtfsStaticArchiveValidator validator = new GtfsStaticArchiveValidator();
 
-    /** What happened to an ingested archive, and so whether it may be persisted. */
+    /// What happened to an ingested archive, and so whether it may be persisted.
     public enum Outcome {
         VALID,
         INVALID,
@@ -65,34 +63,30 @@ public class GtfsStaticFeedValidationService {
         DISABLED
     }
 
-    /**
-     * Outcome of {@link #stage}, with the staged archive when there is one.
-     *
-     * @param outcome whether the archive may be persisted
-     * @param archive staged file, {@code null} unless the archive was fetched and validated
-     * @param report per-file validation detail, {@code null} unless the archive was read
-     */
+    /// Outcome of {@link #stage}, with the staged archive when there is one.
+    ///
+    /// @param outcome whether the archive may be persisted
+    /// @param archive staged file, {@code null} unless the archive was fetched and validated
+    /// @param report per-file validation detail, {@code null} unless the archive was read
     public record Validation(Outcome outcome, Path archive, StaticValidationReport report) {
 
-        /** Whether the archive behind this result may be handed on for persistence. */
+        /// Whether the archive behind this result may be handed on for persistence.
         public boolean valid() {
             return outcome == Outcome.VALID;
         }
     }
 
-    /** A fetched archive plus the digest computed while streaming it to disk. */
+    /// A fetched archive plus the digest computed while streaming it to disk.
     private record StagedArchive(Path path, String sha256) {}
 
-    /**
-     * Stages the archive an ingestion event points at and validates it.
-     *
-     * <p>The caller owns the returned archive and must release it with {@link #discard}; anything
-     * but {@link Outcome#VALID} hands back no file, because an archive that was rejected must not
-     * reach the database.
-     *
-     * @param event ingestion event carrying the bucket, key and digest of the stored archive
-     * @return the outcome, which is the gate the persistence stage keys on
-     */
+    /// Stages the archive an ingestion event points at and validates it.
+    ///
+    /// The caller owns the returned archive and must release it with {@link #discard}; anything
+    /// but {@link Outcome#VALID} hands back no file, because an archive that was rejected must not
+    /// reach the database.
+    ///
+    /// @param event ingestion event carrying the bucket, key and digest of the stored archive
+    /// @return the outcome, which is the gate the persistence stage keys on
     public Validation stage(StaticFeedIngested event) {
         if (!storageProperties.enabled()) {
             log.debug("Static feed validation is disabled, skipping {}", event.getFeedId());
@@ -132,7 +126,7 @@ public class GtfsStaticFeedValidationService {
         return validateArchive(event, staged.path());
     }
 
-    /** Releases a staged archive; a {@code null} path is accepted so callers need no null check. */
+    /// Releases a staged archive; a {@code null} path is accepted so callers need no null check.
     public void discard(Path archive) {
         if (archive == null) {
             return;
@@ -144,7 +138,7 @@ public class GtfsStaticFeedValidationService {
         }
     }
 
-    /** Streams the archive to a temporary file, the caller owning the file afterwards. */
+    /// Streams the archive to a temporary file, the caller owning the file afterwards.
     private StagedArchive fetch(StaticFeedIngested event) throws IOException {
         var target = Files.createTempFile(TEMP_FILE_PREFIX, TEMP_FILE_SUFFIX);
         var handedOver = false;
@@ -217,7 +211,7 @@ public class GtfsStaticFeedValidationService {
         return new Validation(Outcome.INVALID, null, report);
     }
 
-    /** Names the files whose checks did not run to completion, so a green report is not over-read. */
+    /// Names the files whose checks did not run to completion, so a green report is not over-read.
     private static String incompleteNote(StaticValidationReport report) {
         var incomplete = report.files().entrySet().stream()
                 .filter(entry -> !entry.getValue().complete())

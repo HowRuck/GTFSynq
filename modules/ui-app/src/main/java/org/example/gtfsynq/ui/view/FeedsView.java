@@ -16,11 +16,11 @@ import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
-/** Static feeds (current revision) and polled realtime feeds (latest poll). */
+/// Static feeds (current revision) and polled realtime feeds (latest poll).
 @Route(value = "feeds", layout = MainLayout.class)
 public class FeedsView extends VerticalLayout implements HasDynamicTitle {
 
-    /** Feed poll outcomes change on the same cadence as the live view. */
+    /// Feed poll outcomes change on the same cadence as the live view.
     private static final int POLL_INTERVAL_MS = 60_000;
 
     private final LazyGrid<StaticFeed> table;

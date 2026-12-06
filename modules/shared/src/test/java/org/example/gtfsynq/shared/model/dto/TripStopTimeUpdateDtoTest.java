@@ -9,10 +9,8 @@ import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/**
- * Covers what the deduplication hash considers a change: a delay when the feed publishes one, and
- * otherwise the minute of the predicted time, so a time-only feed (HSL) is not treated as frozen.
- */
+/// Covers what the deduplication hash considers a change: a delay when the feed publishes one, and
+/// otherwise the minute of the predicted time, so a time-only feed (HSL) is not treated as frozen.
 class TripStopTimeUpdateDtoTest {
 
     private static final long TRIP_KEY = 42L;

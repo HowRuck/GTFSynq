@@ -38,7 +38,7 @@ class GtfsStaticArchiveReaderTest {
         serviceA,20240701,2
         """;
 
-    /** Collects everything the reader hands over, keeping the order the callbacks arrived in. */
+    /// Collects everything the reader hands over, keeping the order the callbacks arrived in.
     private static final class RecordingSink implements GtfsStaticArchiveReader.StaticRowSink {
 
         private final List<String> calls = new ArrayList<>();

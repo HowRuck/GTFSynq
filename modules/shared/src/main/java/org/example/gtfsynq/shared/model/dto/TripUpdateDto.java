@@ -5,21 +5,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Represents a trip update, including the trip descriptor and stop time updates.
- *
- * @param tripDescriptor the trip descriptor
- * @param stopTimeUpdates the stop time updates
- */
+/// Represents a trip update, including the trip descriptor and stop time updates.
+///
+/// @param tripDescriptor the trip descriptor
+/// @param stopTimeUpdates the stop time updates
 public record TripUpdateDto(TripDescriptorDto tripDescriptor, List<TripStopTimeUpdateDto> stopTimeUpdates) {
-    /**
-     * Converts a FeedEntity to a TripUpdateDto
-     *
-     * @param entity the feed entity
-     * @param feedId the feed id
-     * @param feedTs the timestamp of the feed
-     * @return the trip update dto, or null if the entity does not have a trip update
-     */
+    /// Converts a FeedEntity to a TripUpdateDto
+    ///
+    /// @param entity the feed entity
+    /// @param feedId the feed id
+    /// @param feedTs the timestamp of the feed
+    /// @return the trip update dto, or null if the entity does not have a trip update
     public static TripUpdateDto fromEntity(FeedEntity entity, String feedId, Instant feedTs) {
         if (!entity.hasTripUpdate()) return null;
 

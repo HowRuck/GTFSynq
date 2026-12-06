@@ -34,7 +34,7 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripUpdatesReply;
 import org.example.gtfsynq.shared.protocol.query.TripsReply;
 
-/** Maps the read model returned by {@code GtfsQueryRepository} onto the gRPC contract. */
+/// Maps the read model returned by {@code GtfsQueryRepository} onto the gRPC contract.
 final class GtfsQueryMapper {
 
     private GtfsQueryMapper() {}
@@ -254,9 +254,7 @@ final class GtfsQueryMapper {
     }
 
     private static String timeText(LocalTime value) {
-        return value == null
-                ? null
-                : String.format("%02d:%02d:%02d", value.getHour(), value.getMinute(), value.getSecond());
+        return value == null ? null : "%02d:%02d:%02d".formatted(value.getHour(), value.getMinute(), value.getSecond());
     }
 
     private static <T> void setIfPresent(T value, Consumer<T> setter) {

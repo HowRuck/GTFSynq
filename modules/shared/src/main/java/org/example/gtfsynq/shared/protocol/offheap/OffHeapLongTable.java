@@ -8,58 +8,44 @@ import java.util.Deque;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.persistence.OffHeapFileScribe;
 
-/**
- * Shared off-heap memory helper for a packed {@code long -> long -> long} table
- * row layout with automatic resizing.
- *
- * <p>
- * This class centralizes the low-level foreign-memory setup so the hash store
- * can focus on
- * behavior rather than repeated layout and access boilerplate.
- *
- * <p>
- * The table starts at {@link #INITIAL_CAPACITY} slots and grows (doubling) or
- * shrinks (halving) as the live load changes. All resize operations must be
- * invoked while the owning store holds its write lock. Old memory segments are
- * kept alive for a grace period after a resize so concurrent optimistic
- * readers never touch freed memory.
- */
+/// Shared off-heap memory helper for a packed {@code long -> long -> long} table
+/// row layout with automatic resizing.
+///
+///
+/// This class centralizes the low-level foreign-memory setup so the hash store
+/// can focus on
+/// behavior rather than repeated layout and access boilerplate.
+///
+///
+/// The table starts at {@link #INITIAL_CAPACITY} slots and grows (doubling) or
+/// shrinks (halving) as the live load changes. All resize operations must be
+/// invoked while the owning store holds its write lock. Old memory segments are
+/// kept alive for a grace period after a resize so concurrent optimistic
+/// readers never touch freed memory.
 @Slf4j
 public final class OffHeapLongTable implements AutoCloseable {
 
-    /**
-     * Number of slots the table starts with (2^16, 2 MiB)
-     */
+    /// Number of slots the table starts with (2^16, 2 MiB)
     public static final long INITIAL_CAPACITY = 65_536L;
 
-    /**
-     * Upper bound for the number of slots (2^26, ~2 GiB)
-     */
+    /// Upper bound for the number of slots (2^26, ~2 GiB)
     public static final long MAX_CAPACITY = 1L << 26;
 
-    /**
-     * Grow (double) when the live load reaches this percentage
-     */
+    /// Grow (double) when the live load reaches this percentage
     private static final int GROW_HIGH_WATERMARK_PERCENT = 70;
 
-    /**
-     * Shrink (halve) when the live load drops to this percentage. Also public
-     * because the store gates its maintenance scans on occupancy falling below
-     * this watermark (occupancy is an upper bound on the live load, so below
-     * this a shrink is guaranteed to apply).
-     */
+    /// Shrink (halve) when the live load drops to this percentage. Also public
+    /// because the store gates its maintenance scans on occupancy falling below
+    /// this watermark (occupancy is an upper bound on the live load, so below
+    /// this a shrink is guaranteed to apply).
     public static final int SHRINK_LOW_WATERMARK_PERCENT = 17;
 
-    /**
-     * Compact at the same capacity when the live load drops below this
-     * percentage (i.e. the table is cluttered with expired entries)
-     */
+    /// Compact at the same capacity when the live load drops below this
+    /// percentage (i.e. the table is cluttered with expired entries)
     private static final int COMPACT_LOAD_PERCENT = 50;
 
-    /**
-     * How long retired arenas are kept alive after a resize so in-flight
-     * optimistic readers can finish safely
-     */
+    /// How long retired arenas are kept alive after a resize so in-flight
+    /// optimistic readers can finish safely
     private static final long ARENA_RETENTION_NANOS = 60 * 1_000_000_000L;
 
     private static final int KEY_OFFSET = 0;
@@ -69,21 +55,17 @@ public final class OffHeapLongTable implements AutoCloseable {
     private static final int CUSTOM_SLOT1_OFFSET = PSL_OFFSET + Integer.BYTES;
     private static final int CUSTOM_SLOT2_OFFSET = CUSTOM_SLOT1_OFFSET + Integer.BYTES;
 
-    /**
-     * Row size in bytes. Derived from the field offsets above so it cannot
-     * drift.
-     *
-     * <p>
-     * Layout:
-     * <ul>
-     * <li>key: 8 bytes</li>
-     * <li>value: 8 bytes</li>
-     * <li>expiry: 4 bytes</li>
-     * <li>psl: 4 bytes</li>
-     * <li>customSlot1: 4 bytes</li>
-     * <li>customSlot2: 4 bytes</li>
-     * </ul>
-     */
+    /// Row size in bytes. Derived from the field offsets above so it cannot
+    /// drift.
+    ///
+    ///
+    /// Layout:
+    /// - key: 8 bytes
+    /// - value: 8 bytes
+    /// - expiry: 4 bytes
+    /// - psl: 4 bytes
+    /// - customSlot1: 4 bytes
+    /// - customSlot2: 4 bytes
     public static final int SLOT_SIZE = CUSTOM_SLOT2_OFFSET + Integer.BYTES;
 
     private static final long SEGMENT_ALIGNMENT = 64;
@@ -99,9 +81,7 @@ public final class OffHeapLongTable implements AutoCloseable {
 
     private volatile TableView view;
 
-    /**
-     * Guarded by {@link #lifecycleLock}
-     */
+    /// Guarded by {@link #lifecycleLock}
     private volatile boolean closed;
 
     private final boolean initializationComplete;
@@ -202,12 +182,10 @@ public final class OffHeapLongTable implements AutoCloseable {
         seg.set(ValueLayout.JAVA_INT, offset + CUSTOM_SLOT2_OFFSET, customSlot2);
     }
 
-    /**
-     * Counts the number of live (non-empty and non-expired) slots.
-     *
-     * @param currentMinute the current minute epoch used for expiry checks
-     * @return the number of live entries
-     */
+    /// Counts the number of live (non-empty and non-expired) slots.
+    ///
+    /// @param currentMinute the current minute epoch used for expiry checks
+    /// @return the number of live entries
     private long countLiveEntries(int currentMinute) {
         var current = view;
         var cap = current.capacity();
@@ -221,11 +199,9 @@ public final class OffHeapLongTable implements AutoCloseable {
         return live;
     }
 
-    /**
-     * Counts the number of occupied (non-empty) slots, including expired ones.
-     *
-     * @return the number of occupied slots
-     */
+    /// Counts the number of occupied (non-empty) slots, including expired ones.
+    ///
+    /// @return the number of occupied slots
     long countOccupied() {
         var current = view;
         var cap = current.capacity();
@@ -239,13 +215,11 @@ public final class OffHeapLongTable implements AutoCloseable {
         return occupied;
     }
 
-    /**
-     * Grows, shrinks or compacts the table depending on the current live load.
-     * Must only be called while the owning store holds its write lock.
-     *
-     * @param currentMinute the current minute epoch used for expiry checks
-     * @return the number of live entries after the operation
-     */
+    /// Grows, shrinks or compacts the table depending on the current live load.
+    /// Must only be called while the owning store holds its write lock.
+    ///
+    /// @param currentMinute the current minute epoch used for expiry checks
+    /// @return the number of live entries after the operation
     long autoResize(int currentMinute) {
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("OffHeap table is closed");
@@ -269,14 +243,12 @@ public final class OffHeapLongTable implements AutoCloseable {
         }
     }
 
-    /**
-     * Rebuilds the table at the given capacity, dropping expired entries.
-     * Must only be called while the owning store holds its write lock.
-     *
-     * @param newCapacity   the new capacity, a power of two
-     * @param currentMinute the current minute epoch used for expiry checks
-     * @return the number of live entries that were rehashed
-     */
+    /// Rebuilds the table at the given capacity, dropping expired entries.
+    /// Must only be called while the owning store holds its write lock.
+    ///
+    /// @param newCapacity   the new capacity, a power of two
+    /// @param currentMinute the current minute epoch used for expiry checks
+    /// @return the number of live entries that were rehashed
     private long rehash(long newCapacity, int currentMinute) {
         if (newCapacity < 1 || Long.bitCount(newCapacity) != 1 || newCapacity > MAX_CAPACITY) {
             throw new IllegalArgumentException("New capacity must be a power of two in [1, " + MAX_CAPACITY + "]");
@@ -340,13 +312,11 @@ public final class OffHeapLongTable implements AutoCloseable {
         }
     }
 
-    /**
-     * Replaces the backing memory segment without rehashing, e.g. when a
-     * restored snapshot has a different capacity than the current table. Only
-     * safe to call before the table is exposed to traffic
-     *
-     * @param newCapacity the capacity to allocate, a power of two
-     */
+    /// Replaces the backing memory segment without rehashing, e.g. when a
+    /// restored snapshot has a different capacity than the current table. Only
+    /// safe to call before the table is exposed to traffic
+    ///
+    /// @param newCapacity the capacity to allocate, a power of two
     public void reallocate(long newCapacity) {
         if (newCapacity < 1 || Long.bitCount(newCapacity) != 1 || newCapacity > MAX_CAPACITY) {
             throw new IllegalArgumentException("New capacity must be a power of two in [1, " + MAX_CAPACITY + "]");
@@ -383,10 +353,8 @@ public final class OffHeapLongTable implements AutoCloseable {
         }
     }
 
-    /**
-     * Closes arenas that were retired by a resize once the retention grace
-     * period has elapsed
-     */
+    /// Closes arenas that were retired by a resize once the retention grace
+    /// period has elapsed
     public void purgeRetiredArenas() {
         synchronized (backupLock) {
             var deadline = System.nanoTime() - ARENA_RETENTION_NANOS;
@@ -431,10 +399,8 @@ public final class OffHeapLongTable implements AutoCloseable {
         }
     }
 
-    /**
-     * Total native bytes currently reserved: live segment plus retired arenas
-     * still within the reader grace period.
-     */
+    /// Total native bytes currently reserved: live segment plus retired arenas
+    /// still within the reader grace period.
     public long nativeBytes() {
         synchronized (lifecycleLock) {
             return view.segment().byteSize() + retiredBytesLocked();

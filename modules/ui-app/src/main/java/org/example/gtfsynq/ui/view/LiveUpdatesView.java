@@ -47,23 +47,21 @@ import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
 import org.example.gtfsynq.ui.component.live.LiveMap;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
 
-/** Live trip updates, refreshed while the view is attached. */
+/// Live trip updates, refreshed while the view is attached.
 @Route(value = "live", layout = MainLayout.class)
 public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     private static final int POLL_INTERVAL_MS = 60_000;
 
-    /** Viewports up to this width get the detail pane as a dialog overlay instead of a split pane. */
+    /// Viewports up to this width get the detail pane as a dialog overlay instead of a split pane.
     static final int NARROW_VIEWPORT_PX = 640;
 
-    /** Markers older than this are too out of date to trust, so the map is locked until a refresh. */
+    /// Markers older than this are too out of date to trust, so the map is locked until a refresh.
     static final Duration MAX_MARKER_AGE = Duration.ofMinutes(15);
 
-    /**
-     * Runs the blocking backend loads. One virtual thread per load keeps a slow query from starving
-     * the others - and the other sessions - which the common ForkJoinPool does once a few
-     * multi-second gRPC calls are in flight.
-     */
+    /// Runs the blocking backend loads. One virtual thread per load keeps a slow query from starving
+    /// the others - and the other sessions - which the common ForkJoinPool does once a few
+    /// multi-second gRPC calls are in flight.
     private static final ExecutorService BACKGROUND_LOADS = Executors.newVirtualThreadPerTaskExecutor();
 
     private final GtfsQueryClient client;
@@ -200,7 +198,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         setFlexGrow(1, layout);
     }
 
-    /** Reloads the table, the markers and the open trip; shared by both refresh buttons. */
+    /// Reloads the table, the markers and the open trip; shared by both refresh buttons.
     private void refreshAll() {
         // An explicit refresh counts again; the poll's table.refresh() keeps the cached total.
         table.reload();
@@ -210,24 +208,20 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         });
     }
 
-    /**
-     * Opens the selected trip in the detail pane and loads its stop timeline and map path.
-     *
-     * <p>The rows stay a flat table; the pane is what replaces the former tree expansion, and it
-     * keeps the map and the other trips visible while it is open.
-     */
+    /// Opens the selected trip in the detail pane and loads its stop timeline and map path.
+    ///
+    /// The rows stay a flat table; the pane is what replaces the former tree expansion, and it
+    /// keeps the map and the other trips visible while it is open.
     private void openTrip(TripUpdate trip) {
         // A table row wins over a map lookup that is still on the way.
         tripLookupRequest++;
         showTrip(trip);
     }
 
-    /**
-     * Opens a trip selected from a map popup.
-     *
-     * <p>The popup only carries the update id, so the pane opens at once with its loading state
-     * while the full row is fetched; a lookup superseded by another selection is discarded.
-     */
+    /// Opens a trip selected from a map popup.
+    ///
+    /// The popup only carries the update id, so the pane opens at once with its loading state
+    /// while the full row is fetched; a lookup superseded by another selection is discarded.
     void openTripFromMap(long tripUpdateId) {
         var request = ++tripLookupRequest;
         // The header needs the full row, but the id is enough to open the pane immediately.
@@ -263,7 +257,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         getUI().ifPresent(ui -> loadTripDetail(ui, false));
     }
 
-    /** Puts the pane in place and shows its loading state, before any data is fetched. */
+    /// Puts the pane in place and shows its loading state, before any data is fetched.
     private void showLoading(TripUpdate trip) {
         selectedTrip = trip;
         detailLoaded = false;
@@ -273,11 +267,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         table.setActiveTrip(trip);
     }
 
-    /**
-     * Puts the detail pane in the container that fits the viewport: the modal dialog on a narrow
-     * screen, the draggable split pane on a wide one. Runs when a trip opens and when the window
-     * crosses {@link #NARROW_VIEWPORT_PX} while a trip is open.
-     */
+    /// Puts the detail pane in the container that fits the viewport: the modal dialog on a narrow
+    /// screen, the draggable split pane on a wide one. Runs when a trip opens and when the window
+    /// crosses {@link #NARROW_VIEWPORT_PX} while a trip is open.
     private void placeDetailPane() {
         if (mobile) {
             if (layout.getSecondaryComponent() == detail) {
@@ -305,7 +297,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
     }
 
-    /** Closes the dialog without its close event being read as the user closing the pane. */
+    /// Closes the dialog without its close event being read as the user closing the pane.
     private void closeDialogQuietly() {
         movingDetailPane = true;
         try {
@@ -315,7 +307,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
     }
 
-    /** Closes the detail pane and cancels any stop times still on the way. */
+    /// Closes the detail pane and cancels any stop times still on the way.
     private void closeTrip() {
         selectedTrip = null;
         detailLoaded = false;
@@ -338,13 +330,11 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         layout.addClassName("live-detail-closed");
     }
 
-    /**
-     * Loads the selected trip's stop times off the UI thread.
-     *
-     * <p>A poll reloads the timeline too, so an open trip follows the feed without the user
-     * reselecting it. Requests are numbered so a slow reply for a previously selected trip cannot
-     * overwrite the pane.
-     */
+    /// Loads the selected trip's stop times off the UI thread.
+    ///
+    /// A poll reloads the timeline too, so an open trip follows the feed without the user
+    /// reselecting it. Requests are numbered so a slow reply for a previously selected trip cannot
+    /// overwrite the pane.
     private void loadTripDetail(UI ui, boolean showLoading) {
         var trip = selectedTrip;
         if (trip == null) {
@@ -391,20 +381,18 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                 BACKGROUND_LOADS);
     }
 
-    /**
-     * Loads every marker off the UI thread.
-     *
-     * <p>The map has its own query rather than following the table: the table shows one page at a
-     * time, but the map is an overview of every live trip. A poll that arrives while the previous
-     * load is still running is dropped instead of stacking requests.
-     *
-     * <p>A load is bounded twice: by the client deadline on the gRPC call, and by a watchdog that
-     * releases the loading state if the call never reports back (a queued UI access, a lost worker).
-     * Without the watchdog a single stuck load would keep the map in its loading state and block
-     * every later poll, because the in-flight guard would never clear.
-     *
-     * @param showLoading whether to show the map's loading state even after the first snapshot
-     */
+    /// Loads every marker off the UI thread.
+    ///
+    /// The map has its own query rather than following the table: the table shows one page at a
+    /// time, but the map is an overview of every live trip. A poll that arrives while the previous
+    /// load is still running is dropped instead of stacking requests.
+    ///
+    /// A load is bounded twice: by the client deadline on the gRPC call, and by a watchdog that
+    /// releases the loading state if the call never reports back (a queued UI access, a lost worker).
+    /// Without the watchdog a single stuck load would keep the map in its loading state and block
+    /// every later poll, because the in-flight guard would never clear.
+    ///
+    /// @param showLoading whether to show the map's loading state even after the first snapshot
     private void loadMarkers(UI ui, boolean showLoading) {
         if (markersLoading) {
             return;
@@ -421,7 +409,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         CompletableFuture.runAsync(
                         () -> {
                             List<TripMarker> markers;
-                            Instant computedAt = Instant.now();
+                            var computedAt = Instant.now();
                             DataAccessException failure = null;
                             try {
                                 var reply = client.tripMarkers();
@@ -490,19 +478,17 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         updateMapLock();
     }
 
-    /** Whether markers computed at {@code computedAt} are too old to show at {@code now}. */
+    /// Whether markers computed at {@code computedAt} are too old to show at {@code now}.
     static boolean isStale(Instant computedAt, Instant now) {
         return computedAt != null && Duration.between(computedAt, now).compareTo(MAX_MARKER_AGE) > 0;
     }
 
-    /**
-     * Shows or hides the lock screen and sets its content for the current state: loading wins, then
-     * markers that aged out past {@link #MAX_MARKER_AGE}, then no markers at all because a fetch
-     * failed. A poll that is merely refreshing good markers stays silent.
-     *
-     * <p>{@code inert} takes the map out of pointer and keyboard interaction, so a stale marker cannot
-     * be clicked or focused behind the blur.
-     */
+    /// Shows or hides the lock screen and sets its content for the current state: loading wins, then
+    /// markers that aged out past {@link #MAX_MARKER_AGE}, then no markers at all because a fetch
+    /// failed. A poll that is merely refreshing good markers stays silent.
+    ///
+    /// {@code inert} takes the map out of pointer and keyboard interaction, so a stale marker cannot
+    /// be clicked or focused behind the blur.
     private void updateMapLock() {
         var loading = showMarkerLoading && markersLoading;
         var stale = isStale(markersComputedAt, Instant.now());
@@ -528,10 +514,8 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
     }
 
-    /**
-     * Gives up on a load that never reported back, so the map leaves its loading state and the next
-     * poll can try again. A late reply from the abandoned load is ignored by its request number.
-     */
+    /// Gives up on a load that never reported back, so the map leaves its loading state and the next
+    /// poll can try again. A late reply from the abandoned load is ignored by its request number.
     private void abandonMarkers(long request) {
         if (request != markerRequest) {
             return;
@@ -544,22 +528,18 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
     }
 
-    /**
-     * One marker per trip that has coordinates for the most advanced stop it has reached.
-     *
-     * <p>Trips that reached the same stop would otherwise share one exact coordinate and render as
-     * one dot at high zoom, even though the cluster counted them separately. Co-located markers are
-     * spread over a few metres — a few pixels at street zoom — so the cluster count matches the
-     * markers a user can actually see and click.
-     */
+    /// One marker per trip that has coordinates for the most advanced stop it has reached.
+    ///
+    /// Trips that reached the same stop would otherwise share one exact coordinate and render as
+    /// one dot at high zoom, even though the cluster counted them separately. Co-located markers are
+    /// spread over a few metres — a few pixels at street zoom — so the cluster count matches the
+    /// markers a user can actually see and click.
     List<LiveMap.Marker> markers(List<TripMarker> markers) {
         return markers(markers, markerTexts());
     }
 
-    /**
-     * Same as {@link #markers(List)}, but with the translated strings supplied by the caller, so the
-     * payload can be built off the UI thread.
-     */
+    /// Same as {@link #markers(List)}, but with the translated strings supplied by the caller, so the
+    /// payload can be built off the UI thread.
     List<LiveMap.Marker> markers(List<TripMarker> markers, MarkerTexts texts) {
         var byPosition = new LinkedHashMap<Position, List<TripMarker>>();
         for (var marker : markers) {
@@ -586,17 +566,15 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         return result;
     }
 
-    /** Stable identity used to order co-located markers. */
+    /// Stable identity used to order co-located markers.
     private String tripKey(TripMarker marker) {
         var trip = marker.hasTripId() ? marker.getTripId() : "";
         var route = marker.hasRouteId() ? marker.getRouteId() : "";
         return trip + '|' + route;
     }
 
-    /**
-     * Places the {@code index}-th of {@code count} co-located markers on a small ring. Twelve fit on
-     * the first ring; a busy terminal uses further rings instead of one crowded circle.
-     */
+    /// Places the {@code index}-th of {@code count} co-located markers on a small ring. Twelve fit on
+    /// the first ring; a busy terminal uses further rings instead of one crowded circle.
     private static Spread spread(int index, int count, double latitude) {
         var perRing = 12;
         var ring = index / perRing;
@@ -613,7 +591,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         return marker(update, markerTexts());
     }
 
-    /** Same as {@link #marker(TripMarker)}, but with the translated strings supplied by the caller. */
+    /// Same as {@link #marker(TripMarker)}, but with the translated strings supplied by the caller.
     Optional<LiveMap.Marker> marker(TripMarker update, MarkerTexts texts) {
         return marker(update, update.getLat(), update.getLon(), Instant.now(), texts);
     }
@@ -644,7 +622,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                 update.hasRouteType() ? update.getRouteType() : null));
     }
 
-    /** Route part of the label: the route type names the mode, then the short name or id. */
+    /// Route part of the label: the route type names the mode, then the short name or id.
     private static String route(TripMarker update, Map<Integer, String> routeTypeLabels) {
         var route = update.hasRouteShortName()
                 ? update.getRouteShortName()
@@ -657,13 +635,11 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         return label + " " + route;
     }
 
-    /**
-     * The translated strings the marker payload needs, captured on the UI thread so the background
-     * load can build the whole payload without touching the UI.
-     *
-     * @param routeTypeLabels GTFS route type to its translated label
-     * @param delayPattern MessageFormat pattern for the popup's delay text, with {0} for the seconds
-     */
+    /// The translated strings the marker payload needs, captured on the UI thread so the background
+    /// load can build the whole payload without touching the UI.
+    ///
+    /// @param routeTypeLabels GTFS route type to its translated label
+    /// @param delayPattern MessageFormat pattern for the popup's delay text, with {0} for the seconds
     record MarkerTexts(Map<Integer, String> routeTypeLabels, String delayPattern) {}
 
     private MarkerTexts markerTexts() {
@@ -691,23 +667,19 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     }
 
     private static String delay(int seconds) {
-        return seconds == 0 ? "0" : String.format("%+d", seconds);
+        return seconds == 0 ? "0" : "%+d".formatted(seconds);
     }
 
-    /**
-     * Formats the delay into the popup pattern off the UI thread. A bundle pattern carries {0}; the
-     * no-provider fallback ("!{key}!") does not and is returned as-is, exactly as getTranslation
-     * would return it.
-     */
+    /// Formats the delay into the popup pattern off the UI thread. A bundle pattern carries {0}; the
+    /// no-provider fallback ("!{key}!") does not and is returned as-is, exactly as getTranslation
+    /// would return it.
     private static String formatDelay(String pattern, String delay) {
         return pattern.contains("{0}") ? MessageFormat.format(pattern, delay) : pattern;
     }
 
-    /**
-     * Content fingerprint of the raw snapshot. Protobuf messages hash by value, so an unchanged
-     * reply — which the API cache and the store's deduplication make common — skips label building,
-     * marker spreading and the multi-megabyte JSON serialisation.
-     */
+    /// Content fingerprint of the raw snapshot. Protobuf messages hash by value, so an unchanged
+    /// reply — which the API cache and the store's deduplication make common — skips label building,
+    /// marker spreading and the multi-megabyte JSON serialisation.
     static long fingerprint(List<TripMarker> markers) {
         var hash = 1L;
         for (var marker : markers) {

@@ -11,12 +11,10 @@ import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/**
- * One feed on the overview: its last poll outcome, when it was loaded and when it was last polled.
- * <p>
- * A feed that has stopped polling reports no error at all, so a last poll older than
- * {@link #STALE_AFTER_POLL} is flagged even when that poll succeeded.
- */
+/// One feed on the overview: its last poll outcome, when it was loaded and when it was last polled.
+///
+/// A feed that has stopped polling reports no error at all, so a last poll older than
+/// {@link #STALE_AFTER_POLL} is flagged even when that poll succeeded.
 public class FeedHealthTile extends Card {
 
     static final Duration STALE_AFTER_POLL = Duration.ofMinutes(15);
@@ -43,10 +41,8 @@ public class FeedHealthTile extends Card {
         add(content);
     }
 
-    /**
-     * CSS class for the tile's colour: error when the last poll failed, warning when rate limited or
-     * not polled recently, healthy when the last poll succeeded, and unknown before any poll.
-     */
+    /// CSS class for the tile's colour: error when the last poll failed, warning when rate limited or
+    /// not polled recently, healthy when the last poll succeeded, and unknown before any poll.
     static String health(StaticFeed feed, Instant now) {
         if (!feed.hasPollStatus()) {
             return "feed-tile-unknown";

@@ -22,13 +22,11 @@ import org.example.gtfsynq.ui.client.MetricsClient.Series;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
 
-/**
- * Charts a few cluster-wide metrics from VictoriaMetrics.
- *
- * <p>Every app pushes its metrics to the monitoring stack over OTLP, so VictoriaMetrics is the one
- * place where ingest, validation, Kafka and JVM values from all apps can be read. The queries below
- * are the same expressions the provisioned Grafana dashboards use.
- */
+/// Charts a few cluster-wide metrics from VictoriaMetrics.
+///
+/// Every app pushes its metrics to the monitoring stack over OTLP, so VictoriaMetrics is the one
+/// place where ingest, validation, Kafka and JVM values from all apps can be read. The queries below
+/// are the same expressions the provisioned Grafana dashboards use.
 @Route(value = "metrics", layout = MainLayout.class)
 public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
@@ -91,10 +89,8 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         return new Panel(query, chart, card);
     }
 
-    /**
-     * Runs every panel's query off the session-lock thread and renders the replies in one
-     * {@code ui.access()} call, so the charts update together instead of one by one.
-     */
+    /// Runs every panel's query off the session-lock thread and renders the replies in one
+    /// {@code ui.access()} call, so the charts update together instead of one by one.
     private void load(UI ui) {
         if (loading) {
             return;
@@ -164,6 +160,6 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
     private record Panel(String query, MetricsChart chart, Card card) {}
 
-    /** A panel's result: either its series or the failure message. */
+    /// A panel's result: either its series or the failure message.
     private record Outcome(List<Series> series, String error) {}
 }

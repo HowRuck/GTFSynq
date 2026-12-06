@@ -6,10 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/**
- * The marker JSON is written by hand to keep a serialiser out of the UI module, so its escaping, its
- * compact tuple shape and the dropping of unusable coordinates are worth pinning down.
- */
+/// The marker JSON is written by hand to keep a serialiser out of the UI module, so its escaping, its
+/// compact tuple shape and the dropping of unusable coordinates are worth pinning down.
 class LiveMapTest {
 
     @Test

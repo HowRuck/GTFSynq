@@ -15,15 +15,13 @@ import org.example.gtfsynq.ingest.config.S3StorageProperties;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics.Outcome;
 
-/**
- * Service responsible for ingesting the static feeds of all configured sources at
- * regular intervals
- * <p>
- * Static feeds change much less often than realtime data, so they are polled on their own
- * schedule rather than on the GTFS-RT polling cadence. As the archives are large, a tick
- * that is still running when the next one fires is skipped entirely instead of queued;
- * conditional requests keep an unchanged poll down to a header exchange
- */
+/// Service responsible for ingesting the static feeds of all configured sources at
+/// regular intervals
+///
+/// Static feeds change much less often than realtime data, so they are polled on their own
+/// schedule rather than on the GTFS-RT polling cadence. As the archives are large, a tick
+/// that is still running when the next one fires is skipped entirely instead of queued;
+/// conditional requests keep an unchanged poll down to a header exchange
 @Singleton
 @Slf4j
 public class GtfsStaticIngestionService {
@@ -49,9 +47,7 @@ public class GtfsStaticIngestionService {
         this.staticPollingEnabled = staticPollingEnabled;
     }
 
-    /**
-     * Scheduled task to ingest the static feed of every source that has one configured.
-     */
+    /// Scheduled task to ingest the static feed of every source that has one configured.
     @Scheduled(every = "{gtfsynq.static-polling.interval}")
     @WithSpan
     public void process() {
@@ -101,17 +97,15 @@ public class GtfsStaticIngestionService {
         return source.staticConfig().url().filter(url -> !url.isBlank()).isPresent();
     }
 
-    /**
-     * Submits a single static feed for async processing, bounded by a timeout.
-     * <p>
-     * The timeout releases the cycle but does not interrupt the download, so a timed out
-     * attempt is recorded here rather than left to the download's own — possibly never
-     * arriving — outcome.
-     *
-     * @param feedId The ID of the feed
-     * @param url    The static feed URL
-     * @return a future that completes when the feed was processed, failed or timed out
-     */
+    /// Submits a single static feed for async processing, bounded by a timeout.
+    ///
+    /// The timeout releases the cycle but does not interrupt the download, so a timed out
+    /// attempt is recorded here rather than left to the download's own — possibly never
+    /// arriving — outcome.
+    ///
+    /// @param feedId The ID of the feed
+    /// @param url    The static feed URL
+    /// @return a future that completes when the feed was processed, failed or timed out
     private CompletableFuture<Void> submitStaticFeed(String feedId, String url) {
         return ingestionAsyncService
                 .ingestAsync(feedId, url)

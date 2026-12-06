@@ -24,43 +24,33 @@ public class OffHeapHashStore implements AutoCloseable {
 
     private static final int TTL_MINUTES = 60;
 
-    /**
-     * Percentage of occupied slots at which an auto-resize is attempted.
-     */
+    /// Percentage of occupied slots at which an auto-resize is attempted.
     private static final int RESIZE_TRIGGER_PERCENT = 70;
 
-    /**
-     * A full maintenance scan is only worth it once at least this fraction of
-     * capacity (1 in 2^shift) has been recycled by overwriting expired slots.
-     * That signals the table is cluttered with dead entries worth compacting
-     * or shrinking. Below the threshold {@link #autoTune()} stays cheap.
-     */
+    /// A full maintenance scan is only worth it once at least this fraction of
+    /// capacity (1 in 2^shift) has been recycled by overwriting expired slots.
+    /// That signals the table is cluttered with dead entries worth compacting
+    /// or shrinking. Below the threshold {@link #autoTune()} stays cheap.
     private static final int STALE_OVERWRITE_SHIFT = 3;
 
     public volatile int currentMinute = (int) (System.currentTimeMillis() / 60000);
 
-    /**
-     * Number of occupied (non-empty) slots, including expired ones. Every
-     * mutation runs under {@link StampedLock#writeLock()}; the counter is
-     * atomic so lock-free readers (e.g. metrics) can sample it safely.
-     */
+    /// Number of occupied (non-empty) slots, including expired ones. Every
+    /// mutation runs under {@link StampedLock#writeLock()}; the counter is
+    /// atomic so lock-free readers (e.g. metrics) can sample it safely.
     private final AtomicLong size = new AtomicLong();
 
-    /**
-     * Number of inserts that had to overwrite an expired slot. Signals that
-     * the table is cluttered with dead entries worth compacting. Guarded by
-     * the write lock.
-     */
+    /// Number of inserts that had to overwrite an expired slot. Signals that
+    /// the table is cluttered with dead entries worth compacting. Guarded by
+    /// the write lock.
     private long staleOverwrites;
 
     private boolean resizeSaturated;
 
     private final AtomicBoolean metricsBound = new AtomicBoolean(false);
 
-    /**
-     * Binds Micrometer gauges lazily so plain unit-test construction
-     * ({@code new OffHeapHashStore(table)}) keeps working without a registry.
-     */
+    /// Binds Micrometer gauges lazily so plain unit-test construction
+    /// ({@code new OffHeapHashStore(table)}) keeps working without a registry.
     public void bindMetrics(MeterRegistry registry) {
         if (registry == null || !metricsBound.compareAndSet(false, true)) {
             return;
@@ -242,10 +232,8 @@ public class OffHeapHashStore implements AutoCloseable {
         }
     }
 
-    /**
-     * Asks the off-heap table to grow/compact if the occupancy exceeds the
-     * resize trigger. Must be called under the write lock.
-     */
+    /// Asks the off-heap table to grow/compact if the occupancy exceeds the
+    /// resize trigger. Must be called under the write lock.
     private void maybeGrow() {
         var capacity = binTable.capacity();
 
@@ -265,17 +253,15 @@ public class OffHeapHashStore implements AutoCloseable {
         resizeSaturated = newSize * 100 >= binTable.capacity() * RESIZE_TRIGGER_PERCENT;
     }
 
-    /**
-     * Periodic maintenance pass that rebalances the table based on the *live*
-     * entry count, so shrink and expired-clutter compaction happen even when
-     * raw occupancy is below the grow trigger (expired entries are only
-     * lazily overwritten, so occupancy itself never drops on its own).
-     *
-     * <p>
-     * The O(capacity) scan runs under the write lock, so it stalls readers
-     * and writers for its duration. It is therefore skipped unless enough
-     * expired-slot overwrites have accumulated to justify the pause.
-     */
+    /// Periodic maintenance pass that rebalances the table based on the *live*
+    /// entry count, so shrink and expired-clutter compaction happen even when
+    /// raw occupancy is below the grow trigger (expired entries are only
+    /// lazily overwritten, so occupancy itself never drops on its own).
+    ///
+    ///
+    /// The O(capacity) scan runs under the write lock, so it stalls readers
+    /// and writers for its duration. It is therefore skipped unless enough
+    /// expired-slot overwrites have accumulated to justify the pause.
     public void autoTune() {
         var stamp = lock.writeLock();
         try {

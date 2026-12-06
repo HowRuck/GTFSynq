@@ -25,10 +25,8 @@ class TripUpdateBatchMapperTest {
     private final TripUpdateBatchMapper mapper =
             new TripUpdateBatchMapper(new StopSequenceResolver(), new EffectiveDelayResolver(), keys -> Map.of());
 
-    /**
-     * The deduplication service nulls the descriptor when only a stop changed. That trip used to be
-     * missing from the parent rows, and the stop-time write failed its foreign key on every flush.
-     */
+    /// The deduplication service nulls the descriptor when only a stop changed. That trip used to be
+    /// missing from the parent rows, and the stop-time write failed its foreign key on every flush.
     @Test
     void createsAParentRowForATripWhoseDescriptorWasDeduplicated() {
         var tripKey = 42L;

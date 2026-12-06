@@ -199,13 +199,13 @@ class LiveUpdatesViewTest {
 
     private static SplitLayout overviewSplit(LiveUpdatesView view) {
         return view.getChildren()
-                .filter(component -> component instanceof SplitLayout)
-                .map(component -> (SplitLayout) component)
+                .filter(SplitLayout.class::isInstance)
+                .map(SplitLayout.class::cast)
                 .findFirst()
                 .orElseThrow();
     }
 
-    /** The first descendant with the class, so a test can inspect a nested pane. */
+    /// The first descendant with the class, so a test can inspect a nested pane.
     private static Component child(Component root, String className) {
         var pending = new ArrayDeque<Component>();
         pending.add(root);

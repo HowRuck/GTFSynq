@@ -7,21 +7,19 @@ import java.time.LocalTime;
 import org.example.gtfsynq.shared.util.FeedHashing;
 import org.example.gtfsynq.shared.util.GtfsFeedFormatter;
 
-/**
- * DTO for a GTFS trip descriptor, including its hash for deduplication.
- *
- * @param id the stable ID of this trip descriptor
- * @param entityId the entity ID of this trip descriptor
- * @param feedId the feed ID of this trip descriptor
- * @param feedTs the timestamp when this trip descriptor was received
- * @param tripId the trip ID of this trip descriptor
- * @param routeId the route ID of this trip descriptor
- * @param directionId the direction ID of this trip descriptor
- * @param startDate the start date of this trip descriptor
- * @param startTime the start time of this trip descriptor
- * @param startTimeOverflowDays the overflow days for the start time of this trip descriptor
- * @param hash the hash of this trip descriptor for deduplication
- */
+/// DTO for a GTFS trip descriptor, including its hash for deduplication.
+///
+/// @param id the stable ID of this trip descriptor
+/// @param entityId the entity ID of this trip descriptor
+/// @param feedId the feed ID of this trip descriptor
+/// @param feedTs the timestamp when this trip descriptor was received
+/// @param tripId the trip ID of this trip descriptor
+/// @param routeId the route ID of this trip descriptor
+/// @param directionId the direction ID of this trip descriptor
+/// @param startDate the start date of this trip descriptor
+/// @param startTime the start time of this trip descriptor
+/// @param startTimeOverflowDays the overflow days for the start time of this trip descriptor
+/// @param hash the hash of this trip descriptor for deduplication
 public record TripDescriptorDto(
         long id,
         String entityId,
@@ -34,9 +32,7 @@ public record TripDescriptorDto(
         LocalTime startTime,
         Short startTimeOverflowDays,
         long hash) {
-    /**
-     * Creates a TripDescriptorDto from a TripDescriptor entity
-     */
+    /// Creates a TripDescriptorDto from a TripDescriptor entity
     public static TripDescriptorDto fromEntity(
             TripDescriptor tripDescriptor, String feedId, String entityId, Instant feedTs) {
         if (tripDescriptor == null) return null;

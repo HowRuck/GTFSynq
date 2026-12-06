@@ -34,21 +34,19 @@ import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.shared.util.SizeFormat;
 import software.amazon.awssdk.core.exception.SdkException;
 
-/**
- * Runs the static feed ingestion pipeline for a single source: revalidate the archive against
- * the HTTP validators of the previous poll, store it in object storage and publish an ingestion
- * event when it changed
- * <p>
- * A {@code 429 Too Many Requests} answer is not a failure: the feed is skipped until the origin's
- * {@code Retry-After} elapses (or for fifteen minutes when it sent none), so a throttled feed does
- * not log an error and hammer the origin on every static poll.
- */
+/// Runs the static feed ingestion pipeline for a single source: revalidate the archive against
+/// the HTTP validators of the previous poll, store it in object storage and publish an ingestion
+/// event when it changed
+///
+/// A {@code 429 Too Many Requests} answer is not a failure: the feed is skipped until the origin's
+/// {@code Retry-After} elapses (or for fifteen minutes when it sent none), so a throttled feed does
+/// not log an error and hammer the origin on every static poll.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
 public class GtfsStaticIngestionAsyncService {
 
-    /** Wait applied to a 429 that carries no usable Retry-After. */
+    /// Wait applied to a 429 that carries no usable Retry-After.
     private static final Duration DEFAULT_RATE_LIMIT_BACKOFF = Duration.ofMinutes(15);
 
     private final GtfsStaticFeedDownloader staticFeedDownloader;
@@ -59,22 +57,20 @@ public class GtfsStaticIngestionAsyncService {
     private final StaticFeedMetrics metrics;
     private final S3StorageProperties storageProperties;
 
-    /** Feeds an origin asked us to back off from, keyed by feed id. */
+    /// Feeds an origin asked us to back off from, keyed by feed id.
     private final Map<String, Instant> rateLimitedUntil = new ConcurrentHashMap<>();
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    /**
-     * Ingests one static feed source.
-     * <p>
-     * A feed the origin reports as not modified is skipped entirely, and so is a feed whose
-     * content is already stored: no upload and no event, so downstream consumers are only woken
-     * up by an actual revision change.
-     *
-     * @param feedId feed source identifier
-     * @param sourceUrl URL of the static feed archive
-     * @return a future that completes when the source was processed or failed
-     */
+    /// Ingests one static feed source.
+    ///
+    /// A feed the origin reports as not modified is skipped entirely, and so is a feed whose
+    /// content is already stored: no upload and no event, so downstream consumers are only woken
+    /// up by an actual revision change.
+    ///
+    /// @param feedId feed source identifier
+    /// @param sourceUrl URL of the static feed archive
+    /// @return a future that completes when the source was processed or failed
     public CompletableFuture<Void> ingestAsync(String feedId, String sourceUrl) {
         if (!storageProperties.enabled()) {
             return CompletableFuture.completedFuture(null);
@@ -140,10 +136,8 @@ public class GtfsStaticIngestionAsyncService {
         }
     }
 
-    /**
-     * Instant until which the origin asked us not to retry, or {@code null} when the feed may be
-     * polled now. Expired entries are dropped while checking, so the map only holds active limits.
-     */
+    /// Instant until which the origin asked us not to retry, or {@code null} when the feed may be
+    /// polled now. Expired entries are dropped while checking, so the map only holds active limits.
     private Instant deferredUntil(String feedId) {
         var until = rateLimitedUntil.get(feedId);
         if (until == null) {

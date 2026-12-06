@@ -19,14 +19,12 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Reads metrics from VictoriaMetrics for the console's metrics view.
- *
- * <p>The monitoring stack receives every app's metrics over OTLP, so VictoriaMetrics — not the
- * backend — is the only place where cluster-wide values such as ingest rates or Kafka lag exist.
- * Queries are plain PromQL/MetricsQL range queries; the URL is configurable because the console
- * runs both inside the Compose network and on a developer machine.
- */
+/// Reads metrics from VictoriaMetrics for the console's metrics view.
+///
+/// The monitoring stack receives every app's metrics over OTLP, so VictoriaMetrics — not the
+/// backend — is the only place where cluster-wide values such as ingest rates or Kafka lag exist.
+/// Queries are plain PromQL/MetricsQL range queries; the URL is configurable because the console
+/// runs both inside the Compose network and on a developer machine.
 @ApplicationScoped
 public class MetricsClient {
 
@@ -41,18 +39,16 @@ public class MetricsClient {
     @ConfigProperty(name = "gtfsynq.ui.metrics.victoriametrics-url", defaultValue = "")
     String baseUrl;
 
-    /** Whether a VictoriaMetrics URL is configured; a blank URL turns the metrics view off. */
+    /// Whether a VictoriaMetrics URL is configured; a blank URL turns the metrics view off.
     public boolean enabled() {
         return baseUrl != null && !baseUrl.isBlank();
     }
 
-    /**
-     * Runs a range query and returns one entry per resulting series.
-     *
-     * @param query PromQL/MetricsQL expression
-     * @param lookback how far back the window starts
-     * @param step resolution of the returned points
-     */
+    /// Runs a range query and returns one entry per resulting series.
+    ///
+    /// @param query PromQL/MetricsQL expression
+    /// @param lookback how far back the window starts
+    /// @param step resolution of the returned points
     public List<Series> range(String query, Duration lookback, Duration step) {
         if (!enabled()) {
             throw new MetricsException("No VictoriaMetrics URL is configured");
@@ -83,7 +79,7 @@ public class MetricsClient {
         }
     }
 
-    /** Parses a {@code /api/v1/query_range} reply into series; package-private for tests. */
+    /// Parses a {@code /api/v1/query_range} reply into series; package-private for tests.
     static List<Series> parse(String json) {
         JsonNode root;
         try {
@@ -133,15 +129,13 @@ public class MetricsClient {
         return url.replaceAll("/+$", "");
     }
 
-    /** One value at one instant. */
+    /// One value at one instant.
     public record Point(Instant timestamp, double value) {}
 
-    /**
-     * One result series and the labels VictoriaMetrics returned for it.
-     *
-     * <p>Queries aggregate with {@code sum by (...)}, so the grouping label is the series name the
-     * legend should show.
-     */
+    /// One result series and the labels VictoriaMetrics returned for it.
+    ///
+    /// Queries aggregate with {@code sum by (...)}, so the grouping label is the series name the
+    /// legend should show.
     public record Series(Map<String, String> labels, List<Point> points) {
 
         private static final List<String> NAME_LABELS =

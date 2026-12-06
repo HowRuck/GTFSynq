@@ -11,15 +11,13 @@ import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.store.service.GtfsStaticFeedIngestionService;
 import org.example.gtfsynq.store.service.metrics.StaticValidationMetrics;
 
-/**
- * Kafka consumer for GTFS static feed ingestion events.
- *
- * <p>Only the location and integrity metadata travel over Kafka, so this hands the event to {@link
- * GtfsStaticFeedIngestionService}, which fetches the referenced archive, validates it and, only if
- * it is good, writes its rows to the database. Every outcome is acknowledged: the work is
- * idempotent and all failures are either properties of the feed itself or reported through metrics,
- * so retrying would only re-fetch the same archive without changing the result.
- */
+/// Kafka consumer for GTFS static feed ingestion events.
+///
+/// Only the location and integrity metadata travel over Kafka, so this hands the event to {@link
+/// GtfsStaticFeedIngestionService}, which fetches the referenced archive, validates it and, only if
+/// it is good, writes its rows to the database. Every outcome is acknowledged: the work is
+/// idempotent and all failures are either properties of the feed itself or reported through metrics,
+/// so retrying would only re-fetch the same archive without changing the result.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -29,11 +27,9 @@ public class GtfsStaticFeedConsumer {
 
     private final StaticValidationMetrics metrics;
 
-    /**
-     * Validates and, when valid, persists the archive referenced by an ingestion event.
-     *
-     * @param record raw Kafka record, keyed by feed id
-     */
+    /// Validates and, when valid, persists the archive referenced by an ingestion event.
+    ///
+    /// @param record raw Kafka record, keyed by feed id
     @Incoming("gtfs-static-feeds")
     @Blocking
     public void consume(Record<String, byte[]> record) {
@@ -60,7 +56,7 @@ public class GtfsStaticFeedConsumer {
         ingestionService.ingest(event);
     }
 
-    /** A malformed event may not carry a feed id, so fall back to the record key for the metric tag. */
+    /// A malformed event may not carry a feed id, so fall back to the record key for the metric tag.
     private static String keyOrUnknown(Record<String, byte[]> record) {
         var key = record.key();
         return key == null || key.isEmpty() ? "unknown" : key;

@@ -1,6 +1,6 @@
 package org.example.gtfsynq.api.dto;
 
-/** One row from {@code static_routes}. */
+/// One row from {@code static_routes}.
 public record RouteDto(
         String feedId,
         String routeId,

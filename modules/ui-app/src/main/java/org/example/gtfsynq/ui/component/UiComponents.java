@@ -11,13 +11,13 @@ import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/** Small presentational building blocks used inside grid cells and cards. */
+/// Small presentational building blocks used inside grid cells and cards.
 public final class UiComponents {
 
-    /** Longest source URL shown in the feeds table before it is shortened. */
+    /// Longest source URL shown in the feeds table before it is shortened.
     public static final int SOURCE_URL_WIDTH = 48;
 
-    /** Longest object key shown in the feeds table before it is shortened. */
+    /// Longest object key shown in the feeds table before it is shortened.
     public static final int OBJECT_KEY_WIDTH = 40;
 
     private UiComponents() {}
@@ -41,10 +41,8 @@ public final class UiComponents {
         return cell;
     }
 
-    /**
-     * Last poll outcome of a feed as a badge, coloured by how healthy it is. Feeds that were never
-     * polled show "N/A", and "Not Modified" stays in the quiet default colour.
-     */
+    /// Last poll outcome of a feed as a badge, coloured by how healthy it is. Feeds that were never
+    /// polled show "N/A", and "Not Modified" stays in the quiet default colour.
     public static Component pollStatus(Component context, StaticFeed feed) {
         if (!feed.hasPollStatus()) {
             return new Span(UiFormat.NOT_AVAILABLE);
@@ -73,25 +71,21 @@ public final class UiComponents {
         return link;
     }
 
-    /**
-     * Text cell shortened to {@code maxLength} characters, with the full value as a tooltip.
-     */
+    /// Text cell shortened to {@code maxLength} characters, with the full value as a tooltip.
     public static Component truncated(String value, int maxLength) {
         var span = new Span(UiFormat.elide(value, maxLength));
         span.setTitle(UiFormat.text(value));
         return span;
     }
 
-    /**
-     * ETag cell: shortened to keep the column narrow, with the full value available as a tooltip.
-     */
+    /// ETag cell: shortened to keep the column narrow, with the full value available as a tooltip.
     public static Component etag(String value) {
         var span = new Span(UiFormat.elideId(value));
         span.setTitle(UiFormat.text(value));
         return span;
     }
 
-    /** Formats a nullable string for a cell. */
+    /// Formats a nullable string for a cell.
     public static String nullable(String value) {
         return UiFormat.text(value);
     }

@@ -14,19 +14,17 @@ import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
 import org.example.gtfsynq.store.config.StaticPersistenceProperties;
 import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics;
 
-/**
- * Writes a validated static archive into the database.
- *
- * <p>Runs only after {@link GtfsStaticFeedValidationService} accepted the archive, so the rows it
- * streams have already cleared validation: referential integrity, duplicate keys and cell formats
- * were checked against this exact archive, and the validator's row shapes are what the writer binds.
- * That is why the write is a straight copy rather than a re-checking import.
- *
- * <p>The archive is streamed entry by entry into one transaction that replaces the feed's previous
- * revision, so neither side ever holds a whole feed in memory and the feed is either fully at the
- * new revision or fully at the old one. A redelivered event for the revision already loaded is
- * recognised by its digest, and its archive is not parsed at all.
- */
+/// Writes a validated static archive into the database.
+///
+/// Runs only after {@link GtfsStaticFeedValidationService} accepted the archive, so the rows it
+/// streams have already cleared validation: referential integrity, duplicate keys and cell formats
+/// were checked against this exact archive, and the validator's row shapes are what the writer binds.
+/// That is why the write is a straight copy rather than a re-checking import.
+///
+/// The archive is streamed entry by entry into one transaction that replaces the feed's previous
+/// revision, so neither side ever holds a whole feed in memory and the feed is either fully at the
+/// new revision or fully at the old one. A redelivered event for the revision already loaded is
+/// recognised by its digest, and its archive is not parsed at all.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -42,7 +40,7 @@ public class GtfsStaticFeedPersistenceService {
 
     private final GtfsStaticArchiveReader reader = new GtfsStaticArchiveReader();
 
-    /** What happened to a validated archive, and so what the database now holds for the feed. */
+    /// What happened to a validated archive, and so what the database now holds for the feed.
     public enum Outcome {
         LOADED,
         UNCHANGED,
@@ -50,14 +48,12 @@ public class GtfsStaticFeedPersistenceService {
         DISABLED
     }
 
-    /**
-     * Persists the revision an archive carries.
-     *
-     * @param event ingestion event the archive was staged from
-     * @param archive the validated archive, still on local disk and owned by the caller
-     * @return the outcome; only {@link Outcome#LOADED} and {@link Outcome#UNCHANGED} leave the feed
-     *     at the revision the event describes
-     */
+    /// Persists the revision an archive carries.
+    ///
+    /// @param event ingestion event the archive was staged from
+    /// @param archive the validated archive, still on local disk and owned by the caller
+    /// @return the outcome; only {@link Outcome#LOADED} and {@link Outcome#UNCHANGED} leave the feed
+    /// at the revision the event describes
     public Outcome persist(StaticFeedIngested event, Path archive) {
         if (!properties.enabled()) {
             log.debug("Static feed persistence is disabled, keeping the current revision of {}", event.getFeedId());

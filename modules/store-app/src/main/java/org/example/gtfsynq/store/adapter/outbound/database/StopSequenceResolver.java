@@ -12,41 +12,37 @@ import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
 
-/**
- * Completes the identifiers of a stop-time update from the static schedule: the sequence when the
- * feed publishes only {@code stop_id}, and the stop id when it publishes only {@code stop_sequence}.
- *
- * <p>GTFS Realtime allows a {@code StopTimeUpdate} to carry either field, but {@code stop_id} alone
- * is ambiguous: a loop route can visit the same stop twice in one trip. The hot table keys rows by
- * sequence, so an update without one cannot be stored - and some large producers (SNCF, HSL) never
- * publish it, which used to drop every stop-time row on the floor. In the other direction, the map
- * and the stop timeline need a stop id, which a sequence-only producer (PKP PLK's long-distance
- * feed) never publishes.
- *
- * <p>Sequences are resolved with three rules, applied in order:
- *
- * <ol>
- *   <li>a published sequence is kept as is;
- *   <li>otherwise the stop is matched against the trip's {@code static_stop_times}, walking the
- *       message in order so a repeated stop resolves to successive visits;
- *   <li>if any stop of the trip cannot be matched - an added trip, a frequency-based descriptor
- *       without a {@code trip_id}, or a feed whose static revision is not loaded - the whole
- *       message falls back to its own order (1..n), which keeps rows unique and ordered.
- * </ol>
- *
- * <p>A missing stop id is then filled from the static schedule by its sequence, but only when the
- * sequences are trustworthy: a published sequence, or one matched against the static schedule. The
- * synthetic numbers of rule 3 describe message order, not stops, so a lookup by them would name the
- * wrong stop and must not happen.
- *
- * <p>Resolution happens at flush time, off the Kafka consumer thread, so the database lookup never
- * sits inside the acknowledgement path.
- */
+/// Completes the identifiers of a stop-time update from the static schedule: the sequence when the
+/// feed publishes only {@code stop_id}, and the stop id when it publishes only {@code stop_sequence}.
+///
+/// GTFS Realtime allows a {@code StopTimeUpdate} to carry either field, but {@code stop_id} alone
+/// is ambiguous: a loop route can visit the same stop twice in one trip. The hot table keys rows by
+/// sequence, so an update without one cannot be stored - and some large producers (SNCF, HSL) never
+/// publish it, which used to drop every stop-time row on the floor. In the other direction, the map
+/// and the stop timeline need a stop id, which a sequence-only producer (PKP PLK's long-distance
+/// feed) never publishes.
+///
+/// Sequences are resolved with three rules, applied in order:
+///
+/// 1. a published sequence is kept as is;
+/// 2. otherwise the stop is matched against the trip's {@code static_stop_times}, walking the
+///    message in order so a repeated stop resolves to successive visits;
+/// 3. if any stop of the trip cannot be matched - an added trip, a frequency-based descriptor
+///    without a {@code trip_id}, or a feed whose static revision is not loaded - the whole
+///    message falls back to its own order (1..n), which keeps rows unique and ordered.
+///
+/// A missing stop id is then filled from the static schedule by its sequence, but only when the
+/// sequences are trustworthy: a published sequence, or one matched against the static schedule. The
+/// synthetic numbers of rule 3 describe message order, not stops, so a lookup by them would name the
+/// wrong stop and must not happen.
+///
+/// Resolution happens at flush time, off the Kafka consumer thread, so the database lookup never
+/// sits inside the acknowledgement path.
 @ApplicationScoped
 @Slf4j
 public class StopSequenceResolver {
 
-    /** One static stop of a trip; lists are ordered by {@link #sequence()}. */
+    /// One static stop of a trip; lists are ordered by {@link #sequence()}.
     public record StaticStopTime(
             String stopId,
             int sequence,
@@ -56,41 +52,35 @@ public class StopSequenceResolver {
             Short departureOverflowDays,
             String timezone) {
 
-        /** A stop with no schedule fields, for callers that only need its identity. */
+        /// A stop with no schedule fields, for callers that only need its identity.
         public StaticStopTime(String stopId, int sequence) {
             this(stopId, sequence, null, null, null, null, null);
         }
     }
 
-    /** Feed-scoped trip identity: trip ids are only unique inside their feed. */
+    /// Feed-scoped trip identity: trip ids are only unique inside their feed.
     public record TripKey(String feedId, String tripId) {}
 
-    /**
-     * The stops of a trip that the batch actually refers to, by id and by sequence. Loading only
-     * these keeps a long trip's untouched stops out of memory.
-     */
+    /// The stops of a trip that the batch actually refers to, by id and by sequence. Loading only
+    /// these keeps a long trip's untouched stops out of memory.
     public record StopSelection(Set<String> stopIds, Set<Integer> sequences) {}
 
-    /**
-     * Loads the ordered static stops of the given trips, restricted to the selected stops and
-     * omitting trips the feed does not have.
-     */
+    /// Loads the ordered static stops of the given trips, restricted to the selected stops and
+    /// omitting trips the feed does not have.
     @FunctionalInterface
     public interface StaticStopTimes {
 
         Map<TripKey, List<StaticStopTime>> load(Map<TripKey, StopSelection> selections);
     }
 
-    /**
-     * Resolves the missing identifiers from a schedule the caller already loaded.
-     *
-     * <p>The batch mapper loads once for both sequence resolution and delay derivation, so a feed
-     * that needs both does not pay for two static reads per flush.
-     *
-     * @param batch drained sink batch, in message order per trip
-     * @param staticStops the static stops of every trip that needs them
-     * @return the same updates with every stop sequence, and every stop id the schedule knows, set
-     */
+    /// Resolves the missing identifiers from a schedule the caller already loaded.
+    ///
+    /// The batch mapper loads once for both sequence resolution and delay derivation, so a feed
+    /// that needs both does not pay for two static reads per flush.
+    ///
+    /// @param batch drained sink batch, in message order per trip
+    /// @param staticStops the static stops of every trip that needs them
+    /// @return the same updates with every stop sequence, and every stop id the schedule knows, set
     public List<TripUpdateDto> resolve(List<TripUpdateDto> batch, Map<TripKey, List<StaticStopTime>> staticStops) {
         var resolved = new ArrayList<TripUpdateDto>(batch.size());
         var needing = 0;
@@ -145,12 +135,10 @@ public class StopSequenceResolver {
         return resolved;
     }
 
-    /**
-     * Matches each update against the trip's static stops, advancing a cursor so a repeated stop
-     * resolves to the next visit rather than always the first.
-     *
-     * @return the resolved rows, or {@code null} when any stop has no static match
-     */
+    /// Matches each update against the trip's static stops, advancing a cursor so a repeated stop
+    /// resolves to the next visit rather than always the first.
+    ///
+    /// @return the resolved rows, or {@code null} when any stop has no static match
     private static List<TripStopTimeUpdateDto> resolveAgainstStatic(
             List<TripStopTimeUpdateDto> rows, List<StaticStopTime> tripStops) {
         var resolved = new ArrayList<TripStopTimeUpdateDto>(rows.size());
@@ -176,7 +164,7 @@ public class StopSequenceResolver {
         return resolved;
     }
 
-    /** Index of the first stop after {@code from} with the id and a sequence above the cursor. */
+    /// Index of the first stop after {@code from} with the id and a sequence above the cursor.
     private static int nextMatch(List<StaticStopTime> tripStops, String stopId, int from, int afterSequence) {
         if (stopId == null) {
             return -1;
@@ -190,7 +178,7 @@ public class StopSequenceResolver {
         return -1;
     }
 
-    /** Sequences the rows 1..n in message order, which keeps them unique when nothing can match. */
+    /// Sequences the rows 1..n in message order, which keeps them unique when nothing can match.
     private static List<TripStopTimeUpdateDto> byMessageOrder(List<TripStopTimeUpdateDto> rows) {
         var resolved = new ArrayList<TripStopTimeUpdateDto>(rows.size());
         for (var index = 0; index < rows.size(); index++) {
@@ -199,12 +187,10 @@ public class StopSequenceResolver {
         return resolved;
     }
 
-    /**
-     * Names the stops a sequence-only feed leaves unidentified, by looking each published sequence
-     * up in the static schedule.
-     *
-     * @return the rows with the ids the schedule knows, or {@code null} when it knows none of them
-     */
+    /// Names the stops a sequence-only feed leaves unidentified, by looking each published sequence
+    /// up in the static schedule.
+    ///
+    /// @return the rows with the ids the schedule knows, or {@code null} when it knows none of them
     private static List<TripStopTimeUpdateDto> nameStops(
             List<TripStopTimeUpdateDto> rows, List<StaticStopTime> tripStops) {
         var idBySequence = new HashMap<Integer, String>(tripStops.size() * 2 + 16);
@@ -256,7 +242,7 @@ public class StopSequenceResolver {
         return false;
     }
 
-    /** Whether a row is identified only by a sequence, which the static schedule can name. */
+    /// Whether a row is identified only by a sequence, which the static schedule can name.
     private static boolean needsStopId(List<TripStopTimeUpdateDto> rows) {
         for (var row : rows) {
             if (row.stopId() == null && row.stopSequence() != null) {

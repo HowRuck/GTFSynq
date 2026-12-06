@@ -35,28 +35,26 @@ import org.postgresql.PGConnection;
 import org.postgresql.copy.CopyIn;
 import org.postgresql.copy.CopyManager;
 
-/**
- * Writes one static feed revision, replacing whatever revision that feed held before.
- *
- * <p>Obtained from {@link StaticFeedRepository#openRevision}, which has prepared a staging schema
- * for the revision, so this only has to insert what the archive streams in. Committing loads the
- * staging tables and then swaps them in as the feed's partitions. It is a
- * {@link StaticRowSink}: {@link GtfsStaticArchiveReader} hands it the rows of each file in turn and
- * they are batched into that file's insert as they arrive, so the whole archive is never held in
- * memory on either side.
- *
- * <p>The write is one transaction covering every table: a feed is either fully at the new revision
- * or fully at the old one, never half-updated. That is deliberately a plain connection-level
- * transaction rather than a JTA one - the load spans a full archive read, and holding a container
- * transaction open for that would pin a pooled connection for as long as the archive takes.
- *
- * <p>Closing without {@link #commit()} rolls back and returns the connection, so a failed read or a
- * bind error cannot leave a feed's rows partly deleted.
- */
+/// Writes one static feed revision, replacing whatever revision that feed held before.
+///
+/// Obtained from {@link StaticFeedRepository#openRevision}, which has prepared a staging schema
+/// for the revision, so this only has to insert what the archive streams in. Committing loads the
+/// staging tables and then swaps them in as the feed's partitions. It is a
+/// {@link StaticRowSink}: {@link GtfsStaticArchiveReader} hands it the rows of each file in turn and
+/// they are batched into that file's insert as they arrive, so the whole archive is never held in
+/// memory on either side.
+///
+/// The write is one transaction covering every table: a feed is either fully at the new revision
+/// or fully at the old one, never half-updated. That is deliberately a plain connection-level
+/// transaction rather than a JTA one - the load spans a full archive read, and holding a container
+/// transaction open for that would pin a pooled connection for as long as the archive takes.
+///
+/// Closing without {@link #commit()} rolls back and returns the connection, so a failed read or a
+/// bind error cannot leave a feed's rows partly deleted.
 @Slf4j
 public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
-    /** Table names, as keyed in the upsert statements and the row-count report. */
+    /// Table names, as keyed in the upsert statements and the row-count report.
     static final String AGENCY = "static_agency";
 
     static final String STOPS = "static_stops";
@@ -71,22 +69,18 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     static final String CALENDAR_DATES = "static_calendar_dates";
 
-    /**
-     * Upsert per table. The static tables carry no foreign keys - the validator has already proven
-     * every reference resolves within the same revision - so each table is written independently and
-     * only the conflict key is excluded from the update.
-     */
+    /// Upsert per table. The static tables carry no foreign keys - the validator has already proven
+    /// every reference resolves within the same revision - so each table is written independently and
+    /// only the conflict key is excluded from the update.
     private static final Map<String, String> UPSERT_SQL = upserts();
 
-    /** Tables swapped together; order does not matter because the static tables have no FKs. */
+    /// Tables swapped together; order does not matter because the static tables have no FKs.
     private static final List<String> TABLES =
             List.of(STOP_TIMES, TRIPS, ROUTES, STOPS, CALENDAR_DATES, CALENDAR, AGENCY);
 
-    /**
-     * COPY target for the largest table. Its 23 columns make a 5,000-row bind batch exceed the
-     * protocol's parameter limit, and incremental index maintenance dominates a multi-million-row
-     * load; COPY avoids both.
-     */
+    /// COPY target for the largest table. Its 23 columns make a 5,000-row bind batch exceed the
+    /// protocol's parameter limit, and incremental index maintenance dominates a multi-million-row
+    /// load; COPY avoids both.
     private static final String STOP_TIMES_COPY_SQL = """
         COPY static_stop_times (
             feed_id,
@@ -343,14 +337,14 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     private final String feedId;
 
-    /** True when this digest is already the loaded revision, in which case rows are dropped. */
+    /// True when this digest is already the loaded revision, in which case rows are dropped.
     private final boolean unchanged;
 
     private final StaticPersistenceMetrics metrics;
 
     private final StaticRevisionEpochs revisionEpochs;
 
-    /** Schema holding this revision's not-yet-attached tables; {@code null} when unchanged. */
+    /// Schema holding this revision's not-yet-attached tables; {@code null} when unchanged.
     private final String stagingSchema;
 
     private final Map<String, PreparedStatement> statements = new HashMap<>();
@@ -361,23 +355,23 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     private boolean committed;
 
-    /** Wall-clock start of the revision, for the commit summary. */
+    /// Wall-clock start of the revision, for the commit summary.
     private final long startedAt = System.nanoTime();
 
-    /** Per-table write time and chunk count, reported when the revision commits. */
+    /// Per-table write time and chunk count, reported when the revision commits.
     private final Map<String, Long> tableNanos = new LinkedHashMap<>();
 
     private final Map<String, Integer> tableChunks = new LinkedHashMap<>();
 
-    /** Rows streamed into COPY so far, used for coarse progress logging. */
+    /// Rows streamed into COPY so far, used for coarse progress logging.
     private long stopTimeRowsCopied;
 
     private static final long COPY_PROGRESS_INTERVAL = 500_000;
 
-    /** Rows between progress lines for the tables written with batched statements. */
+    /// Rows between progress lines for the tables written with batched statements.
     private static final long BATCH_PROGRESS_INTERVAL = 500_000;
 
-    /** A lock wait longer than this aborts one swap attempt so it can be retried. */
+    /// A lock wait longer than this aborts one swap attempt so it can be retried.
     private static final String SWAP_LOCK_TIMEOUT = "30s";
 
     private static final int SWAP_MAX_ATTEMPTS = 4;
@@ -398,16 +392,14 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         this.revisionEpochs = revisionEpochs;
     }
 
-    /** Whether the feed already holds this revision, so the archive is discarded instead of written. */
+    /// Whether the feed already holds this revision, so the archive is discarded instead of written.
     public boolean unchanged() {
         return unchanged;
     }
 
-    /**
-     * Makes the new revision the loaded one.
-     *
-     * @throws WriteFailed if the rows or the revision marker cannot be committed
-     */
+    /// Makes the new revision the loaded one.
+    ///
+    /// @throws WriteFailed if the rows or the revision marker cannot be committed
     public void commit() throws WriteFailed {
         var start = System.nanoTime();
         try {
@@ -455,14 +447,12 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    /**
-     * Swaps the loaded staging tables in as the feed's partitions and drops the previous ones.
-     *
-     * <p>Detach/attach need locks on the parent table and can queue behind long-running readers,
-     * autovacuum or an idle-in-transaction session. Each attempt therefore runs with a lock
-     * timeout; on lock contention the transaction is rolled back and retried, so a stuck lock
-     * delays the revision instead of hanging the loader forever.
-     */
+    /// Swaps the loaded staging tables in as the feed's partitions and drops the previous ones.
+    ///
+    /// Detach/attach need locks on the parent table and can queue behind long-running readers,
+    /// autovacuum or an idle-in-transaction session. Each attempt therefore runs with a lock
+    /// timeout; on lock contention the transaction is rolled back and retried, so a stuck lock
+    /// delays the revision instead of hanging the loader forever.
     private void swapRevision() throws SQLException {
         var swapStart = System.nanoTime();
         try (var statement = connection.createStatement()) {
@@ -497,7 +487,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    /** One swap attempt; owns its own transaction so a lock timeout can be rolled back cleanly. */
+    /// One swap attempt; owns its own transaction so a lock timeout can be rolled back cleanly.
     private void swapOnce() throws SQLException {
         var oldSchemas = new HashSet<String>();
         try (var statement = connection.createStatement()) {
@@ -538,7 +528,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
     }
 
     private void detachCurrentPartition(Statement statement, String table, Set<String> oldSchemas) throws SQLException {
-        String sql = """
+        var sql = """
             SELECT c.oid::regclass::text AS partition, n2.nspname AS child_schema
             FROM pg_inherits i
             JOIN pg_class c ON c.oid = i.inhrelid
@@ -590,7 +580,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         closeQuietly();
     }
 
-    /** Removes a staging schema left behind by a failed swap; harmless when the load rolled back. */
+    /// Removes a staging schema left behind by a failed swap; harmless when the load rolled back.
     private void dropStagingSchema() {
         if (stagingSchema == null) {
             return;
@@ -647,20 +637,18 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         write(CALENDAR_DATES, rows, this::bindCalendarDate);
     }
 
-    /** Rows written by this writer, per table; empty for an already loaded revision. */
+    /// Rows written by this writer, per table; empty for an already loaded revision.
     public Map<String, Long> rowsByTable() {
         return Map.copyOf(rowsByTable);
     }
 
-    /** Rows written by this writer in total. */
+    /// Rows written by this writer in total.
     public long rows() {
         return rowsByTable.values().stream().mapToLong(Long::longValue).sum();
     }
 
-    /**
-     * Refreshes the diagnostic HTTP metadata of an already loaded revision without touching its
-     * rows or counts.
-     */
+    /// Refreshes the diagnostic HTTP metadata of an already loaded revision without touching its
+    /// rows or counts.
     private void updateRevisionMetadata() throws SQLException {
         var sql = """
             UPDATE static_feeds
@@ -731,7 +719,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    /** The ingest app stamps the moment it uploaded the archive; a missing one means epoch. */
+    /// The ingest app stamps the moment it uploaded the archive; a missing one means epoch.
     private Instant ingestedAt() {
         return event.getIngestedAtEpochSeconds() > 0
                 ? Instant.ofEpochSecond(event.getIngestedAtEpochSeconds())
@@ -789,16 +777,14 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    /**
-     * Ends an open stop-times COPY before another table is written.
-     *
-     * <p>The writer keeps one COPY open for the whole stop-times file, which only works as long as
-     * that file is the last one written. The reader visits {@code stop_times.txt} before {@code
-     * calendar.txt} and {@code calendar_dates.txt}, so those batches would otherwise be sent into
-     * the open COPY and block the load forever.
-     *
-     * @param table the table about to be written, for the log line
-     */
+    /// Ends an open stop-times COPY before another table is written.
+    ///
+    /// The writer keeps one COPY open for the whole stop-times file, which only works as long as
+    /// that file is the last one written. The reader visits {@code stop_times.txt} before {@code
+    /// calendar.txt} and {@code calendar_dates.txt}, so those batches would otherwise be sent into
+    /// the open COPY and block the load forever.
+    ///
+    /// @param table the table about to be written, for the log line
     private void finishStopTimesCopyBefore(String table) {
         if (stopTimesCopy == null) {
             return;
@@ -812,10 +798,8 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    /**
-     * Streams the chunk into the table's COPY target, keeping the whole revision in one COPY and one
-     * transaction.
-     */
+    /// Streams the chunk into the table's COPY target, keeping the whole revision in one COPY and one
+    /// transaction.
     private void copyStopTimes(List<?> rows) {
         var start = System.nanoTime();
         var failed = true;
@@ -1014,13 +998,11 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         setRequiredShort(ps, 4, row.exceptionType(), "exception_type");
     }
 
-    /**
-     * Binds a GTFS time and the days it overflows into.
-     *
-     * <p>A GTFS time past 24:00:00 denotes the next day, which a {@code TIME} column cannot hold, so
-     * the day count is stored beside it - the same split the realtime tables use for a trip
-     * descriptor's start time.
-     */
+    /// Binds a GTFS time and the days it overflows into.
+    ///
+    /// A GTFS time past 24:00:00 denotes the next day, which a {@code TIME} column cannot hold, so
+    /// the day count is stored beside it - the same split the realtime tables use for a trip
+    /// descriptor's start time.
     private void setTime(PreparedStatement ps, int timeIndex, int overflowIndex, String value, String field)
             throws SQLException {
         var parsed = value == null ? null : GtfsFeedFormatter.parseTime(value);
@@ -1106,13 +1088,11 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    /**
-     * Describes a cell that did not parse the way the validator said it would.
-     *
-     * <p>Rows only reach here for an archive that validated, so this means the two passes disagree
-     * about the same bytes. Failing the load loudly keeps the previous revision in place; writing a
-     * placeholder would not.
-     */
+    /// Describes a cell that did not parse the way the validator said it would.
+    ///
+    /// Rows only reach here for an archive that validated, so this means the two passes disagree
+    /// about the same bytes. Failing the load loudly keeps the previous revision in place; writing a
+    /// placeholder would not.
     private WriteFailed malformed(String field, String value, RuntimeException cause) {
         return new WriteFailed("invalid " + field + " \"" + value + "\" in validated feed " + feedId, cause);
     }
@@ -1141,7 +1121,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         void bind(PreparedStatement preparedStatement, T row) throws SQLException;
     }
 
-    /** A write failure the caller can act on; the transaction has been rolled back by {@link #close()}. */
+    /// A write failure the caller can act on; the transaction has been rolled back by {@link #close()}.
     public static final class WriteFailed extends RuntimeException {
 
         WriteFailed(String message) {

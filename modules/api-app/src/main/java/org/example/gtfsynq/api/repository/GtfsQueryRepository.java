@@ -32,19 +32,17 @@ import org.example.gtfsynq.api.dto.TripDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 
-/**
- * Read-only SQL access used by the UI.
- *
- * <p>The queries are intentionally hand-written instead of mapped through Hibernate ORM: the
- * existing schema mixes TimescaleDB hypertables, composite primary keys and PostgreSQL enums, and
- * the UI only needs to list and filter rows.
- */
+/// Read-only SQL access used by the UI.
+///
+/// The queries are intentionally hand-written instead of mapped through Hibernate ORM: the
+/// existing schema mixes TimescaleDB hypertables, composite primary keys and PostgreSQL enums, and
+/// the UI only needs to list and filter rows.
 @ApplicationScoped
 public class GtfsQueryRepository {
 
     private static final int MAX_PAGE_SIZE = 200;
 
-    /** Upper bound that keeps OFFSET pagination bounded (and avoids int overflow). */
+    /// Upper bound that keeps OFFSET pagination bounded (and avoids int overflow).
     private static final int MAX_PAGE = 100_000;
 
     private static final int MIN_SEARCH_LENGTH = 3;
@@ -71,7 +69,7 @@ public class GtfsQueryRepository {
             "tripId", "m.trip_id",
             "routeId", "m.route_id");
 
-    /** Shared projection of a live trip update, used by the page query and the single-row lookup. */
+    /// Shared projection of a live trip update, used by the page query and the single-row lookup.
     private static final String LIVE_TRIP_UPDATE_COLUMNS = """
         SELECT h.trip_update_id, h.feed_id::text AS feed_id, h.feed_ts, h.last_seen_at,
                m.entity_id, m.trip_id, m.route_id, m.start_date, m.start_time,
@@ -127,15 +125,13 @@ public class GtfsQueryRepository {
                 LIMIT 1) AS last_stop_at
         """;
 
-    /**
-     * The sources of a live trip update: its hot row, its descriptor and the static schedule.
-     *
-     * <p>The descriptor join is an inner join on purpose. The store writes the descriptor and the
-     * hot row in one transaction, so a hot row without a descriptor does not occur; with the inner
-     * join the planner may drive a filtered page from the descriptor's indexes (feed, trip, route
-     * and the search trigram) instead of scanning every hot row, which is what made the search box
-     * take seconds at a few million live trips.
-     */
+    /// The sources of a live trip update: its hot row, its descriptor and the static schedule.
+    ///
+    /// The descriptor join is an inner join on purpose. The store writes the descriptor and the
+    /// hot row in one transaction, so a hot row without a descriptor does not occur; with the inner
+    /// join the planner may drive a filtered page from the descriptor's indexes (feed, trip, route
+    /// and the search trigram) instead of scanning every hot row, which is what made the search box
+    /// take seconds at a few million live trips.
     private static final String LIVE_TRIP_UPDATE_FROM = """
         FROM rt_trip_updates_hot h
         JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
@@ -163,12 +159,12 @@ public class GtfsQueryRepository {
         ) latest ON TRUE
         """;
 
-    /** The full live trip update projection, shared by the page query and the single-row lookup. */
+    /// The full live trip update projection, shared by the page query and the single-row lookup.
     private static final String LIVE_TRIP_UPDATE_SELECT = LIVE_TRIP_UPDATE_COLUMNS + LIVE_TRIP_UPDATE_FROM;
 
     private final DataSource dataSource;
 
-    /** How long a trip stays on the map after reaching its final stop. */
+    /// How long a trip stays on the map after reaching its final stop.
     private final long endedGraceSeconds;
 
     private volatile OverviewDto cachedOverview;
@@ -192,7 +188,7 @@ public class GtfsQueryRepository {
 
         // Static counts are maintained on static_feeds by the store app, so only the two
         // current-state tables still need a scan here.
-        String sql = """
+        var sql = """
             SELECT (SELECT count(*) FROM static_feeds),
                    (SELECT coalesce(sum(route_count), 0) FROM static_feeds),
                    (SELECT coalesce(sum(stop_count), 0) FROM static_feeds),
@@ -202,8 +198,8 @@ public class GtfsQueryRepository {
                    (SELECT max(last_seen_at) FROM rt_trip_updates_hot)
             """;
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet rs = statement.executeQuery()) {
+                var statement = connection.prepareStatement(sql);
+                var rs = statement.executeQuery()) {
             rs.next();
             var result = new OverviewDto(
                     rs.getLong(1),
@@ -223,14 +219,12 @@ public class GtfsQueryRepository {
         }
     }
 
-    /**
-     * Counts the feeds of one kind by the state of their last poll. The rules match the health tiles
-     * on the overview: a failed poll is an error, a rate limit or a poll older than 15 minutes is a
-     * warning, and a feed that was never polled is unknown.
-     */
+    /// Counts the feeds of one kind by the state of their last poll. The rules match the health tiles
+    /// on the overview: a failed poll is an error, a rate limit or a poll older than 15 minutes is a
+    /// warning, and a feed that was never polled is unknown.
     private static FeedHealthDto feedHealth(Connection connection, String kind) throws SQLException {
         // Static feeds: the latest poll of each loaded feed. Realtime feeds: their own poll rows.
-        String sql = switch (kind) {
+        var sql = switch (kind) {
             case "static" -> """
                 SELECT %s AS state, count(*)
                 FROM static_feeds f
@@ -253,7 +247,7 @@ public class GtfsQueryRepository {
         };
         Map<String, Long> counts = new HashMap<>();
         try (PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet rs = statement.executeQuery()) {
+                var rs = statement.executeQuery()) {
             while (rs.next()) {
                 counts.put(rs.getString(1), rs.getLong(2));
             }
@@ -261,7 +255,7 @@ public class GtfsQueryRepository {
         return FeedHealthDto.of(counts);
     }
 
-    /** Health state of a feed from its last poll; uses the bare poll columns, so it reads either query. */
+    /// Health state of a feed from its last poll; uses the bare poll columns, so it reads either query.
     private static final String FEED_STATE = """
         CASE
             WHEN last_status IS NULL THEN 'unknown'
@@ -273,7 +267,7 @@ public class GtfsQueryRepository {
 
     public List<String> feedIds() {
         // Probe the five enum values instead of scanning the (potentially large) hot table.
-        String sql = """
+        var sql = """
             SELECT e::text
             FROM unnest(enum_range(NULL::feed_id_enum)) AS e
             WHERE EXISTS (SELECT 1 FROM static_feeds f WHERE f.feed_id = e)
@@ -282,8 +276,8 @@ public class GtfsQueryRepository {
             """;
         List<String> feedIds = new ArrayList<>();
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet rs = statement.executeQuery()) {
+                var statement = connection.prepareStatement(sql);
+                var rs = statement.executeQuery()) {
             while (rs.next()) {
                 feedIds.add(rs.getString(1));
             }
@@ -357,18 +351,16 @@ public class GtfsQueryRepository {
                         rs.getObject("last_polled_at", OffsetDateTime.class)));
     }
 
-    /**
-     * The rows the feed list pages over: the static archive rows, plus the polled realtime feeds
-     * when they are asked for.
-     *
-     * @param includeRealtime whether realtime feeds are listed even when no kind filter asks for them
-     * @param kind the requested feed kind, or {@code null} to leave it unfiltered
-     * @return the row source the page and count queries both select from
-     */
+    /// The rows the feed list pages over: the static archive rows, plus the polled realtime feeds
+    /// when they are asked for.
+    ///
+    /// @param includeRealtime whether realtime feeds are listed even when no kind filter asks for them
+    /// @param kind the requested feed kind, or {@code null} to leave it unfiltered
+    /// @return the row source the page and count queries both select from
     private static String feedRows(boolean includeRealtime, String kind) {
         // A feed may describe several agencies, so they are aggregated into one array beside the
         // feed's row instead of widening the page by one row per agency.
-        String rows = """
+        var rows = """
             SELECT f.feed_id::text, f.sha256, f.bucket, f.object_key, f.source_url,
                    f.object_etag, f.source_etag, f.source_last_modified, f.size_bytes,
                    f.ingested_at, f.loaded_at, a.agency_names,
@@ -404,18 +396,16 @@ public class GtfsQueryRepository {
         return rows;
     }
 
-    /**
-     * Agency names available in the static tables, optionally limited to one feed.
-     *
-     * @param feedId feed filter, or {@code null} for all feeds
-     * @return distinct agency names in collation order
-     */
+    /// Agency names available in the static tables, optionally limited to one feed.
+    ///
+    /// @param feedId feed filter, or {@code null} for all feeds
+    /// @return distinct agency names in collation order
     public List<String> agencyNames(String feedId) {
         var filter = hasText(feedId) ? " WHERE feed_id = CAST(? AS feed_id_enum)" : "";
-        String sql = "SELECT DISTINCT agency_name FROM static_agency" + filter + " ORDER BY agency_name";
+        var sql = "SELECT DISTINCT agency_name FROM static_agency" + filter + " ORDER BY agency_name";
         List<String> names = new ArrayList<>();
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                var statement = connection.prepareStatement(sql)) {
             if (hasText(feedId)) {
                 statement.setString(1, feedId);
             }
@@ -450,12 +440,12 @@ public class GtfsQueryRepository {
             parameters.add(routeType);
         }
 
-        String select = """
+        var select = """
             SELECT feed_id::text, route_id, route_short_name, route_long_name, route_type, route_color, route_text_color
             FROM static_routes
             """;
-        String count = "SELECT count(*) FROM static_routes";
-        String order = sortColumn(ROUTE_SORTS, sort, "route_id") + " " + direction(direction) + ", route_id ASC";
+        var count = "SELECT count(*) FROM static_routes";
+        var order = sortColumn(ROUTE_SORTS, sort, "route_id") + " " + direction(direction) + ", route_id ASC";
         return page(
                 select,
                 count,
@@ -492,12 +482,12 @@ public class GtfsQueryRepository {
             parameters.add(locationType);
         }
 
-        String select = """
+        var select = """
             SELECT feed_id::text, stop_id, stop_name, stop_lat, stop_lon, location_type, parent_station
             FROM static_stops
             """;
-        String count = "SELECT count(*) FROM static_stops";
-        String order = sortColumn(STOP_SORTS, sort, "stop_name") + " " + direction(direction) + ", stop_id ASC";
+        var count = "SELECT count(*) FROM static_stops";
+        var order = sortColumn(STOP_SORTS, sort, "stop_name") + " " + direction(direction) + ", stop_id ASC";
         return page(
                 select,
                 count,
@@ -534,12 +524,12 @@ public class GtfsQueryRepository {
             parameters.add(directionId);
         }
 
-        String select = """
+        var select = """
             SELECT feed_id::text, trip_id, route_id, service_id, direction_id
             FROM static_trips
             """;
-        String count = "SELECT count(*) FROM static_trips";
-        String order = sortColumn(TRIP_SORTS, sort, "trip_id") + " " + direction(direction) + ", trip_id ASC";
+        var count = "SELECT count(*) FROM static_trips";
+        var order = sortColumn(TRIP_SORTS, sort, "trip_id") + " " + direction(direction) + ", trip_id ASC";
         return page(
                 select,
                 count,
@@ -601,7 +591,7 @@ public class GtfsQueryRepository {
         var metaJoin = searchTerm == null ? "LEFT JOIN" : "JOIN";
         // The agency condition reaches static_agency through the trip and route joins; only widen
         // the count query when that filter is actually in use.
-        String count = hasText(agency) || hasText(route) || routeType != null
+        var count = hasText(agency) || hasText(route) || routeType != null
                 ? "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin + """
                      rt_trip_updates_meta m ON m.id = h.trip_update_id
                     LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
@@ -618,16 +608,14 @@ public class GtfsQueryRepository {
         return livePage(count, conditions, parameters, order, page, size, includeTotal);
     }
 
-    /**
-     * Pages the live trip updates in two steps: the ids of the page, then the rows of those ids.
-     *
-     * <p>The projection carries several correlated lookups per row (the stop count, the current
-     * delay, the latest stop, two static schedule probes), so evaluating it for every row the sort
-     * walked past made a deep page cost seconds - an {@code OFFSET 100000} page took ten seconds
-     * with three million live trips, because the offset rows are projected before they are
-     * discarded. Selecting only {@code trip_update_id} for the page keeps the walk cheap, and the
-     * projection then runs for the fifty rows that are actually returned.
-     */
+    /// Pages the live trip updates in two steps: the ids of the page, then the rows of those ids.
+    ///
+    /// The projection carries several correlated lookups per row (the stop count, the current
+    /// delay, the latest stop, two static schedule probes), so evaluating it for every row the sort
+    /// walked past made a deep page cost seconds - an {@code OFFSET 100000} page took ten seconds
+    /// with three million live trips, because the offset rows are projected before they are
+    /// discarded. Selecting only {@code trip_update_id} for the page keeps the walk cheap, and the
+    /// projection then runs for the fifty rows that are actually returned.
     private PageResponse<TripUpdateDto> livePage(
             String count,
             List<String> conditions,
@@ -636,9 +624,9 @@ public class GtfsQueryRepository {
             int page,
             int size,
             boolean includeTotal) {
-        int pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
-        int pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        String where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        var pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
+        var pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
 
         try (Connection connection = dataSource.getConnection()) {
             long total = -1;
@@ -652,16 +640,16 @@ public class GtfsQueryRepository {
                 }
             }
 
-            List<Long> ids = livePageIds(connection, where, parameters, order, pageIndex, pageSize);
-            List<TripUpdateDto> items = liveRows(connection, ids);
-            int totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
+            var ids = livePageIds(connection, where, parameters, order, pageIndex, pageSize);
+            var items = liveRows(connection, ids);
+            var totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
             return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }
 
-    /** The ids of one page of live trips, ordered like the full projection would be. */
+    /// The ids of one page of live trips, ordered like the full projection would be.
     private List<Long> livePageIds(
             Connection connection, String where, List<Object> parameters, String order, int pageIndex, int pageSize)
             throws SQLException {
@@ -681,7 +669,7 @@ public class GtfsQueryRepository {
         }
     }
 
-    /** Loads the full projection for the ids of one page, keeping the order of {@code ids}. */
+    /// Loads the full projection for the ids of one page, keeping the order of {@code ids}.
     private List<TripUpdateDto> liveRows(Connection connection, List<Long> ids) throws SQLException {
         if (ids.isEmpty()) {
             return List.of();
@@ -709,19 +697,17 @@ public class GtfsQueryRepository {
         }
     }
 
-    /**
-     * Loads one live trip update by its hot-table id.
-     *
-     * <p>The UI needs the full row when the user opens a trip from a map marker, because the marker
-     * itself carries only the fields needed to draw and label it.
-     *
-     * @param tripUpdateId hot table row id
-     * @return the update, or empty when the row disappeared between the map poll and the click
-     */
+    /// Loads one live trip update by its hot-table id.
+    ///
+    /// The UI needs the full row when the user opens a trip from a map marker, because the marker
+    /// itself carries only the fields needed to draw and label it.
+    ///
+    /// @param tripUpdateId hot table row id
+    /// @return the update, or empty when the row disappeared between the map poll and the click
     public Optional<TripUpdateDto> liveTripUpdate(long tripUpdateId) {
         var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id = ?";
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                var statement = connection.prepareStatement(sql)) {
             statement.setLong(1, tripUpdateId);
             try (ResultSet rs = statement.executeQuery()) {
                 return rs.next() ? Optional.of(tripUpdate(rs)) : Optional.empty();
@@ -756,31 +742,29 @@ public class GtfsQueryRepository {
                 offsetDateTime(rs, "last_stop_at"));
     }
 
-    /**
-     * One marker per live trip that has static coordinates for the most advanced stop it has already
-     * reached.
-     *
-     * <p>Unpaged on purpose: the map shows the whole live set, while the table pages. The projection
-     * leaves out the stop count and the agency join the table query adds, so plotting every trip
-     * stays cheap.
-     *
-     * <p>Some operators publish predictions for the whole route, including stops the trip has not
-     * reached yet. The position therefore comes from the highest stop sequence whose predicted time
-     * is not in the future; a stop without any time information cannot be classified, so it is kept
-     * rather than hiding a delay-only feed.
-     *
-     * <p>A trip that has reached its final static stop, with a predicted (or planned) time older
-     * than {@code gtfsynq.api.markers.ended-grace}, is left out. The hot tables keep an ended trip
-     * for the retention window after its last update, so without this the map would draw it long
-     * after it finished.
-     *
-     * <p>The position and the delay come from one backward primary-key scan per trip. The delay
-     * lookup the table uses only runs as a fallback for trips whose reached stop reports no delay,
-     * which keeps the marker identical to the table's current delay while halving the scans on a
-     * typical feed. Duplicate hot rows for the same trip (different entities or service dates) are
-     * reduced to the one whose reached stop has the latest actual time, so a cluster counts trips,
-     * not updates.
-     */
+    /// One marker per live trip that has static coordinates for the most advanced stop it has already
+    /// reached.
+    ///
+    /// Unpaged on purpose: the map shows the whole live set, while the table pages. The projection
+    /// leaves out the stop count and the agency join the table query adds, so plotting every trip
+    /// stays cheap.
+    ///
+    /// Some operators publish predictions for the whole route, including stops the trip has not
+    /// reached yet. The position therefore comes from the highest stop sequence whose predicted time
+    /// is not in the future; a stop without any time information cannot be classified, so it is kept
+    /// rather than hiding a delay-only feed.
+    ///
+    /// A trip that has reached its final static stop, with a predicted (or planned) time older
+    /// than {@code gtfsynq.api.markers.ended-grace}, is left out. The hot tables keep an ended trip
+    /// for the retention window after its last update, so without this the map would draw it long
+    /// after it finished.
+    ///
+    /// The position and the delay come from one backward primary-key scan per trip. The delay
+    /// lookup the table uses only runs as a fallback for trips whose reached stop reports no delay,
+    /// which keeps the marker identical to the table's current delay while halving the scans on a
+    /// typical feed. Duplicate hot rows for the same trip (different entities or service dates) are
+    /// reduced to the one whose reached stop has the latest actual time, so a cluster counts trips,
+    /// not updates.
     public List<TripMarkerDto> liveTripMarkers() {
         // Reads the per-trip latest reached stop that store-app maintains as it writes the hot
         // tables, instead of resolving it here with a lateral subquery per hot trip. That lateral
@@ -790,7 +774,7 @@ public class GtfsQueryRepository {
         //
         // The terminal check stays here: it compares the reached stop with the trip's final static
         // stop, which is a property of the static schedule rather than of the live update.
-        String sql = """
+        var sql = """
             SELECT h.feed_id::text AS feed_id, h.trip_update_id,
                    ls.stop_time, ls.stop_sequence,
                    latest.stop_lat, latest.stop_lon, latest.stop_name,
@@ -841,7 +825,7 @@ public class GtfsQueryRepository {
               )
             """;
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                var statement = connection.prepareStatement(sql)) {
             statement.setDouble(1, endedGraceSeconds);
             try (ResultSet rs = statement.executeQuery()) {
                 // One marker per trip: a feed can publish several hot rows for the same trip (another
@@ -893,7 +877,7 @@ public class GtfsQueryRepository {
         }
     }
 
-    /** Whether a marker's reached stop is later than the one kept so far for the same trip. */
+    /// Whether a marker's reached stop is later than the one kept so far for the same trip.
     static boolean isLater(
             OffsetDateTime candidateTime, int candidateSequence, OffsetDateTime existingTime, int existingSequence) {
         if (candidateTime != null && existingTime != null) {
@@ -909,23 +893,21 @@ public class GtfsQueryRepository {
         return candidateSequence > existingSequence;
     }
 
-    /** Trip identity for marker deduplication; trip ids are only unique within a feed. */
+    /// Trip identity for marker deduplication; trip ids are only unique within a feed.
     private record TripKey(String feedId, String tripId) {}
 
     private record MarkerRow(TripMarkerDto marker, OffsetDateTime stopTime, int stopSequence) {}
 
-    /**
-     * Stops of one live trip: the whole static schedule with the live stop time updates layered on
-     * top. Both sides are fetched with simple index lookups and merged in Java, so the SQL cannot
-     * fan out across stop sequences.
-     */
+    /// Stops of one live trip: the whole static schedule with the live stop time updates layered on
+    /// top. Both sides are fetched with simple index lookups and merged in Java, so the SQL cannot
+    /// fan out across stop sequences.
     public List<StopTimeUpdateDto> liveStopTimeUpdates(long tripUpdateId) {
         return TripStopMerge.merge(scheduledStops(tripUpdateId), liveStopTimes(tripUpdateId));
     }
 
-    /** Live stop time updates of one trip, with static stop names resolved. */
+    /// Live stop time updates of one trip, with static stop names resolved.
     private List<StopTimeUpdateDto> liveStopTimes(long tripUpdateId) {
-        String sql = """
+        var sql = """
             SELECT s.trip_update_id, s.stop_sequence, s.stop_id,
                    s.arrival_time,
                    -- Each event's stored delay; a feed that publishes predictions only (PKP PLK,
@@ -946,7 +928,7 @@ public class GtfsQueryRepository {
             ORDER BY s.stop_sequence ASC
             """;
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                var statement = connection.prepareStatement(sql)) {
             statement.setLong(1, tripUpdateId);
             try (ResultSet rs = statement.executeQuery()) {
                 List<StopTimeUpdateDto> items = new ArrayList<>();
@@ -976,19 +958,17 @@ public class GtfsQueryRepository {
         }
     }
 
-    /**
-     * The trip's static schedule, with scheduled times turned into absolute instants.
-     *
-     * <p>GTFS times are local to the agency's time zone and may exceed 24:00:00, so the service
-     * date, the overflow days and the agency time zone all participate in the conversion.
-     */
+    /// The trip's static schedule, with scheduled times turned into absolute instants.
+    ///
+    /// GTFS times are local to the agency's time zone and may exceed 24:00:00, so the service
+    /// date, the overflow days and the agency time zone all participate in the conversion.
     private List<StopTimeUpdateDto> scheduledStops(long tripUpdateId) {
         var context = tripContext(tripUpdateId);
         if (context == null) {
             return List.of();
         }
 
-        String sql = """
+        var sql = """
             SELECT st.stop_sequence, st.stop_id,
                    st.arrival_time, st.arrival_time_overflow_days,
                    st.departure_time, st.departure_time_overflow_days,
@@ -1000,7 +980,7 @@ public class GtfsQueryRepository {
             ORDER BY st.stop_sequence ASC
             """;
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                var statement = connection.prepareStatement(sql)) {
             statement.setString(1, context.feedId());
             statement.setString(2, context.tripId());
             try (ResultSet rs = statement.executeQuery()) {
@@ -1039,12 +1019,10 @@ public class GtfsQueryRepository {
         }
     }
 
-    /**
-     * Resolves the trip's feed, static trip id, service date and agency time zone. Returns
-     * {@code null} when the trip has no matching static trip, in which case only live rows remain.
-     */
+    /// Resolves the trip's feed, static trip id, service date and agency time zone. Returns
+    /// {@code null} when the trip has no matching static trip, in which case only live rows remain.
     private TripContext tripContext(long tripUpdateId) {
-        String sql = """
+        var sql = """
             SELECT h.feed_id::text AS feed_id, m.trip_id, m.start_date,
                    COALESCE(
                        (SELECT a.agency_timezone FROM static_agency a
@@ -1060,7 +1038,7 @@ public class GtfsQueryRepository {
             WHERE h.trip_update_id = ?
             """;
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+                var statement = connection.prepareStatement(sql)) {
             statement.setLong(1, tripUpdateId);
             try (ResultSet rs = statement.executeQuery()) {
                 if (!rs.next()) {
@@ -1127,7 +1105,7 @@ public class GtfsQueryRepository {
             int size,
             RowMapper<T> mapper,
             boolean includeTotal) {
-        String where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         return page(select + where, count + where, parameters, order, page, size, mapper, includeTotal);
     }
 
@@ -1151,8 +1129,8 @@ public class GtfsQueryRepository {
             int size,
             RowMapper<T> mapper,
             boolean includeTotal) {
-        int pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
-        int pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        var pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
+        var pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
 
         try (Connection connection = dataSource.getConnection()) {
             long total = -1;
@@ -1167,7 +1145,7 @@ public class GtfsQueryRepository {
             }
 
             List<T> items = new ArrayList<>();
-            String sql = select + " ORDER BY " + order + " LIMIT ? OFFSET ?";
+            var sql = select + " ORDER BY " + order + " LIMIT ? OFFSET ?";
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 bind(statement, parameters);
                 statement.setInt(parameters.size() + 1, pageSize);
@@ -1179,7 +1157,7 @@ public class GtfsQueryRepository {
                 }
             }
 
-            int totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
+            var totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
             return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
@@ -1187,7 +1165,7 @@ public class GtfsQueryRepository {
     }
 
     private static void bind(PreparedStatement statement, List<Object> parameters) throws SQLException {
-        for (int i = 0; i < parameters.size(); i++) {
+        for (var i = 0; i < parameters.size(); i++) {
             statement.setObject(i + 1, parameters.get(i));
         }
     }
@@ -1225,16 +1203,16 @@ public class GtfsQueryRepository {
     }
 
     private static Double nullableDouble(ResultSet rs, String column) throws SQLException {
-        double value = rs.getDouble(column);
+        var value = rs.getDouble(column);
         return rs.wasNull() ? null : value;
     }
 
     private static Integer nullableInt(ResultSet rs, String column) throws SQLException {
-        int value = rs.getInt(column);
+        var value = rs.getInt(column);
         return rs.wasNull() ? null : value;
     }
 
-    /** An aggregated text array as a list; absent stays empty rather than null. */
+    /// An aggregated text array as a list; absent stays empty rather than null.
     private static List<String> stringList(ResultSet rs, String column) throws SQLException {
         var array = rs.getArray(column);
         if (array == null) {

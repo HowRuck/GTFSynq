@@ -10,10 +10,8 @@ import org.eclipse.microprofile.reactive.messaging.Incoming;
 import org.example.gtfsynq.shared.protocol.FeedPolled;
 import org.example.gtfsynq.store.adapter.outbound.database.FeedPollStateRepository;
 
-/**
- * Kafka consumer for poll outcomes of static and realtime feeds. Malformed or failing events are logged and dropped:
- * the next poll supersedes them, so a retry would add nothing.
- */
+/// Kafka consumer for poll outcomes of static and realtime feeds. Malformed or failing events are logged and dropped:
+/// the next poll supersedes them, so a retry would add nothing.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor

@@ -2,13 +2,11 @@ package org.example.gtfsynq.shared.validation;
 
 import de.siegmar.fastcsv.reader.NamedCsvRecord;
 
-/**
- * Row shapes for the validated GTFS static files.
- *
- * <p>Each record holds the raw cell values a validator or referential check consumes; values are
- * read through a prebuilt {@link GtfsStaticColumns} index, so mapping a row costs one map hit per
- * field rather than a header scan. Optional fields stay {@code null} when absent or blank.
- */
+/// Row shapes for the validated GTFS static files.
+///
+/// Each record holds the raw cell values a validator or referential check consumes; values are
+/// read through a prebuilt {@link GtfsStaticColumns} index, so mapping a row costs one map hit per
+/// field rather than a header scan. Optional fields stay {@code null} when absent or blank.
 public final class GtfsStaticRows {
 
     private GtfsStaticRows() {}
@@ -183,12 +181,10 @@ public final class GtfsStaticRows {
         }
     }
 
-    /**
-     * Weekly service pattern of one {@code service_id}.
-     *
-     * <p>The validator only needs the {@code service_id} of this file to answer referential
-     * questions, but persistence needs the pattern itself, so the whole row is mapped here.
-     */
+    /// Weekly service pattern of one {@code service_id}.
+    ///
+    /// The validator only needs the {@code service_id} of this file to answer referential
+    /// questions, but persistence needs the pattern itself, so the whole row is mapped here.
     public record CalendarRow(
             String serviceId,
             String monday,
@@ -215,7 +211,7 @@ public final class GtfsStaticRows {
         }
     }
 
-    /** One added or removed service date of a {@code service_id}. */
+    /// One added or removed service date of a {@code service_id}.
     public record CalendarDateRow(String serviceId, String date, String exceptionType) {
         static CalendarDateRow from(NamedCsvRecord record, GtfsStaticColumns columns) {
             return new CalendarDateRow(

@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-/** Metrics for one static-feed event across staging, validation, and persistence. */
+/// Metrics for one static-feed event across staging, validation, and persistence.
 @Singleton
 public class StaticIngestionMetrics {
 
@@ -41,7 +41,7 @@ public class StaticIngestionMetrics {
                 .register(registry);
     }
 
-    /** Records event age at processing start and the archive size carried in the event. */
+    /// Records event age at processing start and the archive size carried in the event.
     public void recordEventMetadata(long sizeBytes, long ingestedAtEpochSeconds) {
         if (sizeBytes > 0) {
             archiveSize.record(sizeBytes);
@@ -52,12 +52,12 @@ public class StaticIngestionMetrics {
         }
     }
 
-    /** Starts tracking both active age and the eventual end-to-end duration. */
+    /// Starts tracking both active age and the eventual end-to-end duration.
     public Sample start() {
         return new Sample(Timer.start(registry), inFlight.start());
     }
 
-    /** Stops the active-age measurement and records the completed duration by outcome. */
+    /// Stops the active-age measurement and records the completed duration by outcome.
     public void complete(Sample sample, String outcome) {
         try {
             sample.duration().stop(durationFor(outcome));

@@ -4,28 +4,24 @@ import java.util.Locale;
 import org.example.gtfsynq.shared.util.GtfsFeedFormatter;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopTimeRow;
 
-/**
- * Encodes a {@code static_stop_times} row as one CSV line for PostgreSQL {@code COPY ... FROM STDIN
- * WITH (FORMAT csv)}.
- *
- * <p>This exists because the table carries 23 columns: a 5,000-row insert batch exceeds the
- * protocol's 65,535 bind-parameter limit, so the driver has to split it, and maintaining the trigram
- * indexes row-by-row makes a multi-million-row feed take minutes. COPY bypasses both.
- *
- * <p>CSV conventions used by PostgreSQL: an unquoted empty field is {@code NULL}, a quoted empty
- * field is an empty string, and quotes inside a quoted field are doubled.
- */
+/// Encodes a {@code static_stop_times} row as one CSV line for PostgreSQL {@code COPY ... FROM STDIN
+/// WITH (FORMAT csv)}.
+///
+/// This exists because the table carries 23 columns: a 5,000-row insert batch exceeds the
+/// protocol's 65,535 bind-parameter limit, so the driver has to split it, and maintaining the trigram
+/// indexes row-by-row makes a multi-million-row feed take minutes. COPY bypasses both.
+///
+/// CSV conventions used by PostgreSQL: an unquoted empty field is {@code NULL}, a quoted empty
+/// field is an empty string, and quotes inside a quoted field are doubled.
 final class StopTimeCopyEncoder {
 
     private StopTimeCopyEncoder() {}
 
-    /**
-     * Appends one row, in the column order of {@code StaticFeedWriter.STOP_TIMES_COPY_SQL}.
-     *
-     * @param out    target buffer
-     * @param feedId feed the revision belongs to
-     * @param row    row read from the archive
-     */
+    /// Appends one row, in the column order of {@code StaticFeedWriter.STOP_TIMES_COPY_SQL}.
+    ///
+    /// @param out    target buffer
+    /// @param feedId feed the revision belongs to
+    /// @param row    row read from the archive
     static void appendRow(StringBuilder out, String feedId, StopTimeRow row) {
         out.append(quote(feedId)).append(',');
         out.append(quote(row.tripId())).append(',');
@@ -65,7 +61,7 @@ final class StopTimeCopyEncoder {
         out.append('\n');
     }
 
-    /** In a GTFS time may exceed 24:00:00; the database splits it into a time and overflow days. */
+    /// In a GTFS time may exceed 24:00:00; the database splits it into a time and overflow days.
     private static void appendTime(StringBuilder out, String value) {
         var parsed = value == null ? null : GtfsFeedFormatter.parseTime(value);
         if (parsed == null) {

@@ -17,19 +17,17 @@ import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateBatchMapper
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
 import org.example.gtfsynq.store.service.metrics.GtfsSinkMetrics;
 
-/**
- * Buffers GTFS TripUpdate writes and flushes them to the database in batches.
- *
- * <p>This sink is intended for high-throughput ingestion where individual message writes would be
- * too expensive. Incoming updates are deduplicated upstream, so the buffer only holds changed
- * data. On flush, the drained batch is shaped into per-table rows by {@link TripUpdateBatchMapper}
- * and handed to {@link TripUpdateRepository} for persistence.
- *
- * <p>Locking discipline: {@code bufferLock} guards only the buffer swap and is
- * never held during database I/O, so Kafka consumer threads keep buffering
- * while a flush is in flight. Concurrent flushes (scheduled vs. early) are
- * serialized by {@code flushLock} instead.
- */
+/// Buffers GTFS TripUpdate writes and flushes them to the database in batches.
+///
+/// This sink is intended for high-throughput ingestion where individual message writes would be
+/// too expensive. Incoming updates are deduplicated upstream, so the buffer only holds changed
+/// data. On flush, the drained batch is shaped into per-table rows by {@link TripUpdateBatchMapper}
+/// and handed to {@link TripUpdateRepository} for persistence.
+///
+/// Locking discipline: {@code bufferLock} guards only the buffer swap and is
+/// never held during database I/O, so Kafka consumer threads keep buffering
+/// while a flush is in flight. Concurrent flushes (scheduled vs. early) are
+/// serialized by {@code flushLock} instead.
 @Singleton
 @Slf4j
 public class GtfsTripUpdateSink {
@@ -42,10 +40,10 @@ public class GtfsTripUpdateSink {
 
     private final ReentrantLock flushLock = new ReentrantLock();
 
-    /** Guards against queueing more than one background flush at a time. */
+    /// Guards against queueing more than one background flush at a time.
     private final AtomicBoolean backgroundFlushRequested = new AtomicBoolean();
 
-    /** Set while the buffer is above its limit, so the overflow is logged once per episode. */
+    /// Set while the buffer is above its limit, so the overflow is logged once per episode.
     private final AtomicBoolean limitExceededReported = new AtomicBoolean();
 
     private final DatabaseDeduplicationService deduplicationService;
@@ -53,10 +51,8 @@ public class GtfsTripUpdateSink {
 
     private final boolean enabled;
 
-    /**
-     * Hard cap on buffered updates. When the buffer reaches this size the
-     * overflow triggers an early flush
-     */
+    /// Hard cap on buffered updates. When the buffer reaches this size the
+    /// overflow triggers an early flush
     private final int maxBufferSize;
 
     @Inject
@@ -75,16 +71,14 @@ public class GtfsTripUpdateSink {
         this.maxBufferSize = maxBufferSize;
     }
 
-    /**
-     * Accepts a feed entity and buffers it for later batch persistence.
-     *
-     * <p>The Kafka record is acknowledged as soon as this method returns; the buffer is in-memory
-     * only. Deferred acknowledgement was removed because a stuck acknowledgement killed the
-     * consumer channel.
-     *
-     * @param feedId feed identifier from Kafka key
-     * @param entityWithMeta decoded GTFS-RT feed entity with metadata
-     */
+    /// Accepts a feed entity and buffers it for later batch persistence.
+    ///
+    /// The Kafka record is acknowledged as soon as this method returns; the buffer is in-memory
+    /// only. Deferred acknowledgement was removed because a stuck acknowledgement killed the
+    /// consumer channel.
+    ///
+    /// @param feedId feed identifier from Kafka key
+    /// @param entityWithMeta decoded GTFS-RT feed entity with metadata
     public void accept(String feedId, FeedEntityWithMetadata entityWithMeta) {
         var entity = entityWithMeta.entity();
 
@@ -135,9 +129,7 @@ public class GtfsTripUpdateSink {
         }
     }
 
-    /**
-     * Flushes the current buffer on a schedule.
-     */
+    /// Flushes the current buffer on a schedule.
     @Scheduled(every = "{gtfsynq.sink.flush-interval}")
     public void scheduledFlush() {
         if (!enabled) {
@@ -147,9 +139,7 @@ public class GtfsTripUpdateSink {
         flush();
     }
 
-    /**
-     * Flushes any buffered updates immediately.
-     */
+    /// Flushes any buffered updates immediately.
     public void flushNow() {
         if (!enabled) {
             return;
@@ -159,23 +149,21 @@ public class GtfsTripUpdateSink {
         flush();
     }
 
-    /**
-     * Drains the buffer and persists the drained batch. A failed batch is
-     * re-queued at the head of the buffer so it is retried on the next flush,
-     * matching the previous behavior where the buffer was only cleared after
-     * a successful write.
-     *
-     * <p>Each flush writes through its own pooled connection, so a failed batch leaves the rows it
-     * already wrote committed (the upserts are idempotent) and the remainder is retried next tick.
-     *
-     * <p>{@code flushLock} is taken before the drain so that a drain and its
-     * write stay atomic with respect to other flushes. This preserves
-     * write ordering: without it, a slow flush could lose the race and write an
-     * older drained batch after a newer one, letting stale rows win the
-     * upsert on the hot/meta tables. Producers are unaffected because they only
-     * contend on {@code bufferLock}, which is released as soon as the drain
-     * swaps the buffer.
-     */
+    /// Drains the buffer and persists the drained batch. A failed batch is
+    /// re-queued at the head of the buffer so it is retried on the next flush,
+    /// matching the previous behavior where the buffer was only cleared after
+    /// a successful write.
+    ///
+    /// Each flush writes through its own pooled connection, so a failed batch leaves the rows it
+    /// already wrote committed (the upserts are idempotent) and the remainder is retried next tick.
+    ///
+    /// {@code flushLock} is taken before the drain so that a drain and its
+    /// write stay atomic with respect to other flushes. This preserves
+    /// write ordering: without it, a slow flush could lose the race and write an
+    /// older drained batch after a newer one, letting stale rows win the
+    /// upsert on the hot/meta tables. Producers are unaffected because they only
+    /// contend on {@code bufferLock}, which is released as soon as the drain
+    /// swaps the buffer.
     private void flush() {
         flushLock.lock();
         try {
@@ -194,18 +182,16 @@ public class GtfsTripUpdateSink {
         }
     }
 
-    /**
-     * Handles a failed flush.
-     *
-     * <p>A data error is a property of one update, not of the batch: the database refuses a value
-     * the update carries, such as a feed id that is not in the feed enum. Requeueing the whole
-     * batch then wedges ingestion, because every later flush retries the same rejected update and
-     * no other update is ever written. Those failures are isolated one update at a time, so the
-     * rest of the batch is written and only the offending updates are dropped.
-     *
-     * <p>Every other failure (connection loss, deadlock, disk full) is not attributable to an
-     * update, so the batch is requeued and retried as a whole.
-     */
+    /// Handles a failed flush.
+    ///
+    /// A data error is a property of one update, not of the batch: the database refuses a value
+    /// the update carries, such as a feed id that is not in the feed enum. Requeueing the whole
+    /// batch then wedges ingestion, because every later flush retries the same rejected update and
+    /// no other update is ever written. Those failures are isolated one update at a time, so the
+    /// rest of the batch is written and only the offending updates are dropped.
+    ///
+    /// Every other failure (connection loss, deadlock, disk full) is not attributable to an
+    /// update, so the batch is requeued and retried as a whole.
     private void handleFailure(List<TripUpdateDto> batch, RuntimeException failure) {
         if (!isRejectedByDatabase(failure)) {
             requeue(batch);
@@ -235,7 +221,7 @@ public class GtfsTripUpdateSink {
         }
     }
 
-    /** Whether the failure is the database refusing a value, as opposed to an infrastructure fault. */
+    /// Whether the failure is the database refusing a value, as opposed to an infrastructure fault.
     private static boolean isRejectedByDatabase(Throwable failure) {
         for (var cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sql) {
@@ -252,16 +238,14 @@ public class GtfsTripUpdateSink {
         return false;
     }
 
-    /**
-     * SQL states that mean "this value is not acceptable": data exceptions (22xxx), integrity
-     * constraint violations (23xxx) and cardinality violations (21xxx).
-     */
+    /// SQL states that mean "this value is not acceptable": data exceptions (22xxx), integrity
+    /// constraint violations (23xxx) and cardinality violations (21xxx).
     private static boolean isDataSqlState(String sqlState) {
         return sqlState != null
                 && (sqlState.startsWith("22") || sqlState.startsWith("23") || sqlState.startsWith("21"));
     }
 
-    /** Runs one flush off the consumer thread, coalescing concurrent requests. */
+    /// Runs one flush off the consumer thread, coalescing concurrent requests.
     private void requestBackgroundFlush() {
         if (!backgroundFlushRequested.compareAndSet(false, true)) {
             return;
@@ -277,10 +261,8 @@ public class GtfsTripUpdateSink {
         });
     }
 
-    /**
-     * Swaps the buffer contents into a private batch under the buffer lock.
-     * The lock is released before any database work happens.
-     */
+    /// Swaps the buffer contents into a private batch under the buffer lock.
+    /// The lock is released before any database work happens.
     private List<TripUpdateDto> drain() {
         bufferLock.lock();
         try {

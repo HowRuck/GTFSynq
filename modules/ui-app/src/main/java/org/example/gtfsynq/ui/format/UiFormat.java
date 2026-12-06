@@ -7,42 +7,36 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** Presentation helpers shared by the table columns and the stat cards. */
+/// Presentation helpers shared by the table columns and the stat cards.
 public final class UiFormat {
 
-    /** Placeholder for a value the feed does not provide. */
+    /// Placeholder for a value the feed does not provide.
     public static final String NOT_AVAILABLE = "N/A";
 
-    /**
-     * Longest identifier shown in a grid cell; feed ids such as {@code
-     * BRA:ServiceJourney:6228_260630061449169_1060} would otherwise stretch their column across the
-     * table.
-     */
+    /// Longest identifier shown in a grid cell; feed ids such as {@code
+    /// BRA:ServiceJourney:6228_260630061449169_1060} would otherwise stretch their column across the
+    /// table.
     private static final int MAX_ID_LENGTH = 32;
 
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private static final DateTimeFormatter TIME_OF_DAY = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-    /**
-     * Fallback for timestamps rendered outside a browser request: Central European time, the region
-     * the feeds cover. {@code Europe/Berlin} is used rather than the fixed {@code CEST} offset so
-     * the value follows the CET/CEST switch instead of drifting an hour in winter.
-     */
+    /// Fallback for timestamps rendered outside a browser request: Central European time, the region
+    /// the feeds cover. {@code Europe/Berlin} is used rather than the fixed {@code CEST} offset so
+    /// the value follows the CET/CEST switch instead of drifting an hour in winter.
     private static final ZoneId FALLBACK_ZONE = ZoneId.of("Europe/Berlin");
 
     private static final String[] BYTE_UNITS = {"B", "KiB", "MiB", "GiB", "TiB"};
 
     private UiFormat() {}
 
-    /**
-     * Time zone used for every rendered timestamp: the user's own, as reported by the browser in
-     * the extended client details Vaadin collects during UI initialization.
-     *
-     * <p>Falls back to {@link #FALLBACK_ZONE} when there is no current UI (background work, tests)
-     * or when the browser has not reported a zone yet, so a cell never renders in the JVM default
-     * zone, which is UTC in the container.
-     */
+    /// Time zone used for every rendered timestamp: the user's own, as reported by the browser in
+    /// the extended client details Vaadin collects during UI initialization.
+    ///
+    /// Falls back to {@link #FALLBACK_ZONE} when there is no current UI (background work, tests)
+    /// or when the browser has not reported a zone yet, so a cell never renders in the JVM default
+    /// zone, which is UTC in the container.
     public static ZoneId displayZone() {
         var ui = UI.getCurrent();
         if (ui == null) {
@@ -64,7 +58,7 @@ public final class UiFormat {
         return DATE_TIME.format(instant(value).atZone(displayZone()));
     }
 
-    /** Time of day for a timestamp; stop times share the service date and do not repeat it. */
+    /// Time of day for a timestamp; stop times share the service date and do not repeat it.
     public static String time(Timestamp value) {
         if (!isSet(value)) {
             return NOT_AVAILABLE;
@@ -72,11 +66,9 @@ public final class UiFormat {
         return TIME_OF_DAY.format(instant(value).atZone(displayZone()));
     }
 
-    /**
-     * The predicted time of a stop event, falling back to the scheduled time plus the feed delay.
-     *
-     * <p>Many feeds only send delays; deriving the clock time keeps the column useful for them.
-     */
+    /// The predicted time of a stop event, falling back to the scheduled time plus the feed delay.
+    ///
+    /// Many feeds only send delays; deriving the clock time keeps the column useful for them.
     public static String eventTime(Timestamp predicted, Timestamp scheduled, Integer delaySeconds) {
         if (isSet(predicted)) {
             return time(predicted);
@@ -96,7 +88,7 @@ public final class UiFormat {
         return NOT_AVAILABLE;
     }
 
-    /** Delay formatted as {@code +minutes:seconds}; the sign shows early and late events. */
+    /// Delay formatted as {@code +minutes:seconds}; the sign shows early and late events.
     public static String delay(Integer seconds) {
         if (seconds == null) {
             return NOT_AVAILABLE;
@@ -117,7 +109,7 @@ public final class UiFormat {
         return value == null || value.isBlank() ? NOT_AVAILABLE : value;
     }
 
-    /** GTFS times may exceed 24:00:00, so only the first 8 characters are shown. */
+    /// GTFS times may exceed 24:00:00, so only the first 8 characters are shown.
     public static String time(String value) {
         if (value == null || value.isBlank()) {
             return NOT_AVAILABLE;
@@ -127,7 +119,7 @@ public final class UiFormat {
 
     public static String bytes(long value) {
         double size = value;
-        int unit = 0;
+        var unit = 0;
         while (size >= 1024 && unit < BYTE_UNITS.length - 1) {
             size /= 1024;
             unit++;
@@ -142,21 +134,17 @@ public final class UiFormat {
                 : value.substring(0, Math.min(12, value.length())) + "…";
     }
 
-    /**
-     * Shortens an identifier to {@link #MAX_ID_LENGTH} characters so one long id cannot widen its
-     * column, marking the cut with an ellipsis. Callers keep the full value in the cell tooltip.
-     */
+    /// Shortens an identifier to {@link #MAX_ID_LENGTH} characters so one long id cannot widen its
+    /// column, marking the cut with an ellipsis. Callers keep the full value in the cell tooltip.
     public static String elideId(String value) {
         return elide(value, MAX_ID_LENGTH);
     }
 
-    /**
-     * Shortens text to {@code maxLength} characters, marking the cut with an ellipsis.
-     *
-     * @param value text to shorten
-     * @param maxLength longest acceptable value, at least 2
-     * @return the value unchanged when short enough, otherwise its head plus {@code …}
-     */
+    /// Shortens text to {@code maxLength} characters, marking the cut with an ellipsis.
+    ///
+    /// @param value text to shorten
+    /// @param maxLength longest acceptable value, at least 2
+    /// @return the value unchanged when short enough, otherwise its head plus {@code …}
     public static String elide(String value, int maxLength) {
         if (value == null || value.isBlank()) {
             return NOT_AVAILABLE;

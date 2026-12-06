@@ -61,7 +61,7 @@ class StopTimeCopyEncoderTest {
                 () -> StopTimeCopyEncoder.appendRow(new StringBuilder(), "feed", row(null, "A", null)));
     }
 
-    /** Minimal CSV parser for the COPY dialect: quoted fields, doubled quotes, unquoted empty = null. */
+    /// Minimal CSV parser for the COPY dialect: quoted fields, doubled quotes, unquoted empty = null.
     private static List<String> parse(String line) {
         var fields = new ArrayList<String>();
         var field = new StringBuilder();

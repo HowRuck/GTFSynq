@@ -80,7 +80,7 @@ class GtfsQueryGrpcServiceTest {
         return replies.getFirst();
     }
 
-    /** Counts queries; only the marker query is exercised by this test. */
+    /// Counts queries; only the marker query is exercised by this test.
     static final class CountingRepository extends GtfsQueryRepository {
 
         int calls;

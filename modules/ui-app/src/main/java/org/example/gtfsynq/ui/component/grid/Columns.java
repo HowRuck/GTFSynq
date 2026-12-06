@@ -18,14 +18,12 @@ import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/**
- * Column definitions for the console tables.
- *
- * <p>Column keys double as the backend sort keys, so they must match the sort maps in
- * {@code GtfsQueryRepository}. Headers are translated through the grid, so they follow the locale
- * of the view that built it. Columns are sized to their content by the grids that host them, so no
- * widths are set here.
- */
+/// Column definitions for the console tables.
+///
+/// Column keys double as the backend sort keys, so they must match the sort maps in
+/// {@code GtfsQueryRepository}. Headers are translated through the grid, so they follow the locale
+/// of the view that built it. Columns are sized to their content by the grids that host them, so no
+/// widths are set here.
 public final class Columns {
 
     private Columns() {}
@@ -145,13 +143,11 @@ public final class Columns {
                 .setHeader(grid.getTranslation("column.direction"));
     }
 
-    /**
-     * Columns of the live trip table.
-     *
-     * <p>The first column is the trip label: its static short name when the feed publishes one,
-     * falling back to the trip id. The stop timeline and map live in the detail pane that opens
-     * when a row is selected, so the table stays a scannable one-row-per-trip overview.
-     */
+    /// Columns of the live trip table.
+    ///
+    /// The first column is the trip label: its static short name when the feed publishes one,
+    /// falling back to the trip id. The stop timeline and map live in the detail pane that opens
+    /// when a row is selected, so the table stays a scannable one-row-per-trip overview.
     public static void liveUpdates(Grid<TripUpdate> grid) {
         grid.addComponentColumn(trip -> label(tripName(trip)))
                 .setHeader(grid.getTranslation("column.trip"))
@@ -204,10 +200,8 @@ public final class Columns {
         groupHeaderRow(grid);
     }
 
-    /**
-     * Groups the live table's columns under a spanning header row. Groups must be contiguous:
-     * Vaadin joins adjacent header cells, so the column order defines the grouping.
-     */
+    /// Groups the live table's columns under a spanning header row. Groups must be contiguous:
+    /// Vaadin joins adjacent header cells, so the column order defines the grouping.
     private static void groupHeaderRow(Grid<TripUpdate> grid) {
         var row = grid.prependHeaderRow();
         join(row, grid, "column.group.trip", "tripId", "feed", "agency", "routeId", "routeType");
@@ -215,10 +209,8 @@ public final class Columns {
         join(row, grid, "column.group.status", "tripStatus", "currentDelay", "lastSeenAt");
     }
 
-    /**
-     * Translated GTFS route type for display. Extended route types have no label in the bundle and
-     * fall back to the numeric code.
-     */
+    /// Translated GTFS route type for display. Extended route types have no label in the bundle and
+    /// fall back to the numeric code.
     public static String routeTypeLabel(Component owner, int routeType) {
         return Filters.ROUTE_TYPES.contains(routeType)
                 ? owner.getTranslation("filter.routeType." + routeType)
@@ -231,7 +223,7 @@ public final class Columns {
         row.join(columns).setText(grid.getTranslation(groupKey));
     }
 
-    /** Trip status as a badge; the hover title explains the statuses that are only inferred. */
+    /// Trip status as a badge; the hover title explains the statuses that are only inferred.
     private static Badge tripStatus(Grid<TripUpdate> grid, TripUpdate trip) {
         var status = TripStatus.of(trip, Instant.now());
         var badge = new Badge(grid.getTranslation(status.labelKey()));
@@ -250,10 +242,8 @@ public final class Columns {
         return badge;
     }
 
-    /**
-     * Label cell that keeps the column narrow: long ids are shortened, with the full value available
-     * as a tooltip on hover.
-     */
+    /// Label cell that keeps the column narrow: long ids are shortened, with the full value available
+    /// as a tooltip on hover.
     private static Span label(String value) {
         return label(value, value);
     }
@@ -264,32 +254,26 @@ public final class Columns {
         return span;
     }
 
-    /**
-     * Stop label, preferring the static schedule's stop name over the raw stop id.
-     *
-     * <p>A stop time update only carries a stop id; the name is resolved from the static schedule
-     * and is absent when no static stop matches. The stop id stays available as the tooltip.
-     */
+    /// Stop label, preferring the static schedule's stop name over the raw stop id.
+    ///
+    /// A stop time update only carries a stop id; the name is resolved from the static schedule
+    /// and is absent when no static stop matches. The stop id stays available as the tooltip.
     public static String stopName(StopTimeUpdate stop) {
         return stop.hasStopName() ? stop.getStopName() : UiFormat.text(stopId(stop));
     }
 
-    /**
-     * Trip label, preferring the static schedule's short name over the raw trip id.
-     *
-     * <p>GTFS makes {@code trip_short_name} optional, so most feeds fall back to the id; the live
-     * grid shows the name when the feed publishes one.
-     */
+    /// Trip label, preferring the static schedule's short name over the raw trip id.
+    ///
+    /// GTFS makes {@code trip_short_name} optional, so most feeds fall back to the id; the live
+    /// grid shows the name when the feed publishes one.
     public static String tripName(TripUpdate trip) {
         return trip.hasTripShortName() ? trip.getTripShortName() : trip.getTripId();
     }
 
-    /**
-     * Route label, preferring the static schedule's long name, then its short name, then the id.
-     *
-     * <p>GTFS requires at least one of the two names, but a feed may publish only one, and a live
-     * trip whose static trip is unknown has neither.
-     */
+    /// Route label, preferring the static schedule's long name, then its short name, then the id.
+    ///
+    /// GTFS requires at least one of the two names, but a feed may publish only one, and a live
+    /// trip whose static trip is unknown has neither.
     public static String routeName(TripUpdate trip) {
         if (trip.hasRouteLongName()) {
             return trip.getRouteLongName();
@@ -311,11 +295,9 @@ public final class Columns {
         return UiFormat.delay(trip.hasCurrentDelay() ? trip.getCurrentDelay() : null);
     }
 
-    /**
-     * Part name that colors a delay: blue when early, green when on time, orange when late, and
-     * red with extra weight once the delay reaches five minutes. Shared with the trip timeline so
-     * both views read the same way.
-     */
+    /// Part name that colors a delay: blue when early, green when on time, orange when late, and
+    /// red with extra weight once the delay reaches five minutes. Shared with the trip timeline so
+    /// both views read the same way.
     public static String delayPart(Integer seconds) {
         if (seconds == null) {
             return null;

@@ -140,7 +140,7 @@ class TripDetailPanelTest {
         }
     }
 
-    /** The first descendant with the class: the split now nests the timeline below the map. */
+    /// The first descendant with the class: the split now nests the timeline below the map.
     private static Component child(Component root, String className) {
         var pending = new ArrayDeque<Component>();
         pending.add(root);

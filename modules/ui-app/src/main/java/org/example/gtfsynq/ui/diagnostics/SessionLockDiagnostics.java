@@ -13,19 +13,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-/**
- * Reports Vaadin session-lock contention, and names the thread holding a lock that is stuck.
- *
- * <p>Every request and every {@code ui.access()} runs under the session lock, so a holder that
- * never releases it freezes that browser session for good: new requests and push connections wait
- * without a timeout. Vaadin logs the threads that are waiting (the Vert.x blocked-thread checker),
- * but never the holder, which is the one piece of information needed to find the cause.
- *
- * <p>This listener records the holder and its stack the moment a lock is acquired, warns when
- * either the wait or the hold passes {@code warn-after}, and dumps the holder once a hold passes
- * {@code dump-after}. The dump only fires while a lock is still held, so it stays silent in normal
- * operation.
- */
+/// Reports Vaadin session-lock contention, and names the thread holding a lock that is stuck.
+///
+/// Every request and every {@code ui.access()} runs under the session lock, so a holder that
+/// never releases it freezes that browser session for good: new requests and push connections wait
+/// without a timeout. Vaadin logs the threads that are waiting (the Vert.x blocked-thread checker),
+/// but never the holder, which is the one piece of information needed to find the cause.
+///
+/// This listener records the holder and its stack the moment a lock is acquired, warns when
+/// either the wait or the hold passes {@code warn-after}, and dumps the holder once a hold passes
+/// {@code dump-after}. The dump only fires while a lock is still held, so it stays silent in normal
+/// operation.
 @ApplicationScoped
 @Slf4j
 public class SessionLockDiagnostics implements VaadinServiceInitListener {
@@ -80,13 +78,11 @@ public class SessionLockDiagnostics implements VaadinServiceInitListener {
         });
     }
 
-    /**
-     * Dumps a lock that has been held far past any reasonable request time.
-     *
-     * <p>This is the only way to see the holder of a wedged lock: the release event never fires, so
-     * the acquisition stack recorded by the listener is what identifies the code path that took the
-     * lock and never gave it back.
-     */
+    /// Dumps a lock that has been held far past any reasonable request time.
+    ///
+    /// This is the only way to see the holder of a wedged lock: the release event never fires, so
+    /// the acquisition stack recorded by the listener is what identifies the code path that took the
+    /// lock and never gave it back.
     @Scheduled(every = "15s")
     void reportWedgedLock() {
         var wedged = monitor.heldLongerThan(Duration.ofMillis(dumpAfterMillis));

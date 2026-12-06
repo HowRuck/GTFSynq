@@ -13,21 +13,17 @@ import org.example.gtfsynq.ui.client.DataAccessException;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.client.PageQuery;
 
-/**
- * Lazy server-side data provider for the live trip table.
- *
- * <p>The grid asks for one page at a time, so only the visible trips are held in memory. Trips are
- * identified by their {@code trip_update_id}, which stays stable across polls even though every
- * field of the row (the feed timestamp, the last-seen time) changes. That lets a poll refresh the
- * rows without dropping the open trip detail panel.
- */
+/// Lazy server-side data provider for the live trip table.
+///
+/// The grid asks for one page at a time, so only the visible trips are held in memory. Trips are
+/// identified by their {@code trip_update_id}, which stays stable across polls even though every
+/// field of the row (the feed timestamp, the last-seen time) changes. That lets a poll refresh the
+/// rows without dropping the open trip detail panel.
 final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpdate, Void> {
 
-    /**
-     * How long a total is reused before it is counted again. The count is the expensive half of a
-     * filtered page at millions of live trips, and it only changes as trips arrive and expire, so
-     * a poll reuses it and a few minutes of drift in a scrollbar is worth one query less per poll.
-     */
+    /// How long a total is reused before it is counted again. The count is the expensive half of a
+    /// filtered page at millions of live trips, and it only changes as trips arrive and expire, so
+    /// a poll reuses it and a few minutes of drift in a scrollbar is worth one query less per poll.
     private static final long COUNT_TTL_NANOS = TimeUnit.MINUTES.toNanos(2);
 
     private final GtfsQueryClient client;
@@ -56,7 +52,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         this.errorMessage = errorMessage;
     }
 
-    /** Applies a feed filter; returns whether it changed. */
+    /// Applies a feed filter; returns whether it changed.
     boolean setFeedId(String value) {
         var normalized = normalize(value);
         if (Objects.equals(feedId, normalized)) {
@@ -67,7 +63,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         return true;
     }
 
-    /** Applies an agency filter; returns whether it changed. */
+    /// Applies an agency filter; returns whether it changed.
     boolean setAgency(String value) {
         var normalized = normalize(value);
         if (Objects.equals(agency, normalized)) {
@@ -78,7 +74,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         return true;
     }
 
-    /** Applies a route-id filter; returns whether it changed. */
+    /// Applies a route-id filter; returns whether it changed.
     boolean setRoute(String value) {
         var normalized = normalize(value);
         if (Objects.equals(route, normalized)) {
@@ -89,7 +85,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         return true;
     }
 
-    /** Applies a GTFS route-type filter; returns whether it changed. */
+    /// Applies a GTFS route-type filter; returns whether it changed.
     boolean setRouteType(Integer value) {
         if (Objects.equals(routeType, value)) {
             return false;
@@ -99,7 +95,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         return true;
     }
 
-    /** Applies a search term over entity, trip and route ids; returns whether it changed. */
+    /// Applies a search term over entity, trip and route ids; returns whether it changed.
     boolean setSearch(String value) {
         var term = value == null ? "" : value.trim();
         var normalized = term.length() >= 3 ? term : null;
@@ -111,7 +107,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         return true;
     }
 
-    /** Drops the cached count, so a changed filter combination is counted again. */
+    /// Drops the cached count, so a changed filter combination is counted again.
     void invalidate() {
         countKey = null;
         total = -1;
@@ -137,14 +133,12 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         }
     }
 
-    /**
-     * Counts with a one-row page and reads its total, so the grid never transfers a full page just
-     * to display the scrollbar.
-     *
-     * <p>The total is reused across polls and only re-counted when the filters change or after
-     * {@link #COUNT_TTL_NANOS}, because an exact count over millions of live trips is the costly
-     * half of the query and moves slowly.
-     */
+    /// Counts with a one-row page and reads its total, so the grid never transfers a full page just
+    /// to display the scrollbar.
+    ///
+    /// The total is reused across polls and only re-counted when the filters change or after
+    /// {@link #COUNT_TTL_NANOS}, because an exact count over millions of live trips is the costly
+    /// half of the query and moves slowly.
     @Override
     protected int sizeInBackEnd(Query<TripUpdate, Void> query) {
         var key = countKey(query);

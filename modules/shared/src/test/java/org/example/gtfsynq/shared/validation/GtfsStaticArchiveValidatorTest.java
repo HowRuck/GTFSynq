@@ -46,7 +46,7 @@ class GtfsStaticArchiveValidatorTest {
         return path;
     }
 
-    /** A complete feed whose only varying part is {@code trips.txt} and {@code stop_times.txt}. */
+    /// A complete feed whose only varying part is {@code trips.txt} and {@code stop_times.txt}.
     private static String[] feed(String trips, String stopTimes) {
         return new String[] {
             "agency.txt", AGENCY,

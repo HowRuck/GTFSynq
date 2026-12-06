@@ -23,16 +23,14 @@ import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver.
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver.TripKey;
 import org.example.gtfsynq.store.service.metrics.StaticLookupMetrics;
 
-/**
- * Reads the static stops of a trip: their sequence, stop id, scheduled times and the agency time
- * zone. Used to complete realtime updates that omit an identifier and to derive the effective delay
- * and event times at write time.
- *
- * <p>One query per feed, with the trip ids as an array, keeps the cost independent of the batch's
- * update count. A failed read fails the flush instead of degrading to message order: writing
- * approximate sequences for a trip the static schedule does describe would overwrite rows that a
- * later poll may never rewrite, since an unchanged delay is deduplicated.
- */
+/// Reads the static stops of a trip: their sequence, stop id, scheduled times and the agency time
+/// zone. Used to complete realtime updates that omit an identifier and to derive the effective delay
+/// and event times at write time.
+///
+/// One query per feed, with the trip ids as an array, keeps the cost independent of the batch's
+/// update count. A failed read fails the flush instead of degrading to message order: writing
+/// approximate sequences for a trip the static schedule does describe would overwrite rows that a
+/// later poll may never rewrite, since an unchanged delay is deduplicated.
 @Slf4j
 @ApplicationScoped
 @RequiredArgsConstructor
@@ -49,7 +47,7 @@ public class StaticStopTimeLookup implements StaticStopTimes {
         ORDER BY trip_id, stop_sequence
         """;
 
-    /** One row per trip, so the agency lookup is paid per trip and not per stop. */
+    /// One row per trip, so the agency lookup is paid per trip and not per stop.
     private static final String TIMEZONES_SQL = """
         SELECT t.trip_id, a.agency_timezone
         FROM static_trips t
@@ -63,7 +61,7 @@ public class StaticStopTimeLookup implements StaticStopTimes {
           AND t.trip_id = ANY(?)
         """;
 
-    /** Single-agency feeds may omit {@code agency_id}; the first agency then speaks for the feed. */
+    /// Single-agency feeds may omit {@code agency_id}; the first agency then speaks for the feed.
     private static final String FEED_TIMEZONE_SQL = """
         SELECT agency_timezone
         FROM static_agency
@@ -101,7 +99,7 @@ public class StaticStopTimeLookup implements StaticStopTimes {
         return stops;
     }
 
-    /** One feed's trips and the union of the stops wanted from them. */
+    /// One feed's trips and the union of the stops wanted from them.
     private record FeedQuery(String feedId, Set<String> tripIds, Set<String> stopIds, Set<Integer> sequences) {
 
         boolean hasStops() {
@@ -147,10 +145,8 @@ public class StaticStopTimeLookup implements StaticStopTimes {
         }
     }
 
-    /**
-     * The agency time zone of each trip, one row per trip so the agency join is paid per trip and
-     * not per stop. A trip without a matching agency gets the feed's first agency, or UTC.
-     */
+    /// The agency time zone of each trip, one row per trip so the agency join is paid per trip and
+    /// not per stop. A trip without a matching agency gets the feed's first agency, or UTC.
     private static Map<String, String> loadTimezones(Connection connection, FeedQuery query) throws SQLException {
         var timezones = new HashMap<String, String>();
         try (var statement = connection.prepareStatement(TIMEZONES_SQL)) {
@@ -173,7 +169,7 @@ public class StaticStopTimeLookup implements StaticStopTimes {
         return timezones;
     }
 
-    /** Falls back to UTC, the same default the read path uses, when the feed has no agency. */
+    /// Falls back to UTC, the same default the read path uses, when the feed has no agency.
     private static String loadFeedTimezone(Connection connection, String feedId) throws SQLException {
         try (var statement = connection.prepareStatement(FEED_TIMEZONE_SQL)) {
             statement.setString(1, feedId);

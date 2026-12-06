@@ -32,20 +32,16 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsReply;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
 
-/**
- * gRPC facade over the read-only query repository.
- *
- * <p>The methods block on JDBC, so the service is annotated {@link Blocking} and runs on a worker
- * thread instead of the Vert.x event loop.
- */
+/// gRPC facade over the read-only query repository.
+///
+/// The methods block on JDBC, so the service is annotated {@link Blocking} and runs on a worker
+/// thread instead of the Vert.x event loop.
 @GrpcService
 @Blocking
 public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceImplBase {
 
-    /**
-     * The map polls on a minute cadence but several sessions may poll together, and the marker reply
-     * is large. The snapshot is therefore computed in the background and served from memory.
-     */
+    /// The map polls on a minute cadence but several sessions may poll together, and the marker reply
+    /// is large. The snapshot is therefore computed in the background and served from memory.
     private final MarkerSnapshot markers;
 
     private final GtfsQueryRepository repository;
@@ -177,10 +173,8 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
                 () -> GtfsQueryMapper.stopTimeUpdatesReply(repository.liveStopTimeUpdates(request.getTripUpdateId())));
     }
 
-    /**
-     * Runs a blocking JDBC query and surfaces failures as a gRPC error instead of dropping the
-     * stream.
-     */
+    /// Runs a blocking JDBC query and surfaces failures as a gRPC error instead of dropping the
+    /// stream.
     private static <T> void unary(StreamObserver<T> observer, Supplier<T> query) {
         try {
             observer.onNext(query.get());
@@ -194,10 +188,8 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
         }
     }
 
-    /**
-     * The exception's message followed by each cause's first line, so a wrapped SQL failure
-     * carries the Postgres error text instead of stopping at "Failed to query GTFS data".
-     */
+    /// The exception's message followed by each cause's first line, so a wrapped SQL failure
+    /// carries the Postgres error text instead of stopping at "Failed to query GTFS data".
     private static String describe(Throwable e) {
         var message = new StringBuilder(e.getMessage() == null ? "Query failed" : e.getMessage());
         for (var cause = e.getCause(); cause != null; cause = cause.getCause()) {

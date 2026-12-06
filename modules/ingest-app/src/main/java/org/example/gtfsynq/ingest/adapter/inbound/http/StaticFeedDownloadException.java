@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ingest.adapter.inbound.http;
 
-/**
- * Signals that a static feed archive could not be downloaded
- */
+/// Signals that a static feed archive could not be downloaded
 public class StaticFeedDownloadException extends RuntimeException {
 
     public StaticFeedDownloadException(String message) {

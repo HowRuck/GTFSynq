@@ -64,7 +64,7 @@ class GtfsStaticIngestionAsyncServiceTest {
                 "the limited attempt and the skipped poll are both visible");
     }
 
-    /** Answers every download with a throttle, counting how often the origin was contacted. */
+    /// Answers every download with a throttle, counting how often the origin was contacted.
     private static final class RateLimitedDownloader extends GtfsStaticFeedDownloader {
 
         private final AtomicInteger attempts = new AtomicInteger();

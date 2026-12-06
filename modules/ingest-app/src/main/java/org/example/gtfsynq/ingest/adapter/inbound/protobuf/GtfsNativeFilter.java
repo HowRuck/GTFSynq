@@ -21,9 +21,7 @@ import org.example.gtfsynq.shared.protocol.offheap.OffHeapHashStore;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
 import org.example.gtfsynq.shared.util.SizeFormat;
 
-/**
- * A filter that parses native GTFS feeds from input streams
- */
+/// A filter that parses native GTFS feeds from input streams
 @Singleton
 @Slf4j
 public class GtfsNativeFilter {
@@ -46,15 +44,13 @@ public class GtfsNativeFilter {
     private final LongHashFunction hashFunction = LongHashFunction.xx3();
     private int lastUpdateCount = 10_000;
 
-    /**
-     * Check if the feed header has changed and update the state store if it has
-     *
-     * @param feedId  The feed ID to use for entity IDs
-     * @param feedUrl The feed URL to use for entity IDs
-     * @param buffer  The buffer containing the feed header
-     *
-     * @return true if the header has changed, false otherwise
-     */
+    /// Check if the feed header has changed and update the state store if it has
+    ///
+    /// @param feedId  The feed ID to use for entity IDs
+    /// @param feedUrl The feed URL to use for entity IDs
+    /// @param buffer  The buffer containing the feed header
+    ///
+    /// @return true if the header has changed, false otherwise
     private boolean checkHeaderChanged(String feedId, String feedUrl, byte[] buffer) {
         var headerKey = hashFunction.hashBytes((feedId + "\0" + feedUrl).getBytes(StandardCharsets.UTF_8));
         var headerHash = hashFunction.hashBytes(buffer);
@@ -69,19 +65,17 @@ public class GtfsNativeFilter {
         return true;
     }
 
-    /**
-     * Process a single feed entity and return a
-     * {@code BinaryFeedEntityWithMetadata} with the entity's bytes and type
-     *
-     * @param entityBytes The entity's bytes
-     * @param feedId      The feed ID to use for entity IDs
-     * @param feedTs      The feed timestamp
-     *
-     * @return A {@code BinaryFeedEntityWithMetadata} with the entity's bytes and
-     *         hash, or null if unchanged or invalid (missing id/type)
-     *
-     * @throws IOException If an error occurs while reading the entity
-     */
+    /// Process a single feed entity and return a
+    /// {@code BinaryFeedEntityWithMetadata} with the entity's bytes and type
+    ///
+    /// @param entityBytes The entity's bytes
+    /// @param feedId      The feed ID to use for entity IDs
+    /// @param feedTs      The feed timestamp
+    ///
+    /// @return A {@code BinaryFeedEntityWithMetadata} with the entity's bytes and
+    /// hash, or null if unchanged or invalid (missing id/type)
+    ///
+    /// @throws IOException If an error occurs while reading the entity
     private BinaryFeedEntityWithMetadata processFeedEntity(byte[] entityBytes, String feedId, Instant feedTs)
             throws IOException {
         var entityCis = CodedInputStream.newInstance(entityBytes);
@@ -110,16 +104,14 @@ public class GtfsNativeFilter {
         return new BinaryFeedEntityWithMetadata(entityBytes, scanResult.type(), feedTs.getEpochSecond());
     }
 
-    /**
-     * Parse a native GTFS feed from an input stream
-     *
-     * @param feedId  The feed ID to use for entity IDs
-     * @param feedUrl The feed URL to use for entity IDs
-     * @param is      The input stream to read from
-     * @return A list of parsed entities
-     *
-     * @throws IOException If an error occurs while reading the stream
-     */
+    /// Parse a native GTFS feed from an input stream
+    ///
+    /// @param feedId  The feed ID to use for entity IDs
+    /// @param feedUrl The feed URL to use for entity IDs
+    /// @param is      The input stream to read from
+    /// @return A list of parsed entities
+    ///
+    /// @throws IOException If an error occurs while reading the stream
     public List<BinaryFeedEntityWithMetadata> parseNative(String feedId, String feedUrl, InputStream is)
             throws IOException {
         var bufferSize = readBufferSizeMb * 1024 * 1024;

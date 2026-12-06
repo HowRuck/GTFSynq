@@ -10,15 +10,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.example.gtfsynq.shared.validation.StaticValidationReport;
 
-/**
- * Metrics for the GTFS static validation stage.
- *
- * <p>Validation is driven by ingestion events rather than a schedule, so the outcome counter is the
- * primary signal: it separates a feed that failed its checksum from one that was fetched and found
- * invalid, which a plain "no data" reading cannot. Per-file violation counts are recorded once per
- * feed rather than per violation, so a corrupt archive costs a handful of counter updates instead
- * of thousands.
- */
+/// Metrics for the GTFS static validation stage.
+///
+/// Validation is driven by ingestion events rather than a schedule, so the outcome counter is the
+/// primary signal: it separates a feed that failed its checksum from one that was fetched and found
+/// invalid, which a plain "no data" reading cannot. Per-file violation counts are recorded once per
+/// feed rather than per violation, so a corrupt archive costs a handful of counter updates instead
+/// of thousands.
 @Singleton
 public class StaticValidationMetrics {
 
@@ -26,7 +24,7 @@ public class StaticValidationMetrics {
 
     private static final String VIOLATIONS = "gtfs.static.validation.violations";
 
-    /** What happened to one ingested archive. */
+    /// What happened to one ingested archive.
     public enum Result {
         VALID("valid"),
         INVALID("invalid"),
@@ -84,14 +82,12 @@ public class StaticValidationMetrics {
                 .register(registry);
     }
 
-    /**
-     * Counts one archive by result.
-     *
-     * <p>Counters are created on first use rather than pre-registered: with a feed tag the set of
-     * series depends on the configured sources, so it cannot be registered up front.
-     *
-     * @param feedId feed the archive belongs to, so a failing source can be singled out
-     */
+    /// Counts one archive by result.
+    ///
+    /// Counters are created on first use rather than pre-registered: with a feed tag the set of
+    /// series depends on the configured sources, so it cannot be registered up front.
+    ///
+    /// @param feedId feed the archive belongs to, so a failing source can be singled out
     public void recordResult(String feedId, Result result) {
         outcomes.computeIfAbsent(
                         result.tag() + '\u0000' + feedId,

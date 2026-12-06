@@ -32,7 +32,7 @@ import org.example.gtfsynq.ui.view.RoutesView;
 import org.example.gtfsynq.ui.view.StopsView;
 import org.example.gtfsynq.ui.view.TripsView;
 
-/** Top navigation and router shell shared by all views. */
+/// Top navigation and router shell shared by all views.
 public class MainLayout extends AppLayout implements AfterNavigationObserver {
 
     private static final List<Locale> LANGUAGES = List.of(Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH);
@@ -69,12 +69,10 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
         addToNavbar(navbar);
     }
 
-    /**
-     * Lets the user override the browser's language. The trigger is an icon-only button so it stays
-     * quiet next to the navigation; the context menu lists the bundled languages and marks the one
-     * in use. The choice is stored on the session and the page is reloaded so every label built by
-     * the current UI is rebuilt in the new locale.
-     */
+    /// Lets the user override the browser's language. The trigger is an icon-only button so it stays
+    /// quiet next to the navigation; the context menu lists the bundled languages and marks the one
+    /// in use. The choice is stored on the session and the page is reloaded so every label built by
+    /// the current UI is rebuilt in the new locale.
     private Component languageSwitcher() {
         var button = new Button();
         button.setIcon(VaadinIcon.GLOBE.create());
@@ -101,10 +99,8 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
         return button;
     }
 
-    /**
-     * A wall clock that ticks in the browser: formatting there avoids a server round trip every
-     * second and shows the user's own time zone, matching the timestamps in the tables.
-     */
+    /// A wall clock that ticks in the browser: formatting there avoids a server round trip every
+    /// second and shows the user's own time zone, matching the timestamps in the tables.
     private static Span clock() {
         var clock = new Span();
         clock.addClassName("app-clock");

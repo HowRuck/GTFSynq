@@ -14,9 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.ingest.config.GtfsProperties;
 
-/**
- * Service responsible for processing GTFS feeds at regular intervals
- */
+/// Service responsible for processing GTFS feeds at regular intervals
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -27,14 +25,12 @@ public class GtfsIngestionService {
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 
-    /**
-     * Scheduled task to process GTFS feeds at regular intervals.
-     * <p>
-     * If a previous tick is still running when the next interval fires, this tick
-     * is skipped entirely (not queued). This is intentional: real-time GTFS data
-     * is ephemeral, and backpressure via skip is preferred over falling further
-     * behind on every tick.
-     */
+    /// Scheduled task to process GTFS feeds at regular intervals.
+    ///
+    /// If a previous tick is still running when the next interval fires, this tick
+    /// is skipped entirely (not queued). This is intentional: real-time GTFS data
+    /// is ephemeral, and backpressure via skip is preferred over falling further
+    /// behind on every tick.
     @Scheduled(every = "{gtfsynq.polling.interval}")
     @WithSpan
     public void process() {
@@ -72,13 +68,11 @@ public class GtfsIngestionService {
         }
     }
 
-    /**
-     * Submits a single feed URL for async processing, bounded by a timeout
-     *
-     * @param feedId The ID of the feed
-     * @param url    The realtime feed URL
-     * @return a future that completes when the feed was processed or failed
-     */
+    /// Submits a single feed URL for async processing, bounded by a timeout
+    ///
+    /// @param feedId The ID of the feed
+    /// @param url    The realtime feed URL
+    /// @return a future that completes when the feed was processed or failed
     private CompletableFuture<Void> submitFeed(String feedId, String url) {
         var key = feedId + "\0" + url;
 

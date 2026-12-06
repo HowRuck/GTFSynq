@@ -6,10 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-/**
- * Covers the map's snapshot: one query per interval, a failed refresh keeps the previous snapshot,
- * and only a cold start fails.
- */
+/// Covers the map's snapshot: one query per interval, a failed refresh keeps the previous snapshot,
+/// and only a cold start fails.
 class MarkerSnapshotTest {
 
     private final GtfsQueryGrpcServiceTest.CountingRepository repository =

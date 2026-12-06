@@ -182,6 +182,14 @@ the umbrella `postgres` reference), then the broader one for context.
   names the file and line of a warning. A new one is a defect to fix in the same change: the build
   stays green while it stands, so nothing else flags it. Suppress an unavoidable cast at the
   narrowest declaration with `@SuppressWarnings`, and keep the flags on for every module.
+- Language level is Java 25 with every feature GA: `var` for locals whose type the right-hand side
+  makes evident, arrow `switch` with pattern matching, records for value types, text blocks for
+  multi-line strings, `String.formatted()` over `String.format()` when no `Locale` is pinned.
+  Keep an explicit type where `var` would change it: `long x = -1` is an `int` under `var`, a
+  `null` initialiser has no type to infer, and `List<X> x = new ArrayList<>()` needs the target
+  type for the diamond.
+- JavaDoc is Markdown JavaDoc (`///`, JEP 467), never HTML-tagged `/** */`. Paragraphs are blank
+  `///` lines, lists are `-`/`1.` items, and code samples are fenced blocks.
 
 ### Database rules
 

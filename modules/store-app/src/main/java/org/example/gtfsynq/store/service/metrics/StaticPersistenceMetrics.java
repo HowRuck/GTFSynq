@@ -9,15 +9,13 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Metrics for the GTFS static persistence stage.
- *
- * <p>A static load is the one operation in this app that runs for minutes and rewrites whole tables,
- * so the signals are the ones a dashboard needs while it happens: how long it took, how many rows
- * it wrote, and how it ended. The outcome counter keeps "replaced the revision" separate from
- * "the revision was already loaded" - a redelivered event is the normal case after a restart, not
- * a fault, but the two must not read as one number.
- */
+/// Metrics for the GTFS static persistence stage.
+///
+/// A static load is the one operation in this app that runs for minutes and rewrites whole tables,
+/// so the signals are the ones a dashboard needs while it happens: how long it took, how many rows
+/// it wrote, and how it ended. The outcome counter keeps "replaced the revision" separate from
+/// "the revision was already loaded" - a redelivered event is the normal case after a restart, not
+/// a fault, but the two must not read as one number.
 @Singleton
 public class StaticPersistenceMetrics {
 
@@ -27,7 +25,7 @@ public class StaticPersistenceMetrics {
 
     private static final String ROWS_BY_TABLE = "gtfs.static.persistence.rows.by_table";
 
-    /** What happened to one validated archive. */
+    /// What happened to one validated archive.
     public enum Result {
         LOADED("loaded"),
         UNCHANGED("unchanged"),
@@ -79,14 +77,12 @@ public class StaticPersistenceMetrics {
                 .register(registry);
     }
 
-    /**
-     * Counts one archive by result.
-     *
-     * <p>Counters are created on first use rather than pre-registered, for the same reason as in
-     * {@link StaticValidationMetrics}: the set of series depends on the configured feeds.
-     *
-     * @param feedId feed the revision belongs to, so a failing source can be singled out
-     */
+    /// Counts one archive by result.
+    ///
+    /// Counters are created on first use rather than pre-registered, for the same reason as in
+    /// {@link StaticValidationMetrics}: the set of series depends on the configured feeds.
+    ///
+    /// @param feedId feed the revision belongs to, so a failing source can be singled out
     public void recordResult(String feedId, Result result) {
         outcomes.computeIfAbsent(
                         result.tag() + '\u0000' + feedId,
@@ -122,7 +118,7 @@ public class StaticPersistenceMetrics {
                 .record(nanos, TimeUnit.NANOSECONDS);
     }
 
-    /** What happened during setup or completion of a static persistence transaction. */
+    /// What happened during setup or completion of a static persistence transaction.
     public enum TransactionPhase {
         CONNECTION("connection"),
         ADVISORY_LOCK("advisory_lock"),
@@ -142,13 +138,11 @@ public class StaticPersistenceMetrics {
         }
     }
 
-    /**
-     * Records the rows written by one load.
-     *
-     * @param feedId feed the rows belong to
-     * @param rows total rows written across all tables
-     * @param perTable rows per table, so a feed that suddenly loses its stop times is visible
-     */
+    /// Records the rows written by one load.
+    ///
+    /// @param feedId feed the rows belong to
+    /// @param rows total rows written across all tables
+    /// @param perTable rows per table, so a feed that suddenly loses its stop times is visible
     public void recordRows(String feedId, long rows, Map<String, Long> perTable) {
         rowsSummary.record(rows);
         perTable.forEach((table, count) -> rowsByTableMetric(table, feedId).increment(count));

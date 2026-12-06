@@ -14,13 +14,11 @@ import org.example.gtfsynq.ui.client.DataAccessException;
 import org.example.gtfsynq.ui.client.PageLoader;
 import org.example.gtfsynq.ui.client.PageQuery;
 
-/**
- * A server-backed grid that loads rows lazily through Vaadin's callback data provider.
- *
- * <p>The grid asks the backend for a window of rows as the user scrolls or changes sorting, so only
- * the visible slice is ever held in memory. Totals are not needed for this; the grid stops asking
- * when the backend returns an empty page.
- */
+/// A server-backed grid that loads rows lazily through Vaadin's callback data provider.
+///
+/// The grid asks the backend for a window of rows as the user scrolls or changes sorting, so only
+/// the visible slice is ever held in memory. Totals are not needed for this; the grid stops asking
+/// when the backend returns an empty page.
 public class LazyGrid<T> extends ConsoleGrid<T> {
 
     private static final int MIN_SEARCH_LENGTH = 3;
@@ -56,7 +54,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
                 .ifPresent(column -> sort(List.of(new GridSortOrder<>(column, defaultDirection))));
     }
 
-    /** Applies a feed filter. */
+    /// Applies a feed filter.
     public void setFeedId(String value) {
         var normalized = value == null || value.isBlank() ? null : value;
         if (Objects.equals(feedId, normalized)) {
@@ -66,7 +64,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
-    /** Applies a search term; shorter terms are ignored, matching the REST API. */
+    /// Applies a search term; shorter terms are ignored, matching the REST API.
     public void setSearch(String value) {
         var term = value == null ? "" : value.trim();
         var normalized = term.length() >= MIN_SEARCH_LENGTH ? term : null;
@@ -77,7 +75,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
-    /** Filters routes by GTFS route type; {@code null} means all types. */
+    /// Filters routes by GTFS route type; {@code null} means all types.
     public void setRouteType(Integer value) {
         if (Objects.equals(routeType, value)) {
             return;
@@ -86,7 +84,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
-    /** Filters trips by GTFS direction id; {@code null} means both directions. */
+    /// Filters trips by GTFS direction id; {@code null} means both directions.
     public void setDirectionId(Integer value) {
         if (Objects.equals(directionId, value)) {
             return;
@@ -95,7 +93,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
-    /** Filters stops by GTFS location type; {@code null} means all types. */
+    /// Filters stops by GTFS location type; {@code null} means all types.
     public void setLocationType(Integer value) {
         if (Objects.equals(locationType, value)) {
             return;
@@ -104,7 +102,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
-    /** Reloads the grid from the backend. */
+    /// Reloads the grid from the backend.
     public void refresh() {
         getDataProvider().refreshAll();
     }

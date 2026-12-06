@@ -7,16 +7,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Translations for the console.
- *
- * <p>English, German and French are bundled. Adding a language means adding its locale here and a
- * {@code vaadin-i18n/translations_<lang>.properties} file next to the base bundle; the keys are
- * already shared by every view.
- *
- * <p>The provider is a CDI bean so the Quarkus Vaadin extension picks it up instead of falling back
- * to bundle discovery.
- */
+/// Translations for the console.
+///
+/// English, German and French are bundled. Adding a language means adding its locale here and a
+/// {@code vaadin-i18n/translations_<lang>.properties} file next to the base bundle; the keys are
+/// already shared by every view.
+///
+/// The provider is a CDI bean so the Quarkus Vaadin extension picks it up instead of falling back
+/// to bundle discovery.
 @ApplicationScoped
 @VaadinServiceEnabled
 public class UiI18nProvider implements I18NProvider {

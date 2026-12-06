@@ -6,7 +6,7 @@ import io.micrometer.core.instrument.Timer;
 import jakarta.inject.Singleton;
 import java.util.concurrent.TimeUnit;
 
-/** Cost of reading the static stops a flush needs. */
+/// Cost of reading the static stops a flush needs.
 @Singleton
 public class StaticLookupMetrics {
 

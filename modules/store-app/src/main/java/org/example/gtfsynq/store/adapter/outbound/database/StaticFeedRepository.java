@@ -14,26 +14,24 @@ import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.store.service.StaticRevisionEpochs;
 import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics;
 
-/**
- * Persistence for GTFS static feed revisions.
- *
- * <p>A feed is versioned by the digest of its archive, and only one revision per feed is current.
- * {@link #openRevision} therefore compares the digest the event carries against the one
- * {@code static_feeds} records: an event for the revision already loaded opens a writer that drops
- * the rows it is handed, and any other event first clears the feed's rows so the new revision
- * replaces the old one instead of merging with it. Clearing and writing share a transaction, so a
- * feed is never left half-replaced.
- *
- * <p>Loads are serialised per feed with a session-scoped advisory lock, because a revision spans
- * two transactions: the staging load and the short partition swap. Locks on different feeds never
- * block each other.
- */
+/// Persistence for GTFS static feed revisions.
+///
+/// A feed is versioned by the digest of its archive, and only one revision per feed is current.
+/// {@link #openRevision} therefore compares the digest the event carries against the one
+/// {@code static_feeds} records: an event for the revision already loaded opens a writer that drops
+/// the rows it is handed, and any other event first clears the feed's rows so the new revision
+/// replaces the old one instead of merging with it. Clearing and writing share a transaction, so a
+/// feed is never left half-replaced.
+///
+/// Loads are serialised per feed with a session-scoped advisory lock, because a revision spans
+/// two transactions: the staging load and the short partition swap. Locks on different feeds never
+/// block each other.
 @ApplicationScoped
 @RequiredArgsConstructor
 @Slf4j
 public class StaticFeedRepository {
 
-    /** Tables holding static rows; every one is partitioned by feed and swapped together. */
+    /// Tables holding static rows; every one is partitioned by feed and swapped together.
     private static final List<String> ROW_TABLES = List.of(
             StaticFeedWriter.STOP_TIMES,
             StaticFeedWriter.TRIPS,
@@ -43,7 +41,7 @@ public class StaticFeedRepository {
             StaticFeedWriter.CALENDAR,
             StaticFeedWriter.AGENCY);
 
-    /** Session-scoped lock: the revision spans two transactions (load, then swap). */
+    /// Session-scoped lock: the revision spans two transactions (load, then swap).
     private static final String LOCK_FEED_SQL = """
         SELECT pg_advisory_lock(hashtext(?))
         """;
@@ -60,13 +58,11 @@ public class StaticFeedRepository {
 
     private final StaticRevisionEpochs revisionEpochs;
 
-    /**
-     * Opens a writer for the revision an event describes, clearing the feed's current rows first.
-     *
-     * @param event ingestion event carrying the feed id, digest and archive location
-     * @return a writer the caller streams the archive into and then commits
-     * @throws IllegalStateException if the revision cannot be opened, in which case nothing changed
-     */
+    /// Opens a writer for the revision an event describes, clearing the feed's current rows first.
+    ///
+    /// @param event ingestion event carrying the feed id, digest and archive location
+    /// @return a writer the caller streams the archive into and then commits
+    /// @throws IllegalStateException if the revision cannot be opened, in which case nothing changed
     public StaticFeedWriter openRevision(StaticFeedIngested event) {
         try {
             Connection connection;
@@ -124,11 +120,9 @@ public class StaticFeedRepository {
         return sha256 == null || sha256.length() <= 12 ? sha256 : sha256.substring(0, 12);
     }
 
-    /**
-     * Creates an empty per-revision schema whose tables mirror the static tables, and points the
-     * load transaction's search_path at it. The writer can then use the same unqualified SQL; the
-     * swap later attaches these tables as partitions.
-     */
+    /// Creates an empty per-revision schema whose tables mirror the static tables, and points the
+    /// load transaction's search_path at it. The writer can then use the same unqualified SQL; the
+    /// swap later attaches these tables as partitions.
     private String stagingSchema(Connection connection, StaticFeedIngested event) throws SQLException {
         var schema = "static_stage_" + event.getFeedId().replaceAll("[^A-Za-z0-9_]", "_") + "_"
                 + shortDigest(event.getSha256());

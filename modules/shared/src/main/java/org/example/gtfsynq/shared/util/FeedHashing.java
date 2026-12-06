@@ -7,35 +7,29 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import net.openhft.hashing.LongHashFunction;
 
-/**
- * Hashing utilities for GTFS FeedEntity objects using XXH3.
- */
+/// Hashing utilities for GTFS FeedEntity objects using XXH3.
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class FeedHashing {
 
     private static final LongHashFunction STATE_HASHER = LongHashFunction.xx3();
     private static final int DEFAULT_BUFFER_SIZE = 256;
 
-    /**
-     * Hash the raw bytes of a GTFS entity.
-     *
-     * @param rawBytes raw bytes of the GTFS entity
-     * @return hash of the raw bytes
-     */
+    /// Hash the raw bytes of a GTFS entity.
+    ///
+    /// @param rawBytes raw bytes of the GTFS entity
+    /// @return hash of the raw bytes
     public static long hashBytes(byte[] rawBytes) {
         return STATE_HASHER.hashBytes(rawBytes);
     }
 
-    /**
-     * Start a reusable byte-buffer encoder for structured values.
-     *
-     * <p>
-     * This avoids StringBuilder-based payload assembly while still producing a
-     * stable
-     * byte sequence for hashing.
-     *
-     * @return a new encoder
-     */
+    /// Start a reusable byte-buffer encoder for structured values.
+    ///
+    ///
+    /// This avoids StringBuilder-based payload assembly while still producing a
+    /// stable
+    /// byte sequence for hashing.
+    ///
+    /// @return a new encoder
     public static Encoder encoder() {
         return new Encoder(DEFAULT_BUFFER_SIZE);
     }
@@ -132,12 +126,12 @@ public final class FeedHashing {
         }
 
         private void ensureCapacity(int additionalBytes) {
-            int required = position + additionalBytes;
+            var required = position + additionalBytes;
             if (required <= buffer.length) {
                 return;
             }
 
-            int newCapacity = buffer.length;
+            var newCapacity = buffer.length;
             while (newCapacity < required) {
                 newCapacity *= 2;
             }

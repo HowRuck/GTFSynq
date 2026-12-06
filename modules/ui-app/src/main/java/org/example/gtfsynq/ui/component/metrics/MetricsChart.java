@@ -18,18 +18,16 @@ import org.example.gtfsynq.ui.client.MetricsClient.Series;
 import software.xdev.vaadin.chartjs.ChartContainer;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * A Chart.js line chart fed from VictoriaMetrics range-query series.
- *
- * <p>The payload is built with Jackson's tree model rather than a POJO: the chart model library
- * serialises POJOs reflectively, which would need reflection registrations in the native image.
- *
- * <p>Chart.js draws on a canvas, so it cannot inherit CSS custom properties. The defaults for
- * text, grid, tick and font are applied by {@code metrics-chart-theme.ts}, which resolves them
- * from the Aura theme tokens before a chart is built and refreshes them when the browser
- * switches between light and dark. Series colours name Aura palette tokens for the same reason;
- * that module also resolves them, and repaints when the colour scheme changes.
- */
+/// A Chart.js line chart fed from VictoriaMetrics range-query series.
+///
+/// The payload is built with Jackson's tree model rather than a POJO: the chart model library
+/// serialises POJOs reflectively, which would need reflection registrations in the native image.
+///
+/// Chart.js draws on a canvas, so it cannot inherit CSS custom properties. The defaults for
+/// text, grid, tick and font are applied by {@code metrics-chart-theme.ts}, which resolves them
+/// from the Aura theme tokens before a chart is built and refreshes them when the browser
+/// switches between light and dark. Series colours name Aura palette tokens for the same reason;
+/// that module also resolves them, and repaints when the colour scheme changes.
 @JsModule("./metrics-chart-theme.ts")
 public class MetricsChart extends ChartContainer {
 
@@ -39,13 +37,11 @@ public class MetricsChart extends ChartContainer {
 
     private static final String APPLY_THEME = "if (window.gtfsynqChartTheme) { window.gtfsynqChartTheme.apply(); }";
 
-    /**
-     * The Aura palette tokens that colour the series inside one panel, in series order. A series
-     * names its token instead of a colour: Chart.js paints a canvas and cannot read CSS custom
-     * properties, so {@code metrics-chart-theme.ts} resolves the token to the colour the theme
-     * paints, in whichever light or dark scheme is active. The {@code -text} variants are Aura's
-     * contrast-adjusted palette, which keeps every line legible on both chart backgrounds.
-     */
+    /// The Aura palette tokens that colour the series inside one panel, in series order. A series
+    /// names its token instead of a colour: Chart.js paints a canvas and cannot read CSS custom
+    /// properties, so {@code metrics-chart-theme.ts} resolves the token to the colour the theme
+    /// paints, in whichever light or dark scheme is active. The {@code -text} variants are Aura's
+    /// contrast-adjusted palette, which keeps every line legible on both chart backgrounds.
     private static final List<String> SERIES_TOKENS = List.of(
             "var(--aura-blue-text)",
             "var(--aura-green-text)",
@@ -59,7 +55,7 @@ public class MetricsChart extends ChartContainer {
         setHeight("16rem");
     }
 
-    /** Draws one line per series, aligned on their timestamps. */
+    /// Draws one line per series, aligned on their timestamps.
     public void show(List<Series> series) {
         getElement().executeJs(APPLY_THEME);
         showChart(payload(series));
@@ -86,7 +82,7 @@ public class MetricsChart extends ChartContainer {
         showState("metrics-chart-state-error", icon, title, detail);
     }
 
-    /** Replaces the chart with a neutral message instead of the error styling. */
+    /// Replaces the chart with a neutral message instead of the error styling.
     public void showEmpty(String message) {
         var icon = VaadinIcon.INFO_CIRCLE.create();
         icon.addClassName("metrics-chart-state-icon");
@@ -95,7 +91,7 @@ public class MetricsChart extends ChartContainer {
         showState("metrics-chart-state-empty", icon, detail);
     }
 
-    /** The Chart.js configuration for the given series; package-private for tests. */
+    /// The Chart.js configuration for the given series; package-private for tests.
     static String payload(List<Series> series) {
         var timestamps = series.stream()
                 .flatMap(entry -> entry.points().stream())

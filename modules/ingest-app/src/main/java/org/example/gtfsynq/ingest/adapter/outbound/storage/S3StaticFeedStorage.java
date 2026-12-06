@@ -13,22 +13,18 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
-/**
- * Stores GTFS static feed archives in S3-compatible object storage.
- * <p>
- * Archives are content addressed: the object key contains the SHA-256 digest of the
- * archive, so ingesting the same revision twice is a no-op and every distinct revision
- * is kept side by side. Callers are expected to check {@link #exists(String)} before
- * uploading, which is what makes repeated polls of an unchanged feed cheap.
- */
+/// Stores GTFS static feed archives in S3-compatible object storage.
+///
+/// Archives are content addressed: the object key contains the SHA-256 digest of the
+/// archive, so ingesting the same revision twice is a no-op and every distinct revision
+/// is kept side by side. Callers are expected to check {@link #exists(String)} before
+/// uploading, which is what makes repeated polls of an unchanged feed cheap.
 @ApplicationScoped
 @Slf4j
 @RequiredArgsConstructor
 public class S3StaticFeedStorage {
 
-    /**
-     * Object key layout: {@code static/<feed id>/<sha256>.zip}
-     */
+    /// Object key layout: {@code static/<feed id>/<sha256>.zip}
     private static final String OBJECT_KEY_TEMPLATE = "static/%s/%s.zip";
 
     private static final String CONTENT_TYPE_ZIP = "application/zip";
@@ -38,30 +34,24 @@ public class S3StaticFeedStorage {
 
     private final AtomicBoolean bucketVerified = new AtomicBoolean(false);
 
-    /**
-     * Builds the object key an archive is stored under.
-     *
-     * @param feedId feed source identifier
-     * @param sha256 hex encoded SHA-256 digest of the archive
-     * @return object key
-     */
+    /// Builds the object key an archive is stored under.
+    ///
+    /// @param feedId feed source identifier
+    /// @param sha256 hex encoded SHA-256 digest of the archive
+    /// @return object key
     public String objectKey(String feedId, String sha256) {
         return OBJECT_KEY_TEMPLATE.formatted(feedId, sha256);
     }
 
-    /**
-     * @return the bucket archives are stored in
-     */
+    /// @return the bucket archives are stored in
     public String bucket() {
         return properties.bucket();
     }
 
-    /**
-     * Checks whether an archive is already stored.
-     *
-     * @param objectKey object key to look up
-     * @return {@code true} when the object exists
-     */
+    /// Checks whether an archive is already stored.
+    ///
+    /// @param objectKey object key to look up
+    /// @return {@code true} when the object exists
     public boolean exists(String objectKey) {
         verifyBucket();
 
@@ -78,14 +68,12 @@ public class S3StaticFeedStorage {
         }
     }
 
-    /**
-     * Uploads an archive.
-     *
-     * @param objectKey object key to store the archive under
-     * @param file local archive file
-     * @param metadata user metadata to store alongside the object
-     * @return entity tag of the stored object
-     */
+    /// Uploads an archive.
+    ///
+    /// @param objectKey object key to store the archive under
+    /// @param file local archive file
+    /// @param metadata user metadata to store alongside the object
+    /// @return entity tag of the stored object
     public String put(String objectKey, Path file, Map<String, String> metadata) {
         verifyBucket();
 
@@ -99,11 +87,9 @@ public class S3StaticFeedStorage {
         return response.eTag();
     }
 
-    /**
-     * Makes sure the target bucket exists before the first request is issued to it.
-     * Creating the bucket is what makes a fresh local object store usable without any
-     * manual setup step.
-     */
+    /// Makes sure the target bucket exists before the first request is issued to it.
+    /// Creating the bucket is what makes a fresh local object store usable without any
+    /// manual setup step.
     private synchronized void verifyBucket() {
         if (bucketVerified.get()) {
             return;

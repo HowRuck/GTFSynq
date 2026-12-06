@@ -12,11 +12,9 @@ import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.client.PagedResult;
 import org.junit.jupiter.api.Test;
 
-/**
- * Guards the one sizing contract every console table shares: the same theme and the same column
- * sizing. Row height and font size are not asserted here because the tables never set them; leaving
- * them to Aura is what keeps the tables identical.
- */
+/// Guards the one sizing contract every console table shares: the same theme and the same column
+/// sizing. Row height and font size are not asserted here because the tables never set them; leaving
+/// them to Aura is what keeps the tables identical.
 class ConsoleGridTest {
 
     @Test

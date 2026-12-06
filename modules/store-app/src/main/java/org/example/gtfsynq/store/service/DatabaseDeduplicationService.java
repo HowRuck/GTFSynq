@@ -10,16 +10,14 @@ import org.example.gtfsynq.shared.protocol.offheap.OffHeapHashStore;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
 import org.example.gtfsynq.shared.util.FeedHashing;
 
-/**
- * Service for deduplicating trip updates in the database
- */
+/// Service for deduplicating trip updates in the database
 @ApplicationScoped
 public class DatabaseDeduplicationService {
 
-    /** The off-heap hash store used for storing trip update state */
+    /// The off-heap hash store used for storing trip update state
     private final OffHeapHashStore stateStore;
 
-    /** Changes a feed's keys when its static revision does, so its stops are rewritten once. */
+    /// Changes a feed's keys when its static revision does, so its stops are rewritten once.
     private final StaticRevisionEpochs revisionEpochs;
 
     @Inject
@@ -28,29 +26,26 @@ public class DatabaseDeduplicationService {
         this.revisionEpochs = revisionEpochs;
     }
 
-    /** Deduplicates without static revision tracking; for callers that have no static data. */
+    /// Deduplicates without static revision tracking; for callers that have no static data.
     public DatabaseDeduplicationService(OffHeapHashStore stateStore) {
         this(stateStore, new StaticRevisionEpochs(feedId -> null));
     }
 
-    /**
-     * Cleans the state of a trip update by removing duplicate stop time updates
-     * and updating the trip descriptor hash if it has changed.
-     *
-     * <p>This method performs deduplication by:
-     * <ol>
-     *   <li>Tracking trip descriptor changes via hash comparison</li>
-     *   <li>For each stop time update, comparing its metadata hash against the stored state</li>
-     *   <li>If metadata differs, the update is kept and state is updated</li>
-     *   <li>If metadata is the same but delays differ by more than 60 seconds, the update is kept</li>
-     * </ol>
-     *
-     * @param feedEntity the trip update to clean
-     * @return a new {@code TripUpdateDto} with duplicate stop time updates removed, or {@code null}
-     *         when neither the descriptor nor any stop-time update changed. The descriptor is always
-     *         carried through, even when unchanged, because batch mapping needs the trip id to
-     *         resolve stop sequences a feed may not publish.
-     */
+    /// Cleans the state of a trip update by removing duplicate stop time updates
+    /// and updating the trip descriptor hash if it has changed.
+    ///
+    /// This method performs deduplication by:
+    ///
+    /// 1. tracking trip descriptor changes via hash comparison;
+    /// 2. comparing each stop time update's metadata hash against the stored state;
+    /// 3. keeping the update and updating the state when the metadata differs;
+    /// 4. keeping it too when the metadata matches but the delays differ by more than 60 seconds.
+    ///
+    /// @param feedEntity the trip update to clean
+    /// @return a new {@code TripUpdateDto} with duplicate stop time updates removed, or {@code null}
+    /// when neither the descriptor nor any stop-time update changed. The descriptor is always
+    /// carried through, even when unchanged, because batch mapping needs the trip id to
+    /// resolve stop sequences a feed may not publish.
     public TripUpdateDto cleanState(TripUpdateDto feedEntity) {
         var tripDescriptor = feedEntity.tripDescriptor();
         var tripKey = tripDescriptor.id();
@@ -125,12 +120,10 @@ public class DatabaseDeduplicationService {
         return new TripUpdateDto(tripDescriptor, changedStopTimeUpdates.isEmpty() ? null : changedStopTimeUpdates);
     }
 
-    /**
-     * Identity of one stop visit inside a trip: the published sequence when there is one, otherwise
-     * the stop id. A trip that visits the same stop twice and publishes no sequence cannot be told
-     * apart from its message alone, so both visits share a key; that only costs an update, since the
-     * write itself is an idempotent upsert.
-     */
+    /// Identity of one stop visit inside a trip: the published sequence when there is one, otherwise
+    /// the stop id. A trip that visits the same stop twice and publishes no sequence cannot be told
+    /// apart from its message alone, so both visits share a key; that only costs an update, since the
+    /// write itself is an idempotent upsert.
     private static String stopIdentity(TripStopTimeUpdateDto update) {
         var stopId = update.stopId() == null ? "" : update.stopId();
         return update.stopSequence() != null ? update.stopSequence() + ":" + stopId : "stop:" + stopId;

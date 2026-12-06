@@ -17,14 +17,12 @@ import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-/**
- * Creates the Kafka topics this app produces to, at startup, when the broker does not have them
- * <p>
- * Ingest produces every topic the pipeline uses, so it owns their creation. Each topic is created
- * on its own, so one failure does not hold back the others, and an existing topic is left as it
- * is. The work runs on a virtual thread so startup never waits for the broker; a consumer that
- * starts before its topic exists simply waits for it.
- */
+/// Creates the Kafka topics this app produces to, at startup, when the broker does not have them
+///
+/// Ingest produces every topic the pipeline uses, so it owns their creation. Each topic is created
+/// on its own, so one failure does not hold back the others, and an existing topic is left as it
+/// is. The work runs on a virtual thread so startup never waits for the broker; a consumer that
+/// starts before its topic exists simply waits for it.
 @ApplicationScoped
 @Slf4j
 public class GtfsKafkaTopicBootstrap {

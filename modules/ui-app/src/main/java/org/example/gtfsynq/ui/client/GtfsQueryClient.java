@@ -34,23 +34,19 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
 import org.example.gtfsynq.ui.i18n.UiI18nProvider;
 
-/**
- * The console's only data source.
- *
- * <p>Every call is a unary gRPC request to {@code api-app}. The blocking stub is used because Vaadin
- * views need the data before rendering; Quarkus runs the servlet request on a worker thread.
- */
+/// The console's only data source.
+///
+/// Every call is a unary gRPC request to {@code api-app}. The blocking stub is used because Vaadin
+/// views need the data before rendering; Quarkus runs the servlet request on a worker thread.
 @ApplicationScoped
 public class GtfsQueryClient {
 
     private static final long DEADLINE_SECONDS = 15;
 
-    /**
-     * Deadline for the marker query. It is the heaviest call - every positioned trip in one
-     * unpaged reply - so it gets a shorter budget than the paged queries: abandoning it and
-     * retrying on the next poll is better than leaving the map waiting. The statement timeout on
-     * the API side is 15 s, so this deadline fires first and the view still gets an answer.
-     */
+    /// Deadline for the marker query. It is the heaviest call - every positioned trip in one
+    /// unpaged reply - so it gets a shorter budget than the paged queries: abandoning it and
+    /// retrying on the next poll is better than leaving the map waiting. The statement timeout on
+    /// the API side is 15 s, so this deadline fires first and the view still gets an answer.
     @ConfigProperty(name = "gtfsynq.ui.map.deadline-seconds", defaultValue = "10")
     long markerDeadlineSeconds = 10;
 
@@ -71,7 +67,7 @@ public class GtfsQueryClient {
                 () -> stub().listFeedIds(FeedIdsRequest.getDefaultInstance()).getFeedIdsList());
     }
 
-    /** Agency names, optionally limited to one feed. */
+    /// Agency names, optionally limited to one feed.
     public List<String> agencyNames(String feedId) {
         var request = AgencyNamesRequest.newBuilder();
         if (feedId != null && !feedId.isBlank()) {
@@ -179,14 +175,12 @@ public class GtfsQueryClient {
         return tripUpdates(query, true);
     }
 
-    /**
-     * One page of live trips.
-     *
-     * <p>{@code count=false} skips the exact total, which is the expensive half of a filtered page
-     * on a table holding millions of live trips. The grid asks for a page this way and reads the
-     * total from a separate one-row request, so a filter change costs one count, not one per page
-     * query.
-     */
+    /// One page of live trips.
+    ///
+    /// {@code count=false} skips the exact total, which is the expensive half of a filtered page
+    /// on a table holding millions of live trips. The grid asks for a page this way and reads the
+    /// total from a separate one-row request, so a filter change costs one count, not one per page
+    /// query.
     public PagedResult<TripUpdate> tripUpdates(PageQuery query, boolean count) {
         var request = TripUpdatesRequest.newBuilder()
                 .setSearch(query.search())
@@ -213,29 +207,27 @@ public class GtfsQueryClient {
         });
     }
 
-    /** One live trip update by id, for opening the detail pane from a map marker. */
+    /// One live trip update by id, for opening the detail pane from a map marker.
     public TripUpdate tripUpdate(long tripUpdateId) {
         return call(() -> stub().getTripUpdate(TripUpdateRequest.newBuilder()
                 .setTripUpdateId(tripUpdateId)
                 .build()));
     }
 
-    /**
-     * Every live trip that has a position, for the map; unpaged on purpose. The reply also says when
-     * the API computed the snapshot, so the view can tell how old the cached markers are.
-     */
+    /// Every live trip that has a position, for the map; unpaged on purpose. The reply also says when
+    /// the API computed the snapshot, so the view can tell how old the cached markers are.
     public TripMarkersReply tripMarkers() {
         return call(
                 () -> stub(markerDeadlineSeconds).listTripMarkers(TripMarkersRequest.getDefaultInstance()),
                 markerDeadlineSeconds);
     }
 
-    /** The deadline the map's marker query runs under, so the view can bound its loading state. */
+    /// The deadline the map's marker query runs under, so the view can bound its loading state.
     public long markerDeadlineSeconds() {
         return markerDeadlineSeconds;
     }
 
-    /** Stops of one live trip: static schedule merged with the live stop time updates. */
+    /// Stops of one live trip: static schedule merged with the live stop time updates.
     public List<StopTimeUpdate> stopTimeUpdates(long tripUpdateId) {
         var request = StopTimeUpdatesRequest.newBuilder()
                 .setTripUpdateId(tripUpdateId)
@@ -279,11 +271,9 @@ public class GtfsQueryClient {
         };
     }
 
-    /**
-     * Translates a gRPC failure. Grid data providers fetch on background threads where Vaadin has
-     * no current service or session; fall back to English there instead of throwing an
-     * {@code I18NProvider} error that masks the real gRPC status.
-     */
+    /// Translates a gRPC failure. Grid data providers fetch on background threads where Vaadin has
+    /// no current service or session; fall back to English there instead of throwing an
+    /// {@code I18NProvider} error that masks the real gRPC status.
     private String translate(String key, Object... params) {
         var session = VaadinSession.getCurrent();
         var locale = session == null ? Locale.ENGLISH : session.getLocale();

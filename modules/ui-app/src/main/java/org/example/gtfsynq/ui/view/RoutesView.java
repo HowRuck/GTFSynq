@@ -12,7 +12,7 @@ import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
-/** Static GTFS routes. */
+/// Static GTFS routes.
 @com.vaadin.flow.router.Route(value = "routes", layout = MainLayout.class)
 public class RoutesView extends VerticalLayout implements HasDynamicTitle {
 

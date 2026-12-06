@@ -12,7 +12,6 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.H4;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
@@ -33,15 +32,13 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/**
- * The detail pane of the live updates view: one trip's map and stop timeline.
- *
- * <p>A trip update only carries predictions, so the timeline marks a stop as reached once its
- * predicted time is not in the future. The most advanced reached stop is the current position and
- * is drawn with a marker on both the timeline and the map; stops after it are upcoming. Stops the
- * feed did not update are filled in from the static schedule and marked as such, so reference data
- * never looks like a live prediction.
- */
+/// The detail pane of the live updates view: one trip's map and stop timeline.
+///
+/// A trip update only carries predictions, so the timeline marks a stop as reached once its
+/// predicted time is not in the future. The most advanced reached stop is the current position and
+/// is drawn with a marker on both the timeline and the map; stops after it are upcoming. Stops the
+/// feed did not update are filled in from the static schedule and marked as such, so reference data
+/// never looks like a live prediction.
 public class TripDetailPanel extends VerticalLayout {
 
     private final H3 title = new H3();
@@ -175,7 +172,7 @@ public class TripDetailPanel extends VerticalLayout {
         setVisible(false);
     }
 
-    /** Shows the trip header and a loading state while its stop times are on the way. */
+    /// Shows the trip header and a loading state while its stop times are on the way.
     public void showLoading(TripUpdate trip) {
         setVisible(true);
         renderedTripId = Long.MIN_VALUE;
@@ -194,7 +191,7 @@ public class TripDetailPanel extends VerticalLayout {
         loading.setVisible(true);
     }
 
-    /** Shows the trip header and the failure that prevented its stop times from loading. */
+    /// Shows the trip header and the failure that prevented its stop times from loading.
     public void showError(TripUpdate trip, String message) {
         setVisible(true);
         stopsRendered = false;
@@ -213,7 +210,7 @@ public class TripDetailPanel extends VerticalLayout {
         error.setVisible(true);
     }
 
-    /** Renders the stop timeline and the map path for a loaded trip. */
+    /// Renders the stop timeline and the map path for a loaded trip.
     public void showTrip(TripUpdate trip, List<StopTimeUpdate> stops, Instant now) {
         setVisible(true);
         var changedTrip = trip.getTripUpdateId() != renderedTripId;
@@ -276,7 +273,7 @@ public class TripDetailPanel extends VerticalLayout {
         timeline.setItems(items);
     }
 
-    /** The detail pane's close button was pressed. */
+    /// The detail pane's close button was pressed.
     public Registration addCloseListener(ComponentEventListener<CloseEvent> listener) {
         return addListener(CloseEvent.class, listener);
     }
@@ -424,7 +421,7 @@ public class TripDetailPanel extends VerticalLayout {
     }
 
     private static Component marker(StopState state, StopTimeUpdate stop) {
-        Icon icon = switch (isSkipped(stop) ? StopState.SKIPPED : state) {
+        var icon = switch (isSkipped(stop) ? StopState.SKIPPED : state) {
             case REACHED -> VaadinIcon.CHECK.create();
             case CURRENT -> VaadinIcon.MAP_MARKER.create();
             case SKIPPED -> VaadinIcon.CLOSE.create();
@@ -460,10 +457,8 @@ public class TripDetailPanel extends VerticalLayout {
         return state.name().toLowerCase(Locale.ROOT);
     }
 
-    /**
-     * The most advanced stop whose predicted time is not in the future, or {@code -1} when the trip
-     * has not started or none of its stops carries a time.
-     */
+    /// The most advanced stop whose predicted time is not in the future, or {@code -1} when the trip
+    /// has not started or none of its stops carries a time.
     static int currentIndex(List<StopTimeUpdate> stops, Instant now) {
         var current = -1;
         for (var index = 0; index < stops.size(); index++) {
@@ -477,10 +472,8 @@ public class TripDetailPanel extends VerticalLayout {
         return current;
     }
 
-    /**
-     * The best available time for a stop: the live prediction, the scheduled time shifted by the
-     * reported delay, or the bare scheduled time. Some feeds only publish delays.
-     */
+    /// The best available time for a stop: the live prediction, the scheduled time shifted by the
+    /// reported delay, or the bare scheduled time. Some feeds only publish delays.
     static Instant stopInstant(StopTimeUpdate stop) {
         var arrival = instant(stop.getArrivalTime());
         if (arrival != null) {
@@ -512,7 +505,7 @@ public class TripDetailPanel extends VerticalLayout {
         return stop.hasScheduleRelationship() && "SKIPPED".equals(stop.getScheduleRelationship());
     }
 
-    /** Overlays the delay of the most advanced stop that reports one, matching the table's value. */
+    /// Overlays the delay of the most advanced stop that reports one, matching the table's value.
     private static TripUpdate withCurrentDelay(TripUpdate trip, List<StopTimeUpdate> stops) {
         for (var index = stops.size() - 1; index >= 0; index--) {
             var delay = delaySeconds(stops.get(index));
@@ -530,16 +523,14 @@ public class TripDetailPanel extends VerticalLayout {
         return stop.hasDepartureDelay() ? stop.getDepartureDelay() : null;
     }
 
-    /**
-     * One row of the stop timeline: the stop, the progress state it is rendered in, and its
-     * position in the route.
-     *
-     * <p>The index is part of the item's identity because a loop route can call at the same stop
-     * twice with the same times, and the virtual list identifies rows by item equality.
-     */
+    /// One row of the stop timeline: the stop, the progress state it is rendered in, and its
+    /// position in the route.
+    ///
+    /// The index is part of the item's identity because a loop route can call at the same stop
+    /// twice with the same times, and the virtual list identifies rows by item equality.
     private record TimelineStop(int index, StopTimeUpdate stop, StopState state, boolean last) {}
 
-    /** Number of stop rows the timeline is rendering; the tests read this instead of the DOM. */
+    /// Number of stop rows the timeline is rendering; the tests read this instead of the DOM.
     @SuppressWarnings("unchecked")
     int timelineStopCount() {
         return ((ListDataProvider<TimelineStop>) timeline.getDataProvider())
@@ -554,7 +545,7 @@ public class TripDetailPanel extends VerticalLayout {
         SKIPPED
     }
 
-    /** Fired when the user closes the detail pane. */
+    /// Fired when the user closes the detail pane.
     public static class CloseEvent extends ComponentEvent<TripDetailPanel> {
 
         public CloseEvent(TripDetailPanel source, boolean fromClient) {

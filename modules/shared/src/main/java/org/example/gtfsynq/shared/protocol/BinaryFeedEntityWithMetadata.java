@@ -4,21 +4,17 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Objects;
 
-/**
- * Typed wrapper for a raw GTFS-RT entity payload plus metadata.
- *
- * <p>
- * Layout used by {@link #encode()} and {@link #decode(byte[])}:
- * <br>
- * [int payloadLength][payload bytes][long type][long ts]
- */
+/// Typed wrapper for a raw GTFS-RT entity payload plus metadata.
+///
+///
+/// Layout used by {@link #encode()} and {@link #decode(byte[])}:
+///
+/// [int payloadLength][payload bytes][long type][long ts]
 public record BinaryFeedEntityWithMetadata(byte[] bytes, long type, long ts) {
 
-    /**
-     * Encodes this record into a byte array.
-     *
-     * @return encoded payload
-     */
+    /// Encodes this record into a byte array.
+    ///
+    /// @return encoded payload
     public byte[] encode() {
         var payloadLength = bytes != null ? bytes.length : 0;
 
@@ -36,12 +32,10 @@ public record BinaryFeedEntityWithMetadata(byte[] bytes, long type, long ts) {
         return buffer.array();
     }
 
-    /**
-     * Decodes a byte array back into a typed payload wrapper.
-     *
-     * @param data encoded payload
-     * @return decoded record
-     */
+    /// Decodes a byte array back into a typed payload wrapper.
+    ///
+    /// @param data encoded payload
+    /// @return decoded record
     public static BinaryFeedEntityWithMetadata decode(byte[] data) {
         if (data == null || data.length < Integer.BYTES + Long.BYTES + Long.BYTES) {
             throw new IllegalArgumentException(
@@ -53,9 +47,9 @@ public record BinaryFeedEntityWithMetadata(byte[] bytes, long type, long ts) {
 
         var remainingNeeded = payloadLength + Long.BYTES + Long.BYTES;
         if (buffer.remaining() < remainingNeeded) {
-            throw new IllegalArgumentException(String.format(
-                    "Payload too short. Need %d more bytes, have %d. payloadLength=%d, totalSize=%d",
-                    remainingNeeded, buffer.remaining(), payloadLength, data.length));
+            throw new IllegalArgumentException(
+                    "Payload too short. Need %d more bytes, have %d. payloadLength=%d, totalSize=%d"
+                            .formatted(remainingNeeded, buffer.remaining(), payloadLength, data.length));
         }
 
         var bytes = new byte[payloadLength];

@@ -15,23 +15,19 @@ import java.util.function.Function;
 import org.example.gtfsynq.ui.client.DataAccessException;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 
-/**
- * Reusable filter controls for the table views.
- *
- * <p>Every filter uses the small variant, including the ones the live table places inside its
- * header row, so the controls above and inside the tables share one height and font size.
- */
+/// Reusable filter controls for the table views.
+///
+/// Every filter uses the small variant, including the ones the live table places inside its
+/// header row, so the controls above and inside the tables share one height and font size.
 public final class Filters {
 
-    /**
-     * GTFS route types the translations cover. Extended route types (100+) are valid but have no
-     * label here, so callers fall back to the numeric code for those.
-     */
+    /// GTFS route types the translations cover. Extended route types (100+) are valid but have no
+    /// label here, so callers fall back to the numeric code for those.
     public static final List<Integer> ROUTE_TYPES = List.of(0, 1, 2, 3, 4, 5, 6, 7, 11, 12);
 
     private Filters() {}
 
-    /** Feed selector; an empty value means "all feeds". */
+    /// Feed selector; an empty value means "all feeds".
     public static ComboBox<String> feed(GtfsQueryClient client, String placeholder, Consumer<String> onChange) {
         var feed = new ComboBox<String>();
         feed.setPlaceholder(placeholder);
@@ -58,7 +54,7 @@ public final class Filters {
         return feed;
     }
 
-    /** Agency selector; an empty value means "all agencies". */
+    /// Agency selector; an empty value means "all agencies".
     public static ComboBox<String> agency(GtfsQueryClient client, String placeholder, Consumer<String> onChange) {
         var agency = new ComboBox<String>();
         agency.setPlaceholder(placeholder);
@@ -97,7 +93,7 @@ public final class Filters {
         return search;
     }
 
-    /** GTFS route-type selector; values match the numeric route_type feed field. */
+    /// GTFS route-type selector; values match the numeric route_type feed field.
     public static ComboBox<Integer> routeType(
             String placeholder, Function<Integer, String> label, Consumer<Integer> onChange) {
         var options = new LinkedHashMap<Integer, String>();
@@ -107,7 +103,7 @@ public final class Filters {
         return select(placeholder, "12rem", options, onChange);
     }
 
-    /** GTFS direction-id selector; 0 and 1 are the only standard values. */
+    /// GTFS direction-id selector; 0 and 1 are the only standard values.
     public static ComboBox<Integer> direction(
             String placeholder, Function<Integer, String> label, Consumer<Integer> onChange) {
         var options = new LinkedHashMap<Integer, String>();
@@ -117,7 +113,7 @@ public final class Filters {
         return select(placeholder, "10rem", options, onChange);
     }
 
-    /** GTFS location-type selector: stop, station, entrance, node or boarding area. */
+    /// GTFS location-type selector: stop, station, entrance, node or boarding area.
     public static ComboBox<Integer> locationType(
             String placeholder, Function<Integer, String> label, Consumer<Integer> onChange) {
         var options = new LinkedHashMap<Integer, String>();
@@ -127,7 +123,7 @@ public final class Filters {
         return select(placeholder, "13rem", options, onChange);
     }
 
-    /** Feed kind selector: static or realtime; an empty value means both. */
+    /// Feed kind selector: static or realtime; an empty value means both.
     public static ComboBox<String> kind(String placeholder, Function<String, String> label, Consumer<String> onChange) {
         var options = new LinkedHashMap<String, String>();
         for (var kind : List.of("static", "realtime")) {

@@ -16,22 +16,18 @@ import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
 
-/**
- * Kafka producer for GTFS trip updates
- */
+/// Kafka producer for GTFS trip updates
 @ApplicationScoped
 @Slf4j
 public class GtfsKafkaProducer {
 
-    /**
-     * Writes the W3C trace context into record headers so downstream consumers
-     * (e.g. {@code store-app}'s {@code @Incoming} listener) join this trace rather
-     * than starting a detached root span.
-     *
-     * <p>{@link TextMapSetter#set} declares its carrier nullable, so a null carrier is
-     * part of the contract and has to be tolerated; with no record there is nowhere to
-     * put the field, and the context is dropped rather than failing the send.
-     */
+    /// Writes the W3C trace context into record headers so downstream consumers
+    /// (e.g. {@code store-app}'s {@code @Incoming} listener) join this trace rather
+    /// than starting a detached root span.
+    ///
+    /// {@link TextMapSetter#set} declares its carrier nullable, so a null carrier is
+    /// part of the contract and has to be tolerated; with no record there is nowhere to
+    /// put the field, and the context is dropped rather than failing the send.
     private static final TextMapSetter<Headers> HEADER_SETTER = (headers, key, value) -> {
         if (headers == null) {
             return;
@@ -39,14 +35,10 @@ public class GtfsKafkaProducer {
         headers.add(key, value.getBytes(StandardCharsets.UTF_8));
     };
 
-    /**
-     * Kafka producer for sending messages
-     */
+    /// Kafka producer for sending messages
     private final KafkaProducer<String, byte[]> kafka;
 
-    /**
-     * Kafka topic to send messages to
-     */
+    /// Kafka topic to send messages to
     private final String topic;
 
     private final OpenTelemetry openTelemetry;
@@ -60,12 +52,10 @@ public class GtfsKafkaProducer {
         this.openTelemetry = openTelemetry;
     }
 
-    /**
-     * Sends a batch of trip updates to Kafka.
-     *
-     * @param feedId the feed ID
-     * @param entities the entities to send
-     */
+    /// Sends a batch of trip updates to Kafka.
+    ///
+    /// @param feedId the feed ID
+    /// @param entities the entities to send
     @WithSpan
     public void sendTripUpdates(String feedId, List<BinaryFeedEntityWithMetadata> entities) {
         var startTime = System.currentTimeMillis();
@@ -91,12 +81,10 @@ public class GtfsKafkaProducer {
         log.debug("Sent {} trip updates to Kafka in {}ms", entities.size(), endTime - startTime);
     }
 
-    /**
-     * Send a GTFS trip update to Kafka
-     *
-     * @param id ID of the trip update
-     * @param entity The GTFS trip update entity
-     */
+    /// Send a GTFS trip update to Kafka
+    ///
+    /// @param id ID of the trip update
+    /// @param entity The GTFS trip update entity
     public void send(String id, GtfsRealtime.FeedEntity entity) {
         // KafkaProducer#send(String, K, V) was removed in Kafka 4.
         kafka.send(new ProducerRecord<>(topic, id, entity.toByteArray()));

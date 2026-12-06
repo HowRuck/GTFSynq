@@ -5,24 +5,20 @@ import java.util.List;
 import java.util.TreeMap;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 
-/**
- * Merges a trip's static schedule with its live stop time updates, keyed by stop sequence.
- *
- * <p>Doing this in Java instead of SQL keeps both queries simple (and index-friendly) and makes the
- * merge rules explicit: schedule rows provide the stop list and scheduled times, live rows overlay
- * every value they carry, and live-only stops (e.g. ADDED stops) are appended in sequence order.
- * Delays are not derived here: the sink stores the effective delay when it writes the row, and the
- * live query reads it back as the stop's arrival and departure delay.
- */
+/// Merges a trip's static schedule with its live stop time updates, keyed by stop sequence.
+///
+/// Doing this in Java instead of SQL keeps both queries simple (and index-friendly) and makes the
+/// merge rules explicit: schedule rows provide the stop list and scheduled times, live rows overlay
+/// every value they carry, and live-only stops (e.g. ADDED stops) are appended in sequence order.
+/// Delays are not derived here: the sink stores the effective delay when it writes the row, and the
+/// live query reads it back as the stop's arrival and departure delay.
 final class TripStopMerge {
 
     private TripStopMerge() {}
 
-    /**
-     * @param schedule stops from {@code static_stop_times}; {@code realtime == false}
-     * @param live     rows from {@code rt_stop_time_updates_hot}; {@code realtime == true}
-     * @return one row per stop sequence, ordered ascending
-     */
+    /// @param schedule stops from {@code static_stop_times}; {@code realtime == false}
+    /// @param live     rows from {@code rt_stop_time_updates_hot}; {@code realtime == true}
+    /// @return one row per stop sequence, ordered ascending
     static List<StopTimeUpdateDto> merge(List<StopTimeUpdateDto> schedule, List<StopTimeUpdateDto> live) {
         var bySequence = new TreeMap<Integer, StopTimeUpdateDto>();
         for (var stop : schedule) {
@@ -34,7 +30,7 @@ final class TripStopMerge {
         return new ArrayList<>(bySequence.values());
     }
 
-    /** Live values win where present; schedule values fill the gaps. */
+    /// Live values win where present; schedule values fill the gaps.
     private static StopTimeUpdateDto overlay(StopTimeUpdateDto schedule, StopTimeUpdateDto live) {
         var arrivalTime = coalesce(live.arrivalTime(), schedule == null ? null : schedule.arrivalTime());
         var scheduledArrival =

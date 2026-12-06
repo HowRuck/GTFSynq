@@ -9,13 +9,11 @@ import lombok.RequiredArgsConstructor;
 import org.example.gtfsynq.shared.protocol.FeedPolled;
 import org.example.gtfsynq.shared.protocol.PollStatus;
 
-/**
- * Persistence for the polling state of static and realtime feeds, one row per kind, feed and URL.
- *
- * <p>Validators and size only change on a poll that actually reached the origin: a failed poll
- * keeps the last known ones and only moves the status and poll time. An older event never
- * overwrites a newer row.
- */
+/// Persistence for the polling state of static and realtime feeds, one row per kind, feed and URL.
+///
+/// Validators and size only change on a poll that actually reached the origin: a failed poll
+/// keeps the last known ones and only moves the status and poll time. An older event never
+/// overwrites a newer row.
 @ApplicationScoped
 @RequiredArgsConstructor
 public class FeedPollStateRepository {
@@ -39,11 +37,9 @@ public class FeedPollStateRepository {
 
     private final DataSource dataSource;
 
-    /**
-     * Records the outcome of a poll.
-     *
-     * @param event poll outcome from the ingest app
-     */
+    /// Records the outcome of a poll.
+    ///
+    /// @param event poll outcome from the ingest app
     public void upsert(FeedPolled event) {
         var status = event.getStatus();
         statusName(event);

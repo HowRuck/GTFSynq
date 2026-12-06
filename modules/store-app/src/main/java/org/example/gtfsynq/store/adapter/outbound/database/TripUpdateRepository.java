@@ -15,12 +15,10 @@ import lombok.RequiredArgsConstructor;
 import org.example.gtfsynq.shared.model.dto.TripDescriptorDto;
 import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 
-/**
- * High-throughput persistence for GTFS-RT TripUpdate entities.
- *
- * <p>This class executes pre-shaped batches and does no row-shaping of its own; the "latest wins"
- * collapsing required by the batch rewrite is applied upstream by {@link TripUpdateBatchMapper}.
- */
+/// High-throughput persistence for GTFS-RT TripUpdate entities.
+///
+/// This class executes pre-shaped batches and does no row-shaping of its own; the "latest wins"
+/// collapsing required by the batch rewrite is applied upstream by {@link TripUpdateBatchMapper}.
 @ApplicationScoped
 @RequiredArgsConstructor
 public class TripUpdateRepository {
@@ -127,14 +125,12 @@ public class TripUpdateRepository {
             last_seen_at = NOW()
         """;
 
-    /**
-     * When a stop's event happens, for the hot stop rows aliased {@code s}: the time the sink
-     * stored (the published one, else the static plan shifted by the delay), then the feed's own
-     * scheduled columns. {@code NULL} means the row says nothing about time.
-     *
-     * <p>Kept identical to the expression the api-app used to apply at read time, so moving the
-     * derivation to write time cannot change which stop counts as reached.
-     */
+    /// When a stop's event happens, for the hot stop rows aliased {@code s}: the time the sink
+    /// stored (the published one, else the static plan shifted by the delay), then the feed's own
+    /// scheduled columns. {@code NULL} means the row says nothing about time.
+    ///
+    /// Kept identical to the expression the api-app used to apply at read time, so moving the
+    /// derivation to write time cannot change which stop counts as reached.
     private static final String STOP_EVENT_TIME = """
         COALESCE(
             s.effective_arrival_time,
@@ -147,33 +143,27 @@ public class TripUpdateRepository {
             s.scheduled_departure_time)\
         """;
 
-    /**
-     * Drops the latest-stop rows for the trips this batch touched. Paired with
-     * {@link #INSERT_LATEST_STOPS_SQL} as a delete-then-insert so that a trip which no longer has
-     * any reached stop - every stop sequence invalidated by a newer static revision - loses its
-     * marker instead of keeping a stale one.
-     */
+    /// Drops the latest-stop rows for the trips this batch touched. Paired with
+    /// {@link #INSERT_LATEST_STOPS_SQL} as a delete-then-insert so that a trip which no longer has
+    /// any reached stop - every stop sequence invalidated by a newer static revision - loses its
+    /// marker instead of keeping a stale one.
     private static final String DELETE_LATEST_STOPS_SQL = """
         DELETE FROM rt_trip_latest_stop
         WHERE trip_update_id = ANY(?::bigint[])
         """;
 
-    /**
-     * Rebuilds the latest reached stop for the trips this batch touched, so the live map reads one
-     * row per trip instead of re-deriving it on every refresh.
-     *
-     * <p>The two derived values match what the marker query used to compute per request:
-     * <ul>
-     *   <li>{@code stop_time} is the reached stop's event time;
-     *   <li>{@code delay_seconds} is that stop's own delay, else the highest stop sequence that
-     *       reports a delay - the lowest sequence is often a stale value for a stop the trip has
-     *       already passed.
-     * </ul>
-     *
-     * <p>A stop sequence that no longer exists in the trip's static schedule is skipped, the same
-     * guard the read path applied: an older static revision can leave a sequence behind that the
-     * current one has dropped.
-     */
+    /// Rebuilds the latest reached stop for the trips this batch touched, so the live map reads one
+    /// row per trip instead of re-deriving it on every refresh.
+    ///
+    /// The two derived values match what the marker query used to compute per request:
+    /// - {@code stop_time} is the reached stop's event time;
+    /// - {@code delay_seconds} is that stop's own delay, else the highest stop sequence that
+    /// reports a delay - the lowest sequence is often a stale value for a stop the trip has
+    /// already passed.
+    ///
+    /// A stop sequence that no longer exists in the trip's static schedule is skipped, the same
+    /// guard the read path applied: an older static revision can leave a sequence behind that the
+    /// current one has dropped.
     private static final String INSERT_LATEST_STOPS_SQL = """
         INSERT INTO rt_trip_latest_stop (
             trip_update_id,
@@ -231,16 +221,14 @@ public class TripUpdateRepository {
 
     private final DataSource dataSource;
 
-    /**
-     * Persists one shaped batch using a single pooled connection.
-     *
-     * <p>Sharing one connection across the descriptor, history, and hot-table writes avoids a pool
-     * checkout per statement and keeps the whole write in a single database transaction when the
-     * caller runs inside one.
-     *
-     * @param rows the row streams to write, as produced by {@link TripUpdateBatchMapper}
-     * @return per-phase DB timings for metrics
-     */
+    /// Persists one shaped batch using a single pooled connection.
+    ///
+    /// Sharing one connection across the descriptor, history, and hot-table writes avoids a pool
+    /// checkout per statement and keeps the whole write in a single database transaction when the
+    /// caller runs inside one.
+    ///
+    /// @param rows the row streams to write, as produced by {@link TripUpdateBatchMapper}
+    /// @return per-phase DB timings for metrics
     public FlushTimings write(TripUpdateRows rows) {
         if (rows.isEmpty()) {
             return new FlushTimings(0, 0, 0, 0, 0);
@@ -282,16 +270,14 @@ public class TripUpdateRepository {
         }
     }
 
-    /**
-     * Rebuilds {@code rt_trip_latest_stop} for the trips this batch touched.
-     *
-     * <p>Both statements run on the batch's own connection, so the rebuild stays in whatever
-     * transaction the caller opened and never checks out a second connection. The trips are
-     * deduplicated because a batch carries one stop row per (trip, sequence), not per trip.
-     *
-     * @param connection the connection the batch is being written on
-     * @param rows       the batch, whose hot stop rows name the trips to rebuild
-     */
+    /// Rebuilds {@code rt_trip_latest_stop} for the trips this batch touched.
+    ///
+    /// Both statements run on the batch's own connection, so the rebuild stays in whatever
+    /// transaction the caller opened and never checks out a second connection. The trips are
+    /// deduplicated because a batch carries one stop row per (trip, sequence), not per trip.
+    ///
+    /// @param connection the connection the batch is being written on
+    /// @param rows       the batch, whose hot stop rows name the trips to rebuild
     private void refreshLatestStops(Connection connection, TripUpdateRows rows) throws SQLException {
         var tripUpdateIds = rows.hotStopTimes().stream()
                 .map(TripStopTimeUpdateDto::tripKey)
@@ -316,18 +302,16 @@ public class TripUpdateRepository {
         }
     }
 
-    /**
-     * Drops the derived latest-stop rows of one feed, for when its static schedule has been
-     * replaced.
-     *
-     * <p>Each row carries a reached stop that was validated against the static revision current at
-     * the time. A sequence the new revision no longer contains would otherwise keep a marker
-     * pointing at a stop the trip no longer visits, so the rows are dropped and rebuilt by the
-     * next update of each trip - for a live trip, its next feed poll.
-     *
-     * @param feedId the feed whose static revision was just rewritten
-     * @return how many rows were dropped
-     */
+    /// Drops the derived latest-stop rows of one feed, for when its static schedule has been
+    /// replaced.
+    ///
+    /// Each row carries a reached stop that was validated against the static revision current at
+    /// the time. A sequence the new revision no longer contains would otherwise keep a marker
+    /// pointing at a stop the trip no longer visits, so the rows are dropped and rebuilt by the
+    /// next update of each trip - for a live trip, its next feed poll.
+    ///
+    /// @param feedId the feed whose static revision was just rewritten
+    /// @return how many rows were dropped
     public int deleteLatestStopsByFeed(String feedId) {
         var sql = """
             DELETE FROM rt_trip_latest_stop
@@ -335,7 +319,7 @@ public class TripUpdateRepository {
             """;
 
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+                var preparedStatement = connection.prepareStatement(sql)) {
             preparedStatement.setObject(1, feedId, Types.OTHER);
             return preparedStatement.executeUpdate();
         } catch (SQLException e) {
@@ -350,7 +334,7 @@ public class TripUpdateRepository {
             """;
 
         try (Connection connection = dataSource.getConnection();
-                PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+                var preparedStatement = connection.prepareStatement(sql)) {
             preparedStatement.setObject(1, lastSeenAt);
             return preparedStatement.executeUpdate();
         } catch (SQLException e) {
@@ -378,13 +362,11 @@ public class TripUpdateRepository {
         preparedStatement.setTimestamp(9, Timestamp.from(descriptor.feedTs()));
     }
 
-    /**
-     * Binds TripStopTimeUpdateDto parameters to a prepared statement
-     *
-     * @param preparedStatement the prepared statement
-     * @param update            the trip stop time update DTO
-     * @throws SQLException if a database access error occurs
-     */
+    /// Binds TripStopTimeUpdateDto parameters to a prepared statement
+    ///
+    /// @param preparedStatement the prepared statement
+    /// @param update            the trip stop time update DTO
+    /// @throws SQLException if a database access error occurs
     private void bindStopTimeUpdateParameters(PreparedStatement preparedStatement, TripStopTimeUpdateDto update)
             throws SQLException {
 
@@ -450,9 +432,7 @@ public class TripUpdateRepository {
         void bind(PreparedStatement preparedStatement, T item) throws SQLException;
     }
 
-    /**
-     * Per-phase database timings for one {@link #write} call, in nanoseconds.
-     */
+    /// Per-phase database timings for one {@link #write} call, in nanoseconds.
     public record FlushTimings(
             long descriptorsNanos,
             long stopTimesNanos,

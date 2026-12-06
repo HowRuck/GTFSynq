@@ -11,16 +11,14 @@ import org.example.gtfsynq.shared.persistence.OffHeapFileScribe;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapHashStore;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
 
-/**
- * Wires the off-heap dedup state store for the ingest app and drives its periodic
- * maintenance. Declared here rather than in the shared module so that only apps that
- * actually use the store pay for it, and so the shared module stays framework-free.
- * <p>
- * The store is constructed eagerly, bound to the Micrometer registry when one is present,
- * and then initialised. The five scheduled tasks that refresh the cached minute, auto-tune
- * the table, print the load percentage, purge retired arenas and write the state dump all
- * live here because the shared classes carry no scheduling annotations of their own.
- */
+/// Wires the off-heap dedup state store for the ingest app and drives its periodic
+/// maintenance. Declared here rather than in the shared module so that only apps that
+/// actually use the store pay for it, and so the shared module stays framework-free.
+///
+/// The store is constructed eagerly, bound to the Micrometer registry when one is present,
+/// and then initialised. The five scheduled tasks that refresh the cached minute, auto-tune
+/// the table, print the load percentage, purge retired arenas and write the state dump all
+/// live here because the shared classes carry no scheduling annotations of their own.
 @Singleton
 public class OffHeapStateConfig {
 
@@ -61,41 +59,31 @@ public class OffHeapStateConfig {
         return store;
     }
 
-    /**
-     * Refreshes the cached current minute.
-     */
+    /// Refreshes the cached current minute.
     @Scheduled(every = "60s")
     public void tickMinute() {
         store.tickMinute();
     }
 
-    /**
-     * Runs the periodic maintenance resize scan.
-     */
+    /// Runs the periodic maintenance resize scan.
     @Scheduled(every = "60s")
     public void autoTune() {
         store.autoTune();
     }
 
-    /**
-     * Logs the current store load percentage.
-     */
+    /// Logs the current store load percentage.
     @Scheduled(every = "60s")
     public void printLoadPercentage() {
         store.printLoadPercentage();
     }
 
-    /**
-     * Frees arenas that were retired at least a minute ago.
-     */
+    /// Frees arenas that were retired at least a minute ago.
     @Scheduled(every = "60s")
     public void purgeRetiredArenas() {
         table.purgeRetiredArenas();
     }
 
-    /**
-     * Writes the periodic state dump through the scribe.
-     */
+    /// Writes the periodic state dump through the scribe.
     @Scheduled(every = "60s")
     public void backup() {
         table.backup();

@@ -5,32 +5,30 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Detects a decreasing {@code stop_sequence} within a trip while streaming {@code stop_times.txt}.
- *
- * <p>Correctly built feeds group the rows of a trip together, and consecutive <em>runs</em> of trip
- * ids are therefore strictly increasing. That makes the common case O(1) to check: compare against
- * the previous row while the trip is unchanged. If a run transition goes backwards, the file is not
- * grouped and a single running cursor would silently miss decreases, so the check escalates once to
- * per-trip bookkeeping.
- *
- * <p>Escalation is sound because every row seen before it belonged to a contiguous run: nothing was
- * compared under a wrong assumption, and the runs closed so far are replayed into the per-trip map
- * from a small ring buffer, so a trip that reappears after escalating is still compared against its
- * true last sequence. The buffer bounds what can be replayed; a malformed file interleaving more
- * than {@link #RECENT_RUNS} distinct runs loses comparisons only for trips last seen before that
- * window.
- *
- * <p>Per-trip state is capped at {@code maxTrackedTrips} so an adversarial feed cannot exhaust
- * memory; on breach the check keeps running for the trips already tracked and reports {@link
- * #complete()} as {@code false}.
- */
+/// Detects a decreasing {@code stop_sequence} within a trip while streaming {@code stop_times.txt}.
+///
+/// Correctly built feeds group the rows of a trip together, and consecutive *runs* of trip
+/// ids are therefore strictly increasing. That makes the common case O(1) to check: compare against
+/// the previous row while the trip is unchanged. If a run transition goes backwards, the file is not
+/// grouped and a single running cursor would silently miss decreases, so the check escalates once to
+/// per-trip bookkeeping.
+///
+/// Escalation is sound because every row seen before it belonged to a contiguous run: nothing was
+/// compared under a wrong assumption, and the runs closed so far are replayed into the per-trip map
+/// from a small ring buffer, so a trip that reappears after escalating is still compared against its
+/// true last sequence. The buffer bounds what can be replayed; a malformed file interleaving more
+/// than {@link #RECENT_RUNS} distinct runs loses comparisons only for trips last seen before that
+/// window.
+///
+/// Per-trip state is capped at {@code maxTrackedTrips} so an adversarial feed cannot exhaust
+/// memory; on breach the check keeps running for the trips already tracked and reports {@link
+/// #complete()} as {@code false}.
 final class StopSequenceCheck {
 
-    /** Default cap on distinct trips tracked in the escalated mode. */
+    /// Default cap on distinct trips tracked in the escalated mode.
     static final int DEFAULT_MAX_TRACKED_TRIPS = 2_000_000;
 
-    /** How many closed runs are remembered so escalation can replay them into the per-trip map. */
+    /// How many closed runs are remembered so escalation can replay them into the per-trip map.
     private static final int RECENT_RUNS = 1024;
 
     private final int maxTrackedTrips;
@@ -49,26 +47,24 @@ final class StopSequenceCheck {
         this.maxTrackedTrips = maxTrackedTrips;
     }
 
-    /** Whether every row was compared against its trip's previous sequence. */
+    /// Whether every row was compared against its trip's previous sequence.
     boolean complete() {
         return complete;
     }
 
-    /**
-     * Records one {@code stop_times} row.
-     *
-     * @param tripId trip the row belongs to, never {@code null}
-     * @param stopSequence parsed {@code stop_sequence}, never negative in well-formed rows
-     * @return {@code true} when the sequence is below the previous one seen for the same trip
-     */
+    /// Records one {@code stop_times} row.
+    ///
+    /// @param tripId trip the row belongs to, never {@code null}
+    /// @param stopSequence parsed {@code stop_sequence}, never negative in well-formed rows
+    /// @return {@code true} when the sequence is below the previous one seen for the same trip
     boolean outOfOrder(String tripId, long stopSequence) {
         return lastSequenceByTrip == null ? groupedCheck(tripId, stopSequence) : perTripCheck(tripId, stopSequence);
     }
 
-    /** O(1) path: compare within the current run, escalate if run transitions go backwards. */
+    /// O(1) path: compare within the current run, escalate if run transitions go backwards.
     private boolean groupedCheck(String tripId, long stopSequence) {
         if (tripId.equals(runTripId)) {
-            boolean decreased = stopSequence < runLastSequence;
+            var decreased = stopSequence < runLastSequence;
             runLastSequence = stopSequence;
             return decreased;
         }
@@ -89,7 +85,7 @@ final class StopSequenceCheck {
         return false;
     }
 
-    /** Fallback path once the file proved not to be grouped. */
+    /// Fallback path once the file proved not to be grouped.
     private boolean perTripCheck(String tripId, long stopSequence) {
         var previous = lastSequenceByTrip.get(tripId);
         if (previous == null) {

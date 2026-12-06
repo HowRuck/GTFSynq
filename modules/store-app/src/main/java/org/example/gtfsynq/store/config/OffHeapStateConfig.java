@@ -12,11 +12,9 @@ import org.example.gtfsynq.shared.persistence.OffHeapFileScribe;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapHashStore;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
 
-/**
- * Wires the off-heap dedup state store for the store app. Declared here rather
- * than in the shared module so that only apps that actually use the store pay
- * for it, and so the shared module stays free of framework auto-configuration.
- */
+/// Wires the off-heap dedup state store for the store app. Declared here rather
+/// than in the shared module so that only apps that actually use the store pay
+/// for it, and so the shared module stays free of framework auto-configuration.
 @Singleton
 public class OffHeapStateConfig {
 

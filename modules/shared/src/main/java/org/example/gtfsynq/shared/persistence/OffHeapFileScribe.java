@@ -11,30 +11,24 @@ import java.nio.file.StandardOpenOption;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
 
-/**
- * Saves and loads {@link OffHeapLongTable} state to/from a file.
- *
- * <p>
- * The dump format is a 16-byte header (magic + capacity in slots) followed by
- * the raw off-heap memory, so a resized table can be restored correctly.
- */
+/// Saves and loads {@link OffHeapLongTable} state to/from a file.
+///
+///
+/// The dump format is a 16-byte header (magic + capacity in slots) followed by
+/// the raw off-heap memory, so a resized table can be restored correctly.
 @Slf4j
 public class OffHeapFileScribe {
 
     private static final long MAGIC = 0x47544653594E5101L;
     private static final int HEADER_SIZE = Long.BYTES * 2;
 
-    /**
-     * Transfer chunk size. {@code MemorySegment.asByteBuffer()} is limited to
-     * {@link Integer#MAX_VALUE} bytes, which the table can exceed at max
-     * capacity (2^26 slots x 32 bytes = 2^31 bytes), so large segments are
-     * transferred in slices.
-     */
+    /// Transfer chunk size. {@code MemorySegment.asByteBuffer()} is limited to
+    /// {@link Integer#MAX_VALUE} bytes, which the table can exceed at max
+    /// capacity (2^26 slots x 32 bytes = 2^31 bytes), so large segments are
+    /// transferred in slices.
     private static final long CHUNK_BYTES = 64L * 1024 * 1024;
 
-    /**
-     * The path to the file where state is saved/loaded.
-     */
+    /// The path to the file where state is saved/loaded.
     private final Path savePath;
 
     public OffHeapFileScribe(String path) {
@@ -42,11 +36,9 @@ public class OffHeapFileScribe {
         log.info("State Scribe initialized with path: {}", this.savePath.toAbsolutePath());
     }
 
-    /**
-     * Dumps the state of the given {@link OffHeapLongTable} to the save path
-     *
-     * @param table the table to dump
-     */
+    /// Dumps the state of the given {@link OffHeapLongTable} to the save path
+    ///
+    /// @param table the table to dump
     public void dump(OffHeapLongTable table) {
         var start = System.currentTimeMillis();
 
@@ -97,11 +89,9 @@ public class OffHeapFileScribe {
         log.info("State of {} slots dumped to {} in {}ms", capacity, savePath, System.currentTimeMillis() - start);
     }
 
-    /**
-     * Loads the state of the given {@link OffHeapLongTable} from the save path
-     *
-     * @param table the table to load
-     */
+    /// Loads the state of the given {@link OffHeapLongTable} from the save path
+    ///
+    /// @param table the table to load
     public void load(OffHeapLongTable table) {
         if (!Files.exists(savePath)) return;
 
@@ -149,7 +139,7 @@ public class OffHeapFileScribe {
 
     private static void writeFully(FileChannel channel, ByteBuffer buffer) throws IOException {
         while (buffer.hasRemaining()) {
-            int written = channel.write(buffer);
+            var written = channel.write(buffer);
             if (written < 0) {
                 throw new IOException("Unexpected end of channel while writing state file");
             }

@@ -36,7 +36,7 @@ public class GtfsSinkMetrics {
 
     private final ConcurrentMap<DelayKey, Counter> delayCounters = new ConcurrentHashMap<>();
 
-    /** Where a stored delay came from; {@code NONE} rows have no delay to aggregate. */
+    /// Where a stored delay came from; {@code NONE} rows have no delay to aggregate.
     private enum DelaySource {
         PUBLISHED,
         DERIVED,
@@ -131,17 +131,15 @@ public class GtfsSinkMetrics {
         droppedDuplicatesCounter.increment();
     }
 
-    /** Records updates dropped because the database rejected them as invalid. */
+    /// Records updates dropped because the database rejected them as invalid.
     public void recordDroppedRejected(long count) {
         if (count > 0) {
             droppedRejectedCounter.increment(count);
         }
     }
 
-    /**
-     * Counts the stored stop-time rows by where their delay came from, so a feed that cannot be tied
-     * to the static schedule shows up as a growing {@code none} share.
-     */
+    /// Counts the stored stop-time rows by where their delay came from, so a feed that cannot be tied
+    /// to the static schedule shows up as a growing {@code none} share.
     public void recordDelaySources(Collection<TripStopTimeUpdateDto> stopTimes) {
         var tally = new HashMap<DelayKey, Long>();
         for (var row : stopTimes) {

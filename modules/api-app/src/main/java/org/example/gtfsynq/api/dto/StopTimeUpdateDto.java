@@ -2,7 +2,7 @@ package org.example.gtfsynq.api.dto;
 
 import java.time.OffsetDateTime;
 
-/** One current stop time update of a live trip. */
+/// One current stop time update of a live trip.
 public record StopTimeUpdateDto(
         long tripUpdateId,
         int stopSequence,

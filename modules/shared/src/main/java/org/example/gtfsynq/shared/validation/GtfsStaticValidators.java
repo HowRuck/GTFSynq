@@ -15,20 +15,18 @@ import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopTimeRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.TripRow;
 
-/**
- * Row-local YAVI validators for the validated GTFS static files.
- *
- * <p>Rules follow the GTFS Schedule Reference for presence, type and range (the errors a feed
- * cannot legally ship), cross-checked against the MobilityData canonical validator's {@code
- * invalid_*}, {@code missing_required_*} and {@code duplicate_key} notices. Enumeration members
- * that the reference marks optional-but-closed are enforced; purely cosmetic notices are not.
- *
- * <p>Validators are static and thread-safe, allocate nothing per row, and are built once at class
- * initialization. YAVI accumulates violations rather than failing fast, and it treats a {@code null}
- * value as valid without calling the predicate ({@code NullAs.VALID}), so an absent optional cell
- * passes on its own: no predicate here guards against {@code null}, it only has to handle the value
- * YAVI passes it.
- */
+/// Row-local YAVI validators for the validated GTFS static files.
+///
+/// Rules follow the GTFS Schedule Reference for presence, type and range (the errors a feed
+/// cannot legally ship), cross-checked against the MobilityData canonical validator's {@code
+/// invalid_*}, {@code missing_required_*} and {@code duplicate_key} notices. Enumeration members
+/// that the reference marks optional-but-closed are enforced; purely cosmetic notices are not.
+///
+/// Validators are static and thread-safe, allocate nothing per row, and are built once at class
+/// initialization. YAVI accumulates violations rather than failing fast, and it treats a {@code null}
+/// value as valid without calling the predicate ({@code NullAs.VALID}), so an absent optional cell
+/// passes on its own: no predicate here guards against {@code null}, it only has to handle the value
+/// YAVI passes it.
 public final class GtfsStaticValidators {
 
     private GtfsStaticValidators() {}
@@ -214,13 +212,11 @@ public final class GtfsStaticValidators {
             ._string(StopTimeRow::timepoint, "timepoint", c -> oneOf(c, TIMEPOINTS))
             .build();
 
-    /**
-     * Applies a predicate to present cells only, so an absent optional field is valid.
-     *
-     * <p>YAVI already skips a constraint's predicates for a {@code null} value, so this wrapper only
-     * attaches the message key and format; every predicate passed here must reject the empty string
-     * itself.
-     */
+    /// Applies a predicate to present cells only, so an absent optional field is valid.
+    ///
+    /// YAVI already skips a constraint's predicates for a {@code null} value, so this wrapper only
+    /// attaches the message key and format; every predicate passed here must reject the empty string
+    /// itself.
     private static <T> CharSequenceConstraint<T, String> whenPresent(
             CharSequenceConstraint<T, String> constraint,
             Predicate<String> predicate,
@@ -229,7 +225,7 @@ public final class GtfsStaticValidators {
         return constraint.predicate(predicate, messageKey, message);
     }
 
-    /** Constrains a cell to the given closed set of values; absent cells are valid. */
+    /// Constrains a cell to the given closed set of values; absent cells are valid.
     private static <T> CharSequenceConstraint<T, String> oneOf(
             CharSequenceConstraint<T, String> constraint, Set<String> allowed) {
         return whenPresent(constraint, allowed::contains, "gtfs.enumeration", "\"{0}\" must be one of " + allowed);
@@ -258,14 +254,14 @@ public final class GtfsStaticValidators {
     }
 
     private static boolean isEmail(String value) {
-        int at = value.indexOf('@');
+        var at = value.indexOf('@');
         return at > 0 && at < value.length() - 1 && value.indexOf('@', at + 1) == -1 && value.contains(".");
     }
 
     private static boolean isWithin(String value, double min, double max) {
         try {
             // NaN fails both comparisons, so the range check already rejects it.
-            double parsed = Double.parseDouble(value);
+            var parsed = Double.parseDouble(value);
             return parsed >= min && parsed <= max;
         } catch (NumberFormatException _) {
             return false;
@@ -280,13 +276,11 @@ public final class GtfsStaticValidators {
         }
     }
 
-    /**
-     * Accepts the standard {@code route_type} values and the extended Hierarchical Vehicle Type
-     * (HVT) codes that many producers ship - HSL, for one, uses 109, 701, 702, 704 and 900.
-     *
-     * <p>The extended values are the families published for the GTFS route-type extension, so a
-     * mistyped code such as {@code 9999} is still rejected rather than silently accepted.
-     */
+    /// Accepts the standard {@code route_type} values and the extended Hierarchical Vehicle Type
+    /// (HVT) codes that many producers ship - HSL, for one, uses 109, 701, 702, 704 and 900.
+    ///
+    /// The extended values are the families published for the GTFS route-type extension, so a
+    /// mistyped code such as {@code 9999} is still rejected rather than silently accepted.
     private static boolean isRouteType(String value) {
         if (ROUTE_TYPES.contains(value)) {
             return true;

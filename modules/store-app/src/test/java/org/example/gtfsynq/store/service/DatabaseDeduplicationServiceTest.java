@@ -21,11 +21,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * Covers which updates survive deduplication. A feed that publishes a delay is compared by that
- * delay; a feed that publishes only a time (HSL) has to be compared by the time, or every poll
- * after the first looks unchanged and its hot rows age out.
- */
+/// Covers which updates survive deduplication. A feed that publishes a delay is compared by that
+/// delay; a feed that publishes only a time (HSL) has to be compared by the time, or every poll
+/// after the first looks unchanged and its hot rows age out.
 class DatabaseDeduplicationServiceTest {
 
     private static final String FEED = "helsinki-hsl";

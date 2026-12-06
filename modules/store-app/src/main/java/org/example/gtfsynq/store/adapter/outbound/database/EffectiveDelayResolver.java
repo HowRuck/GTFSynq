@@ -20,40 +20,34 @@ import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver.StaticStopTime;
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver.TripKey;
 
-/**
- * Derives the effective delay and event times of a stop-time update from the static schedule at
- * write time.
- *
- * <p>This is the same rule the read path uses, moved to the boundary where the row is stored so the
- * history and the aggregates see one value:
- *
- * <ol>
- *   <li>published {@code arrival_delay}, else published {@code departure_delay};
- *   <li>otherwise the prediction minus the static plan for the same stop;
- *   <li>otherwise {@code null}.
- * </ol>
- *
- * <p>The published columns stay untouched. A row that carries a time keeps that time as its
- * effective time; a row that carries only a delay gets the plan shifted by that delay. Both need the
- * descriptor's service date, the stop's GTFS time (with its day overflow) and the agency time zone,
- * which the caller loads once per flush. A trip that cannot be tied to a static trip - HSL sends no
- * {@code trip_id} - keeps the published values and gets no derived delay.
- *
- * <p>{@code SKIPPED} and {@code NO_DATA} stops keep published times and delays but never get a plan
- * derived time: they are not service, so inventing a clock time for them would be misleading.
- */
+/// Derives the effective delay and event times of a stop-time update from the static schedule at
+/// write time.
+///
+/// This is the same rule the read path uses, moved to the boundary where the row is stored so the
+/// history and the aggregates see one value:
+///
+/// 1. published {@code arrival_delay}, else published {@code departure_delay};
+/// 2. otherwise the prediction minus the static plan for the same stop;
+/// 3. otherwise {@code null}.
+///
+/// The published columns stay untouched. A row that carries a time keeps that time as its
+/// effective time; a row that carries only a delay gets the plan shifted by that delay. Both need the
+/// descriptor's service date, the stop's GTFS time (with its day overflow) and the agency time zone,
+/// which the caller loads once per flush. A trip that cannot be tied to a static trip - HSL sends no
+/// {@code trip_id} - keeps the published values and gets no derived delay.
+///
+/// {@code SKIPPED} and {@code NO_DATA} stops keep published times and delays but never get a plan
+/// derived time: they are not service, so inventing a clock time for them would be misleading.
 @ApplicationScoped
 public class EffectiveDelayResolver {
 
-    /**
-     * Trips that need a static lookup because at least one row is missing a time or a delay.
-     *
-     * <p>A row that already carries both times and both delays only needs its published values
-     * copied into the effective columns, which does not require the schedule.
-     *
-     * @param batch drained sink batch
-     * @return the feed-scoped trips whose rows need the static plan
-     */
+    /// Trips that need a static lookup because at least one row is missing a time or a delay.
+    ///
+    /// A row that already carries both times and both delays only needs its published values
+    /// copied into the effective columns, which does not require the schedule.
+    ///
+    /// @param batch drained sink batch
+    /// @return the feed-scoped trips whose rows need the static plan
     static Set<TripKey> keysNeedingLookup(List<TripUpdateDto> batch) {
         var keys = new HashSet<TripKey>();
         for (var update : batch) {
@@ -75,16 +69,14 @@ public class EffectiveDelayResolver {
         return keys;
     }
 
-    /**
-     * Fills the effective delay and event times of every row.
-     *
-     * <p>Trips absent from {@code schedules} still get their published values copied, so a feed
-     * that publishes a delay but has no static match is not left with an empty effective column.
-     *
-     * @param batch drained sink batch, after stop sequences have been resolved
-     * @param schedules static stops by feed-scoped trip key
-     * @return the batch with effective values where they could be determined
-     */
+    /// Fills the effective delay and event times of every row.
+    ///
+    /// Trips absent from {@code schedules} still get their published values copied, so a feed
+    /// that publishes a delay but has no static match is not left with an empty effective column.
+    ///
+    /// @param batch drained sink batch, after stop sequences have been resolved
+    /// @param schedules static stops by feed-scoped trip key
+    /// @return the batch with effective values where they could be determined
     List<TripUpdateDto> resolve(List<TripUpdateDto> batch, Map<TripKey, List<StaticStopTime>> schedules) {
         var resolved = new ArrayList<TripUpdateDto>(batch.size());
         for (var update : batch) {

@@ -13,7 +13,7 @@ import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
-/** Static GTFS trips and their routes and services. */
+/// Static GTFS trips and their routes and services.
 @Route(value = "trips", layout = MainLayout.class)
 public class TripsView extends VerticalLayout implements HasDynamicTitle {
 

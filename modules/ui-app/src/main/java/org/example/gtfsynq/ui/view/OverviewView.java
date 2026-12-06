@@ -31,19 +31,19 @@ import org.example.gtfsynq.ui.component.overview.StatCard;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/** Landing page: row counts, trip update freshness and one health tile per feed. */
+/// Landing page: row counts, trip update freshness and one health tile per feed.
 @Route(value = "", layout = MainLayout.class)
 public class OverviewView extends VerticalLayout implements HasDynamicTitle {
 
-    /** Counts, freshness and feed health refresh on the same cadence as the Feeds and Live pages. */
+    /// Counts, freshness and feed health refresh on the same cadence as the Feeds and Live pages.
     private static final int POLL_INTERVAL_MS = 60_000;
 
-    /** Trip updates younger than this are fresh; older ones are shown as an amber warning. */
+    /// Trip updates younger than this are fresh; older ones are shown as an amber warning.
     private static final Duration FRESH_WITHIN = Duration.ofSeconds(60);
 
     private static final Duration SECONDS_LABEL_LIMIT = Duration.ofMinutes(2);
 
-    /** Feeds shown as tiles; a deployment with more feeds than this shows the first page only. */
+    /// Feeds shown as tiles; a deployment with more feeds than this shows the first page only.
     private static final int TILE_LIMIT = 100;
 
     private final GtfsQueryClient client;
@@ -98,7 +98,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
         return grid;
     }
 
-    /** A heading row with the section's link, then its content. */
+    /// A heading row with the section's link, then its content.
     private static VerticalLayout section(String title, Component link, Component... content) {
         var header = new HorizontalLayout(new H2(title), link);
         header.setPadding(false);
@@ -137,13 +137,11 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
         super.onDetach(detachEvent);
     }
 
-    /**
-     * Loads the counts and the feed list off the session-lock thread.
-     *
-     * <p>The overview query scans several tables, so running it on the request thread would hold
-     * the Vaadin session lock until the backend answers. That delay also stalls the push handshake,
-     * which then trips Vert.x's blocked-thread checker.
-     */
+    /// Loads the counts and the feed list off the session-lock thread.
+    ///
+    /// The overview query scans several tables, so running it on the request thread would hold
+    /// the Vaadin session lock until the backend answers. That delay also stalls the push handshake,
+    /// which then trips Vert.x's blocked-thread checker.
     private void loadStats(UI ui) {
         CompletableFuture.runAsync(() -> {
             OverviewReply overview = null;
@@ -200,7 +198,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
         return health.getHealthy() + health.getWarning() + health.getError() + health.getUnknown();
     }
 
-    /** "12 healthy · 1 warning · 0 error", with the feeds never polled appended when there are any. */
+    /// "12 healthy · 1 warning · 0 error", with the feeds never polled appended when there are any.
     private String healthText(FeedHealthCounts health) {
         var text =
                 getTranslation("overview.health.summary", health.getHealthy(), health.getWarning(), health.getError());
@@ -209,7 +207,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                 : text;
     }
 
-    /** Replaces the tiles; each tile is built here, on the UI thread, so its translations resolve. */
+    /// Replaces the tiles; each tile is built here, on the UI thread, so its translations resolve.
     private void showTiles(List<StaticFeed> feeds) {
         var now = Instant.now();
         staticTiles.removeAll();
@@ -221,7 +219,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
         return "realtime".equals(feed.getKind());
     }
 
-    /** Shows how long ago the newest trip update arrived, coloured by how stale it is. */
+    /// Shows how long ago the newest trip update arrived, coloured by how stale it is.
     private void showFreshness(Instant lastTripUpdate) {
         if (lastTripUpdate == null) {
             freshnessCard.showText(getTranslation("overview.freshness.none"), "error");

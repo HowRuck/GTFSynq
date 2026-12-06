@@ -22,20 +22,18 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.client.DataAccessException;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 
-/**
- * Live trip updates as a flat table.
- *
- * <p>Each row is a live trip; selecting it opens the trip timeline and map in the detail pane
- * instead of expanding the row into a tree. Trips are loaded lazily page by page, and a poll
- * replaces the visible page while keeping the open trip highlighted.
- */
+/// Live trip updates as a flat table.
+///
+/// Each row is a live trip; selecting it opens the trip timeline and map in the detail pane
+/// instead of expanding the row into a tree. Trips are loaded lazily page by page, and a poll
+/// replaces the visible page while keeping the open trip highlighted.
 public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
 
     private final LiveUpdatesDataProvider provider;
     private final String loadErrorPattern;
     private String activeTripKey;
     private TripUpdate activeTrip;
-    /** The handler invoked by the per-row open button. */
+    /// The handler invoked by the per-row open button.
     @Setter
     private SerializableConsumer<TripUpdate> openTripHandler = trip -> {};
 
@@ -62,38 +60,36 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
                 .ifPresent(column -> sort(List.of(new GridSortOrder<>(column, defaultDirection))));
     }
 
-    /** Applies a feed filter. */
+    /// Applies a feed filter.
     public void setFeedId(String value) {
         if (provider.setFeedId(value)) {
             refresh();
         }
     }
 
-    /** Applies an agency filter. */
+    /// Applies an agency filter.
     public void setAgency(String value) {
         if (provider.setAgency(value)) {
             refresh();
         }
     }
 
-    /** Applies a route-id filter. */
+    /// Applies a route-id filter.
     public void setRoute(String value) {
         if (provider.setRoute(value)) {
             refresh();
         }
     }
 
-    /** Applies a GTFS route-type filter. */
+    /// Applies a GTFS route-type filter.
     public void setRouteType(Integer value) {
         if (provider.setRouteType(value)) {
             refresh();
         }
     }
 
-    /**
-     * Adds a filter row inside the grid header: feed and agency selectors, a route-id field and a
-     * route-type selector, all applied server-side by the data provider.
-     */
+    /// Adds a filter row inside the grid header: feed and agency selectors, a route-id field and a
+    /// route-type selector, all applied server-side by the data provider.
     private void inlineFilters(GtfsQueryClient client) {
         var filters = appendHeaderRow();
         filters.getCell(getColumnByKey("feed")).setComponent(feedFilter(client));
@@ -161,17 +157,15 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
         });
     }
 
-    /** Applies a search term over entity, trip and route ids. */
+    /// Applies a search term over entity, trip and route ids.
     public void setSearch(String value) {
         if (provider.setSearch(value)) {
             refresh();
         }
     }
 
-    /**
-     * Adds the keyboard- and screen-reader-friendly way to open a trip. Row clicks stay for mouse
-     * users; the button makes the same action reachable by tabbing through the grid.
-     */
+    /// Adds the keyboard- and screen-reader-friendly way to open a trip. Row clicks stay for mouse
+    /// users; the button makes the same action reachable by tabbing through the grid.
     private void openTripColumn() {
         var openLabel = getTranslation("live.map.openTrip");
         addComponentColumn(trip -> {
@@ -191,14 +185,12 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
                 .setResizable(false);
     }
 
-    /**
-     * Marks the trip whose detail pane is open, or clears the mark when {@code null}.
-     *
-     * <p>Only the part-name generator changes, but the rows already rendered keep their old part
-     * name until Vaadin re-renders them, so the previous and the new row are refreshed. Refreshing
-     * just those two items keeps the response that opens the detail pane fast; a full provider
-     * refresh made the grid read its page again first.
-     */
+    /// Marks the trip whose detail pane is open, or clears the mark when {@code null}.
+    ///
+    /// Only the part-name generator changes, but the rows already rendered keep their old part
+    /// name until Vaadin re-renders them, so the previous and the new row are refreshed. Refreshing
+    /// just those two items keeps the response that opens the detail pane fast; a full provider
+    /// refresh made the grid read its page again first.
     public void setActiveTrip(TripUpdate trip) {
         var key = trip == null ? null : tripKey(trip);
         if (Objects.equals(activeTripKey, key)) {
@@ -218,18 +210,16 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
         }
     }
 
-    /**
-     * Reloads the current page, keeping the open trip marked.
-     *
-     * <p>The cached total survives a poll: re-counting millions of live trips every minute is the
-     * expensive half of the query and the number barely moves. A filter change drops it on its own,
-     * and {@link #reload()} drops it for an explicit refresh.
-     */
+    /// Reloads the current page, keeping the open trip marked.
+    ///
+    /// The cached total survives a poll: re-counting millions of live trips every minute is the
+    /// expensive half of the query and the number barely moves. A filter change drops it on its own,
+    /// and {@link #reload()} drops it for an explicit refresh.
     public void refresh() {
         provider.refreshAll();
     }
 
-    /** Reloads the current page and counts it again, for the user's refresh button. */
+    /// Reloads the current page and counts it again, for the user's refresh button.
     public void reload() {
         provider.invalidate();
         provider.refreshAll();

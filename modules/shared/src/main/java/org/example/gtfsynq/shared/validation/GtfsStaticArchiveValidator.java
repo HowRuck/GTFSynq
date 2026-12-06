@@ -28,51 +28,45 @@ import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopTimeRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.TripRow;
 import org.example.gtfsynq.shared.validation.StaticValidationReport.FileAccumulator;
 
-/**
- * Streaming validator for GTFS static archives.
- *
- * <p>Opens the staged ZIP with {@link ZipFile} (random entry access, never the whole archive in
- * memory) and parses one entry at a time with FastCSV ({@code de.siegmar:fastcsv}, RFC-4180, zero
- * runtime dependencies), so memory stays flat regardless of {@code stop_times.txt} size. Each
- * record is mapped through a {@link GtfsStaticColumns} index and checked by the row validators in
- * {@link GtfsStaticValidators}; referential checks, duplicate detection and stop-sequence
- * monotonicity run inline against id indexes gathered in the same pass, so each entry is read once.
- *
- * <p>Files are validated in {@link GtfsStaticFile} declaration order, which puts the dimension files
- * before {@code stop_times} to match foreign-key direction. Stateless and thread-safe, so callers can
- * run one instance per feed; the id indexes are the only state and live for a single call.
- */
+/// Streaming validator for GTFS static archives.
+///
+/// Opens the staged ZIP with {@link ZipFile} (random entry access, never the whole archive in
+/// memory) and parses one entry at a time with FastCSV ({@code de.siegmar:fastcsv}, RFC-4180, zero
+/// runtime dependencies), so memory stays flat regardless of {@code stop_times.txt} size. Each
+/// record is mapped through a {@link GtfsStaticColumns} index and checked by the row validators in
+/// {@link GtfsStaticValidators}; referential checks, duplicate detection and stop-sequence
+/// monotonicity run inline against id indexes gathered in the same pass, so each entry is read once.
+///
+/// Files are validated in {@link GtfsStaticFile} declaration order, which puts the dimension files
+/// before {@code stop_times} to match foreign-key direction. Stateless and thread-safe, so callers can
+/// run one instance per feed; the id indexes are the only state and live for a single call.
 public final class GtfsStaticArchiveValidator {
 
     private final int maxTrackedTrips;
 
     private final int maxTrackedIds;
 
-    /** Uses the default caps for per-trip and per-id tracking. */
+    /// Uses the default caps for per-trip and per-id tracking.
     public GtfsStaticArchiveValidator() {
         this(StopSequenceCheck.DEFAULT_MAX_TRACKED_TRIPS, HashedIdIndex.DEFAULT_MAX_TRACKED_IDS);
     }
 
-    /**
-     * @param maxTrackedTrips upper bound on distinct trips tracked when a file turns out not to be
-     *     grouped; beyond it stop-sequence checking continues for tracked trips only and the file is
-     *     reported as not fully checked
-     * @param maxTrackedIds upper bound on ids held per index (stops, routes, trips, services) before
-     *     referential and duplicate checks stop being reliable and the affected files are reported
-     *     as not fully checked
-     */
+    /// @param maxTrackedTrips upper bound on distinct trips tracked when a file turns out not to be
+    /// grouped; beyond it stop-sequence checking continues for tracked trips only and the file is
+    /// reported as not fully checked
+    /// @param maxTrackedIds upper bound on ids held per index (stops, routes, trips, services) before
+    /// referential and duplicate checks stop being reliable and the affected files are reported
+    /// as not fully checked
     public GtfsStaticArchiveValidator(int maxTrackedTrips, int maxTrackedIds) {
         this.maxTrackedTrips = maxTrackedTrips;
         this.maxTrackedIds = maxTrackedIds;
     }
 
-    /**
-     * Validates one archive.
-     *
-     * @param archive staged GTFS zip on local disk
-     * @return bounded per-file outcome; violation details are capped, counts are not
-     * @throws IOException if the archive cannot be opened or read
-     */
+    /// Validates one archive.
+    ///
+    /// @param archive staged GTFS zip on local disk
+    /// @return bounded per-file outcome; violation details are capped, counts are not
+    /// @throws IOException if the archive cannot be opened or read
     public StaticValidationReport validate(Path archive) throws IOException {
         var outcomes = new EnumMap<GtfsStaticFile, FileAccumulator>(GtfsStaticFile.class);
         for (var file : GtfsStaticFile.values()) {
@@ -107,7 +101,7 @@ public final class GtfsStaticArchiveValidator {
         return StaticValidationReport.of(toReportKeyed(outcomes), rowsChecked);
     }
 
-    /** Reports are keyed by file name, which is what callers and logs speak in. */
+    /// Reports are keyed by file name, which is what callers and logs speak in.
     private static Map<String, FileAccumulator> toReportKeyed(EnumMap<GtfsStaticFile, FileAccumulator> outcomes) {
         var keyed = new TreeMap<String, FileAccumulator>();
         outcomes.forEach((file, outcome) -> keyed.put(file.fileName(), outcome));
@@ -385,7 +379,7 @@ public final class GtfsStaticArchiveValidator {
         }
     }
 
-    /** Ids collected from the dimension pass, used for referential checks in later files. */
+    /// Ids collected from the dimension pass, used for referential checks in later files.
     private static final class ReferencedIds {
         final HashedIdIndex stops;
 
@@ -402,7 +396,7 @@ public final class GtfsStaticArchiveValidator {
             this.services = new HashedIdIndex(maxTrackedIds);
         }
 
-        /** Whether any index hit its entry limit, making referential checks incomplete. */
+        /// Whether any index hit its entry limit, making referential checks incomplete.
         boolean anyTruncated() {
             return stops.truncated() || routes.truncated() || trips.truncated() || services.truncated();
         }

@@ -2,12 +2,10 @@ package org.example.gtfsynq.api.dto;
 
 import java.time.OffsetDateTime;
 
-/**
- * One live trip's position on the map.
- *
- * <p>Carries only what a marker needs, so plotting every trip does not transfer the full trip-update
- * row the paged table shows.
- */
+/// One live trip's position on the map.
+///
+/// Carries only what a marker needs, so plotting every trip does not transfer the full trip-update
+/// row the paged table shows.
 public record TripMarkerDto(
         long tripUpdateId,
         double lat,

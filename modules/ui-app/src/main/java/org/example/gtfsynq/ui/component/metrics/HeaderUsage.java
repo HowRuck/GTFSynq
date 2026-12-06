@@ -27,25 +27,21 @@ import org.example.gtfsynq.ui.client.MetricsClient.Point;
 import org.example.gtfsynq.ui.client.MetricsClient.Series;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/**
- * Compact CPU, memory and database usage behind a navbar button.
- *
- * <p>Values come from VictoriaMetrics, the same source as the metrics view, because that is the
- * only place where every app's JVM metrics and the Postgres/Podman exporter metrics meet. The
- * queries aggregate the whole stack: CPU is the sum of each Java process's share of one core,
- * memory is the sum of their heap usage, and the database rows show active connections, database
- * size and the TimescaleDB container's own CPU and memory. The trigger hides itself when no metrics
- * URL is configured, so a deployment without the monitoring stack does not show a permanent
- * placeholder.
- */
+/// Compact CPU, memory and database usage behind a navbar button.
+///
+/// Values come from VictoriaMetrics, the same source as the metrics view, because that is the
+/// only place where every app's JVM metrics and the Postgres/Podman exporter metrics meet. The
+/// queries aggregate the whole stack: CPU is the sum of each Java process's share of one core,
+/// memory is the sum of their heap usage, and the database rows show active connections, database
+/// size and the TimescaleDB container's own CPU and memory. The trigger hides itself when no metrics
+/// URL is configured, so a deployment without the monitoring stack does not show a permanent
+/// placeholder.
 public class HeaderUsage extends Button {
 
-    /**
-     * One range query for every displayed value. {@code label_set} gives each aggregate a stable
-     * series name, so a single request can populate the whole menu instead of six round trips.
-     * The container metrics are joined with {@code podman_container_info} because the exporter only
-     * puts the container name on the info metric by default.
-     */
+    /// One range query for every displayed value. {@code label_set} gives each aggregate a stable
+    /// series name, so a single request can populate the whole menu instead of six round trips.
+    /// The container metrics are joined with {@code podman_container_info} because the exporter only
+    /// puts the container name on the info metric by default.
     private static final String USAGE_QUERY = """
         label_set(sum(process.cpu.usage) * 100, 'metric', 'app_cpu')
         or label_set(sum(jvm.memory.used{area="heap"}), 'metric', 'app_memory')
@@ -63,11 +59,8 @@ public class HeaderUsage extends Button {
 
     private static final long REFRESH_SECONDS = 30;
 
-    private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        var thread = new Thread(runnable, "header-usage-refresh");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(runnable ->
+            Thread.ofPlatform().name("header-usage-refresh").daemon(true).unstarted(runnable));
 
     private final MetricsClient metrics;
 
@@ -212,7 +205,7 @@ public class HeaderUsage extends Button {
         }
     }
 
-    /** The newest point of every labelled metric series. */
+    /// The newest point of every labelled metric series.
     static Map<String, Double> latestValues(List<Series> series) {
         var values = new HashMap<String, Double>();
         for (var entry : series) {

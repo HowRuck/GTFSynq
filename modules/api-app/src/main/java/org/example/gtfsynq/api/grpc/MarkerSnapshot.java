@@ -16,19 +16,17 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 
-/**
- * Keeps the map's marker snapshot warm, outside the request path.
- *
- * <p>The marker query is the console's most expensive read - every positioned trip in one unpaged
- * reply, with per-trip work on the hot table. Serving it synchronously made the map's latency the
- * query's latency, so a slower deployment simply never loaded: the poll timed out and the next poll
- * started over.
- *
- * <p>Here it is computed in the background: a request gets the current snapshot immediately and only
- * asks for a refresh when the snapshot is older than {@code gtfsynq.api.markers.refresh-interval}.
- * A refresh keeps the previous snapshot on failure, and the very first call - before any snapshot
- * exists - computes one on the calling thread so a cold start still answers.
- */
+/// Keeps the map's marker snapshot warm, outside the request path.
+///
+/// The marker query is the console's most expensive read - every positioned trip in one unpaged
+/// reply, with per-trip work on the hot table. Serving it synchronously made the map's latency the
+/// query's latency, so a slower deployment simply never loaded: the poll timed out and the next poll
+/// started over.
+///
+/// Here it is computed in the background: a request gets the current snapshot immediately and only
+/// asks for a refresh when the snapshot is older than {@code gtfsynq.api.markers.refresh-interval}.
+/// A refresh keeps the previous snapshot on failure, and the very first call - before any snapshot
+/// exists - computes one on the calling thread so a cold start still answers.
 @ApplicationScoped
 @Slf4j
 public class MarkerSnapshot {
@@ -37,16 +35,13 @@ public class MarkerSnapshot {
 
     private final long refreshIntervalNanos;
 
-    private final ExecutorService refresher = Executors.newSingleThreadExecutor(runnable -> {
-        var thread = new Thread(runnable, "marker-snapshot");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ExecutorService refresher = Executors.newSingleThreadExecutor(
+            runnable -> Thread.ofPlatform().name("marker-snapshot").daemon(true).unstarted(runnable));
 
-    /** Whether a background refresh is already queued or running. */
+    /// Whether a background refresh is already queued or running.
     private final AtomicBoolean refreshing = new AtomicBoolean();
 
-    /** Serialises the query itself; the flag above only avoids queueing redundant work. */
+    /// Serialises the query itself; the flag above only avoids queueing redundant work.
     private final Object refreshLock = new Object();
 
     private volatile TripMarkersReply snapshot;
@@ -62,7 +57,7 @@ public class MarkerSnapshot {
         this.refreshIntervalNanos = refreshInterval.toNanos();
     }
 
-    /** Computes the first snapshot during startup, so the first console load rarely waits for it. */
+    /// Computes the first snapshot during startup, so the first console load rarely waits for it.
     void warmUp(@Observes StartupEvent event) {
         refreshInBackground();
     }
@@ -71,15 +66,13 @@ public class MarkerSnapshot {
         refresher.shutdownNow();
     }
 
-    /**
-     * The current snapshot.
-     *
-     * <p>A caller never waits for a refresh that is merely due: it gets the previous snapshot and
-     * the refresh runs in the background. Only the very first call, before any snapshot exists,
-     * computes one on the calling thread.
-     *
-     * @return the marker snapshot, immutable and safe to share between threads
-     */
+    /// The current snapshot.
+    ///
+    /// A caller never waits for a refresh that is merely due: it gets the previous snapshot and
+    /// the refresh runs in the background. Only the very first call, before any snapshot exists,
+    /// computes one on the calling thread.
+    ///
+    /// @return the marker snapshot, immutable and safe to share between threads
     public TripMarkersReply current() {
         var current = snapshot;
         if (current != null) {
@@ -106,13 +99,11 @@ public class MarkerSnapshot {
         });
     }
 
-    /**
-     * Runs the query once, under the lock, and only when the snapshot is missing or stale.
-     *
-     * <p>A failure keeps the previous snapshot and only propagates on a cold start. The timestamp is
-     * advanced either way, so a failing query is retried once per interval instead of on every
-     * request. Package-private so a test can force the synchronous path.
-     */
+    /// Runs the query once, under the lock, and only when the snapshot is missing or stale.
+    ///
+    /// A failure keeps the previous snapshot and only propagates on a cold start. The timestamp is
+    /// advanced either way, so a failing query is retried once per interval instead of on every
+    /// request. Package-private so a test can force the synchronous path.
     TripMarkersReply refresh() {
         synchronized (refreshLock) {
             var current = snapshot;

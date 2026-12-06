@@ -7,9 +7,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-/**
- * Configuration class for setting up the {@link HttpClient} bean used for feed downloads.
- */
+/// Configuration class for setting up the {@link HttpClient} bean used for feed downloads.
 @Singleton
 public class HttpClientConfig {
 
@@ -28,13 +26,11 @@ public class HttpClientConfig {
         this.readTimeoutSeconds = readTimeoutSeconds;
     }
 
-    /**
-     * Configures and returns a {@link HttpClient} bean whose connect timeout is the lower of
-     * the configured connect timeout and the realtime feed timeout. Redirects are followed
-     * exactly as the previous Apache-based client did for GET requests.
-     *
-     * @return a configured {@link HttpClient} bean
-     */
+    /// Configures and returns a {@link HttpClient} bean whose connect timeout is the lower of
+    /// the configured connect timeout and the realtime feed timeout. Redirects are followed
+    /// exactly as the previous Apache-based client did for GET requests.
+    ///
+    /// @return a configured {@link HttpClient} bean
     @Produces
     @Singleton
     public HttpClient httpClient() {
@@ -44,11 +40,9 @@ public class HttpClientConfig {
                 .build();
     }
 
-    /**
-     * Exposes the effective connect/read timeouts so callers can apply them per request.
-     *
-     * @return the capped request timeouts
-     */
+    /// Exposes the effective connect/read timeouts so callers can apply them per request.
+    ///
+    /// @return the capped request timeouts
     @Produces
     @Singleton
     public HttpTimeouts httpTimeouts() {

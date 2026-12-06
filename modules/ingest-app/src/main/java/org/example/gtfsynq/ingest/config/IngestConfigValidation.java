@@ -10,24 +10,22 @@ import jakarta.enterprise.event.Observes;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Validates the ingest configuration at startup with <a href="https://github.com/making/yavi">YAVI</a>.
- * <p>
- * Config-mapping Bean Validation (via {@code quarkus-hibernate-validator}) is deliberately not used.
- * It installs a global SmallRye config validator that reflectively reads every config-mapping
- * interface method, and those interface methods are not registered for reflective invocation in
- * native images built with GraalVM 25.1+, so the application fails to start
- * (see <a href="https://github.com/quarkusio/quarkus/issues/57050">quarkusio/quarkus#57050</a>).
- * YAVI is reflection-free and has no such integration.
- * <p>
- * <b>Revisit:</b> this is a workaround. Once quarkusio/quarkus#57050 is fixed and released it can be
- * reverted: restore the {@code @URL} / {@code @NotBlank} constraints on the config mappings, re-add
- * {@code quarkus-hibernate-validator} (and remove {@code am.ik.yavi:yavi}), then delete this class.
- */
+/// Validates the ingest configuration at startup with [YAVI](https://github.com/making/yavi).
+///
+/// Config-mapping Bean Validation (via {@code quarkus-hibernate-validator}) is deliberately not used.
+/// It installs a global SmallRye config validator that reflectively reads every config-mapping
+/// interface method, and those interface methods are not registered for reflective invocation in
+/// native images built with GraalVM 25.1+, so the application fails to start
+/// (see [quarkusio/quarkus#57050](https://github.com/quarkusio/quarkus/issues/57050)).
+/// YAVI is reflection-free and has no such integration.
+///
+/// **Revisit:** this is a workaround. Once quarkusio/quarkus#57050 is fixed and released it can be
+/// reverted: restore the {@code @URL} / {@code @NotBlank} constraints on the config mappings, re-add
+/// {@code quarkus-hibernate-validator} (and remove {@code am.ik.yavi:yavi}), then delete this class.
 @ApplicationScoped
 public class IngestConfigValidation {
 
-    /** A single feed URL extracted from the config tree so YAVI can validate it in isolation. */
+    /// A single feed URL extracted from the config tree so YAVI can validate it in isolation.
     private record FeedUrl(String value) {}
 
     private static final Validator<FeedUrl> URL_VALIDATOR = ValidatorBuilder.<FeedUrl>of()

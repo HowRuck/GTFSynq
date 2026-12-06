@@ -13,7 +13,7 @@ import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
-/** Static GTFS stops and stations. */
+/// Static GTFS stops and stations.
 @Route(value = "stops", layout = MainLayout.class)
 public class StopsView extends VerticalLayout implements HasDynamicTitle {
 

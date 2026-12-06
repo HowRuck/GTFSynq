@@ -8,12 +8,10 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/**
- * Overview KPI card that counts up to each new value and states the change since the previous one.
- * <p>
- * The count-up runs in the browser so it can check the reduced-motion preference; the server only
- * sends the target value.
- */
+/// Overview KPI card that counts up to each new value and states the change since the previous one.
+///
+/// The count-up runs in the browser so it can check the reduced-motion preference; the server only
+/// sends the target value.
 public class StatCard extends Card {
 
     private static final String COUNT_UP = """
@@ -66,13 +64,11 @@ public class StatCard extends Card {
         add(content);
     }
 
-    /**
-     * Shows a count. The first value appears at once; later values count up from the previous one
-     * and the change line is updated.
-     *
-     * @param value the count, used for the change since the previous value
-     * @param formatted the count as displayed once the count-up ends
-     */
+    /// Shows a count. The first value appears at once; later values count up from the previous one
+    /// and the change line is updated.
+    ///
+    /// @param value the count, used for the change since the previous value
+    /// @param formatted the count as displayed once the count-up ends
     public void show(long value, String formatted) {
         if (shown == null) {
             amount.setText(formatted);
@@ -83,29 +79,25 @@ public class StatCard extends Card {
         shown = value;
     }
 
-    /**
-     * Shows a text value, such as a relative time, coloured by its tone; no count-up or change line.
-     *
-     * @param text the value as displayed
-     * @param tone {@code ok}, {@code warning} or {@code error}, which colours the value
-     */
+    /// Shows a text value, such as a relative time, coloured by its tone; no count-up or change line.
+    ///
+    /// @param text the value as displayed
+    /// @param tone {@code ok}, {@code warning} or {@code error}, which colours the value
     public void showText(String text, String tone) {
         amount.setText(text);
         amount.setClassName("stat-value stat-tone-" + tone);
         change.setVisible(false);
     }
 
-    /**
-     * Shows a line of detail under the value, such as a breakdown; an empty text hides it.
-     *
-     * @param text the detail line
-     */
+    /// Shows a line of detail under the value, such as a breakdown; an empty text hides it.
+    ///
+    /// @param text the detail line
     public void showDetail(String text) {
         detail.setText(text);
         detail.setVisible(!text.isEmpty());
     }
 
-    /** A change arrow sized to the change text, not to the icon's default box. */
+    /// A change arrow sized to the change text, not to the icon's default box.
     private static Icon arrow(VaadinIcon kind) {
         var icon = kind.create();
         icon.addClassName("stat-change-icon");

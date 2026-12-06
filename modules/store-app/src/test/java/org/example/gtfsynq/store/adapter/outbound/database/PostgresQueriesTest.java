@@ -26,15 +26,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.postgresql.ds.PGSimpleDataSource;
 
-/**
- * Runs the static lookup and the realtime write against a real PostgreSQL.
- *
- * <p>Opt-in: set {@code GTFSYNQ_TEST_JDBC_URL} (plus {@code GTFSYNQ_TEST_JDBC_USER} and
- * {@code GTFSYNQ_TEST_JDBC_PASSWORD}) to a scratch database that already has the Flyway migrations
- * applied, for example a throwaway TimescaleDB container. The test inserts rows under ids that start
- * with {@code pgtest-} and removes them afterwards, but it must not be pointed at a database whose
- * data matters.
- */
+/// Runs the static lookup and the realtime write against a real PostgreSQL.
+///
+/// Opt-in: set {@code GTFSYNQ_TEST_JDBC_URL} (plus {@code GTFSYNQ_TEST_JDBC_USER} and
+/// {@code GTFSYNQ_TEST_JDBC_PASSWORD}) to a scratch database that already has the Flyway migrations
+/// applied, for example a throwaway TimescaleDB container. The test inserts rows under ids that start
+/// with {@code pgtest-} and removes them afterwards, but it must not be pointed at a database whose
+/// data matters.
 @EnabledIfEnvironmentVariable(named = "GTFSYNQ_TEST_JDBC_URL", matches = ".+")
 class PostgresQueriesTest {
 

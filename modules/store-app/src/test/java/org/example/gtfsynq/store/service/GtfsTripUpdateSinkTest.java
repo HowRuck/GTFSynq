@@ -21,10 +21,8 @@ import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRows;
 import org.example.gtfsynq.store.service.metrics.GtfsSinkMetrics;
 import org.junit.jupiter.api.Test;
 
-/**
- * Covers what a flush does when the database refuses part of a batch: one invalid update must not
- * stop every other update from being written, and a transient failure must still be retried.
- */
+/// Covers what a flush does when the database refuses part of a batch: one invalid update must not
+/// stop every other update from being written, and a transient failure must still be retried.
 class GtfsTripUpdateSinkTest {
 
     private final FakeRepository repository = new FakeRepository();

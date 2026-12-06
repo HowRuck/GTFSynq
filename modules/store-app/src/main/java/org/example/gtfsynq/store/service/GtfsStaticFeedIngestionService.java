@@ -8,19 +8,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.store.service.metrics.StaticIngestionMetrics;
 
-/**
- * Runs a GTFS static feed revision through its stages: fetch, validate, persist.
- *
- * <p>The order is the contract of this class. Validation gates persistence, so a feed only reaches
- * the database once it is known good, and the staged archive is released only after the stage that
- * needed it is done - the persistence stage reads the same bytes the validator accepted, so nothing
- * has to be fetched or re-verified between them.
- *
- * <p>Every outcome ends in a return rather than an exception, and the caller acknowledges the event
- * either way: the stages are idempotent, so redelivery re-fetches an unchanged archive and reaches
- * the same conclusion. The database is left holding either the new revision in full or the previous
- * one, never a mixture.
- */
+/// Runs a GTFS static feed revision through its stages: fetch, validate, persist.
+///
+/// The order is the contract of this class. Validation gates persistence, so a feed only reaches
+/// the database once it is known good, and the staged archive is released only after the stage that
+/// needed it is done - the persistence stage reads the same bytes the validator accepted, so nothing
+/// has to be fetched or re-verified between them.
+///
+/// Every outcome ends in a return rather than an exception, and the caller acknowledges the event
+/// either way: the stages are idempotent, so redelivery re-fetches an unchanged archive and reaches
+/// the same conclusion. The database is left holding either the new revision in full or the previous
+/// one, never a mixture.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -32,11 +30,9 @@ public class GtfsStaticFeedIngestionService {
 
     private final StaticIngestionMetrics metrics;
 
-    /**
-     * Takes one ingestion event through fetch, validation and persistence.
-     *
-     * @param event ingestion event naming the archive in object storage
-     */
+    /// Takes one ingestion event through fetch, validation and persistence.
+    ///
+    /// @param event ingestion event naming the archive in object storage
     public void ingest(StaticFeedIngested event) {
         var sample = metrics.start();
         var outcome = "error";
