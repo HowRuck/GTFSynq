@@ -183,6 +183,10 @@ the umbrella `postgres` reference), then the broader one for context.
   resource strings and finding a file.
 - `format_file` runs the project's own `spotlessApply` on the edited file, so it is what makes the
   change pass `spotlessCheck`; it does not replace running the module's tests.
+- Compilation runs with `-Xlint:unchecked,deprecation` for every module and its tests, so javac
+  names the file and line of a warning. A new one is a defect to fix in the same change, not noise;
+  suppress only an unavoidable cast, at the narrowest declaration, with `@SuppressWarnings`. Never
+  drop a flag from `gtfsynq.java-conventions` for one module.
 - If `.lathe/` cannot be produced after a sync, say so in the hand-back and fall back to
   `./gradlew spotlessApply` plus the module's compile and test tasks. Treat the change as
   unverified by Lathe; do not silently skip the lookup or the verification.
