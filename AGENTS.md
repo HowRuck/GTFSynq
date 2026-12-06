@@ -17,7 +17,9 @@ its first calls, prerequisites, fallback, tool-name forms and per-client mapping
 
 - Vaadin 25.4 API, component styling, theme tokens or dependency coordinates → `vaadin`; an add-on
   → `vaadin-directory`.
-- A build, task, dependency, or JDK/Gradle source question → `gradle`.
+- A build, task, dependency, or JDK/Gradle source question → the `gradle` server plus the
+  `using-gradle` skill for the workflow; `authoring-gradle-builds` when build files change and
+  `advanced-gradle-dependencies` when resolution is the problem.
 - A Java rename, reference, call-hierarchy or compile check → `lathe`; on a fresh clone or
   worktree, run `./gradlew latheSync -Plathe.capture.only=true --continue` first.
 - A Quarkus app's lifecycle, Dev MCP tools, docs or extension patterns → `quarkus-agent`.

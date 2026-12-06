@@ -48,9 +48,33 @@ Upstream sources (each pinned by commit in `skills-lock.json`):
 - [grafana/skills](https://github.com/grafana/skills) - `dashboarding`, `datasources-provisioning`, `grafana-oss`, `opentelemetry`, `prometheus`, `promql`
 - [quarkusio/skills](https://github.com/quarkusio/skills) - `quarkus-update`, `scaffold-quarkus-mcp-server`, `migrate-spring-to-quarkus`
 - [gradle/gradle-skills](https://github.com/gradle/gradle-skills) - `gradle-best-practices`, `gradle-wrapper-upgrade`
+- [rnett/gradle-mcp](https://github.com/rnett/gradle-mcp) - `using-gradle`, `authoring-gradle-builds`, `advanced-gradle-dependencies` (their sources live under `src/main/skills/`, so the CLI needs `--full-depth` to find them)
 - [microsoft/skills](https://github.com/microsoft/skills) - `microsoft-docs`
 - [AdamBien/airails](https://github.com/AdamBien/airails) - `java-conventions`
 - [cressie176/cressie176-claude-marketplace](https://github.com/cressie176/cressie176-claude-marketplace) - `typescript-clean-code-cookbook`, `typescript-pragmatic-programmer`
+
+That list is what is installed, not everything the sources offer. `rnett/gradle-mcp` also ships
+`interacting-with-project-runtime` (a Kotlin REPL against a project's own classes) and
+`verifying-compose-ui` (renders Compose UI); neither applies to a Java/Vaadin application, so
+both stay uninstalled on purpose.
+
+To add or review a skill from a source repository:
+
+```bash
+npx skills add <owner>/<repo> --list --full-depth        # what does the repo offer?
+npx skills add <owner>/<repo> --full-depth -s <skill> \
+  -a claude-code -a opencode -y                          # install it
+npx skills check                                         # verify the pins afterwards
+```
+
+`--full-depth` is required when a repository keeps its skills outside `skills/` - without it the
+CLI silently reports only the conventional locations (`rnett/gradle-mcp` keeps its under
+`src/main/skills/`, so the flag is the difference between one skill and six). Repeating `-a` once
+per agent is required; commas are not split. Naming a universal agent (`opencode`, `zed`,
+`codex`, whose directory *is* `.agents/skills`) together with a non-universal one
+(`claude-code`) is what makes the CLI write one canonical copy under `.agents/skills` and link
+`.claude/skills/<name>` to it, instead of leaving a second real copy - keep that pattern so the
+layout matches every existing skill.
 
 ### Configured MCP servers
 
@@ -74,7 +98,10 @@ when one is unavailable, use the fallback and do not block a change on it.
 | Grafana OSS provisioning, data sources, roles, annotations | `grafana-oss` | Matches the self-hosted Grafana 13 stack under `monitoring/grafana/`. |
 | Data source provisioning for a new plugin | `datasources-provisioning` | Only when adding a datasource; the existing VictoriaMetrics/VictoriaLogs/VictoriaTraces datasources are already configured. |
 | OTLP instrumentation, collector or signal routing | `opentelemetry` | The apps export OTLP; the collector config is `monitoring/otel-collector/config.yaml`. |
-| Gradle build, dependency or task wiring change | `gradle-best-practices` | Audit and fix findings; do not invent a parallel build convention. |
+| Running a build, task or test; build/test failures, slow or flaky builds, build scans, configuration cache, daemon or JDK problems | `using-gradle` | Drives the `gradle` MCP server (`gradle`, `query_build`, `inspect_dependencies`, `gradle_docs`); fall back to `./gradlew` when the server is unavailable. It runs and diagnoses only - it does not change build files. |
+| Writing or changing build logic: build scripts, `build-logic/` convention plugins, version catalog, toolchains, custom tasks, test configuration, publishing, CI | `authoring-gradle-builds` | The conventions in `build-logic/` and `gradle/libs.versions.toml` win over the skill's standalone examples; module scripts stay thin. |
+| Hard dependency resolution: no matching variant, attribute/capability conflicts, verification and `verification-metadata.xml`, locking, substitutions, composite builds, "why this version?" | `advanced-gradle-dependencies` | Confirm with `inspect_dependencies`/`dependencyInsight` before editing; record why any substitution or resolution rule exists. |
+| Gradle build audit or best-practice compliance check | `gradle-best-practices` | Audit and fix findings; do not invent a parallel build convention. |
 | Gradle wrapper / Gradle version bump | `gradle-wrapper-upgrade` | Use the skill's copy-paste commands rather than hand-editing `gradle-wrapper.properties`. |
 | Quarkus version or project-structure check | `quarkus-update` | Current platform is Quarkus 4.0.0.Beta3; check before upgrading. |
 | PostgreSQL schema or table design | `postgres` + `design-postgres-tables` | `postgres` is the umbrella; load the focused skill next. |
@@ -238,15 +265,21 @@ the umbrella `postgres` reference), then the broader one for context.
 
 ### 4.4 Build, dependency or CI change
 
-1. Load `gradle-best-practices`; use `gradle-wrapper-upgrade` for a wrapper/Gradle version bump.
+1. Load `using-gradle` to run or diagnose the build, `authoring-gradle-builds` when changing
+   build logic, `advanced-gradle-dependencies` for a resolution conflict, `gradle-best-practices`
+   to audit, and `gradle-wrapper-upgrade` for a wrapper/Gradle version bump.
 2. Change the version catalog and keep BOM-managed dependencies versionless.
 3. Keep the build logic in `build-logic/`; do not duplicate conventions in app modules.
 4. Follow the `AGENTS.md` kebab-case rule for every CI workflow, job, step and matrix key.
-5. Run:
+5. Format and build:
    ```bash
    ./gradlew spotlessApply
    ./gradlew build
    ```
+   Run the build through the `gradle` MCP server when it is available, so the result can be
+   queried afterwards. When something fails, read `query_build` with `kind: PROBLEMS` before the
+   console output or the build files; use `inspect_dependencies` for the resolved dependency
+   graph instead of guessing at a version.
 6. If the dependency affects `ui-app` frontend or native image, run the UI build and the native
    build as well.
 7. Renovate opens the dependency PRs. Routine Gradle patch/minor updates auto-merge only after
@@ -359,6 +392,31 @@ the umbrella `postgres` reference), then the broader one for context.
   table without `find-hypertable-candidates` and a migration plan.
 - `timescaledb-hyperfunctions` requires `timescaledb_toolkit`; confirm it is installed.
 
+### `using-gradle` / `authoring-gradle-builds` / `advanced-gradle-dependencies`
+
+- All three come from `rnett/gradle-mcp` and are written around that project's `gradle` MCP
+  server, so the tool names in them (`gradle`, `query_build`, `wait_build`,
+  `inspect_dependencies`, `gradle_docs`, `read_dependency_sources`,
+  `search_dependency_sources`) are the ones in `.mcp.json`. When the server is unavailable, the
+  `./gradlew` fallback from [MCP servers](mcp.md) applies and the workflow still holds.
+- `using-gradle` runs and diagnoses only; it does not rewrite build files. Load
+  `authoring-gradle-builds` for the edit and `gradle-best-practices` for the audit, instead of
+  asking the run skill to fix what it found.
+- `authoring-gradle-builds` is written for a standalone single-module build. Here the shared
+  conventions live in `build-logic/` (`gtfsynq.quarkus-app-conventions.gradle.kts` and
+  friends) and each module script stays thin, so translate its `build.gradle.kts` examples into
+  a convention plugin instead of pasting them into a module.
+- Its Kotlin, Compose, Android and Kotlin-REPL passages do not apply: GTFSynq is Java 25 and
+  uses the Kotlin DSL only as build-script syntax.
+- `advanced-gradle-dependencies` is the skill for the Floci relocation already handled in
+  `build-logic/.../gtfsynq.quarkus-app-conventions.gradle.kts` (`io.floci:testcontainers-floci`
+  → `io.floci:testcontainers-floci-aws`). That substitution is a documented workaround to remove
+  once the extension publishes the new coordinates, so do not turn it into a permanent forcing
+  rule or spread the pattern to other dependencies.
+- Do not enable dependency verification, dependency locking or repository content filtering on
+  the strength of the skill alone. The shared build has none today; each is a repository-wide
+  change that needs its own PR and a plan for Renovate.
+
 ### `gradle-best-practices` / `gradle-wrapper-upgrade`
 
 - Run the audit before proposing a rewrite; the project already has convention plugins, a
@@ -404,7 +462,7 @@ the umbrella `postgres` reference), then the broader one for context.
 | Backend | `./gradlew :<app>:test :<app>:spotlessCheck :<app>:build` | `/q/health`, app log, gRPC/REST behaviour |
 | Native | `./gradlew :<app>:build -Dnative` | Startup, health, representative query |
 | Database | `./gradlew :store-app:test` plus a test database | Migration applies on a copy, query plan, rollback/forward-fix |
-| Build/CI | `./gradlew build` | Workflow names and ids are kebab-case |
+| Build/CI | `./gradlew build`, or the `gradle` MCP server with `query_build` for failures | Workflow names and ids are kebab-case |
 | Dashboards | `jq empty monitoring/grafana/dashboards/*.json`; then `grafana` MCP: `search_dashboards` → `get_dashboard_summary` → `get_dashboard_panel_queries` → `check_datasources_health` → `run_panel_query` | All five UIDs present, expected datasource/queries, changed panels return data |
 | Frontend TS | `./gradlew :ui-app:build` | Map/chart behaviour in both schemes and narrow widths |
 
@@ -442,6 +500,11 @@ the umbrella `postgres` reference), then the broader one for context.
 ## 8. Quick reference
 
 ```bash
+# Skills
+npx skills check                        # verify .agents/skills against skills-lock.json
+npx skills add <owner>/<repo> --list --full-depth
+npx skills update -p                    # move the pins forward upstream
+
 # Format and verify
 ./gradlew spotlessApply
 ./gradlew spotlessCheck
