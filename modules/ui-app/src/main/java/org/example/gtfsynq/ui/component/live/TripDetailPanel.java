@@ -17,10 +17,12 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.orderedlayout.Scroller;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
+import com.vaadin.flow.component.virtuallist.VirtualList;
+import com.vaadin.flow.data.provider.ListDataProvider;
+import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.shared.Registration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,8 +57,10 @@ public class TripDetailPanel extends VerticalLayout {
     private final Div mapFrame = new Div(map);
     private final Div mapArea = new Div();
     private final Span noPosition = new Span();
-    private final VerticalLayout timeline = new VerticalLayout();
-    private final Scroller scroller = new Scroller(timeline, Scroller.ScrollDirection.VERTICAL);
+    // A virtual list keeps long routes cheap: only the rows in view are in the DOM, and each row
+    // still takes the height its content needs, so the two-line stop rows and the rail survive.
+    private final VirtualList<TimelineStop> timeline = new VirtualList<>();
+    private final Span empty = new Span();
     private final VerticalLayout timelineArea = new VerticalLayout();
     private final SplitLayout split = new SplitLayout(mapArea, timelineArea);
     private final HorizontalLayout loading = new HorizontalLayout();
@@ -119,13 +123,16 @@ public class TripDetailPanel extends VerticalLayout {
         stopsTitle.addClassName("trip-detail-stops-title");
         stopsTitle.setFlexGrow(1, stopsHeading);
 
-        timeline.setPadding(false);
-        timeline.setSpacing(false);
-        timeline.setWidthFull();
+        // The renderer builds each row the same way regardless of how many rows exist: the virtual
+        // list renders only what is in view and measures every row's own content height.
+        timeline.setRenderer(new ComponentRenderer<>(stop -> stopRow(stop.stop(), stop.state(), stop.last())));
+        timeline.setSizeFull();
+        timeline.setMinHeight("0");
+        timeline.addClassName("trip-detail-timeline");
+        timeline.setVisible(false);
 
-        scroller.setSizeFull();
-        scroller.addClassName("trip-detail-timeline");
-        scroller.setVisible(false);
+        empty.addClassName("trip-detail-empty");
+        empty.setVisible(false);
 
         var progress = new ProgressBar();
         progress.setIndeterminate(true);
@@ -150,8 +157,8 @@ public class TripDetailPanel extends VerticalLayout {
         timelineArea.setSizeFull();
         timelineArea.setMinHeight("0");
         timelineArea.addClassName("trip-detail-timeline-area");
-        timelineArea.add(stopsTitle, scroller);
-        timelineArea.setFlexGrow(1, scroller);
+        timelineArea.add(stopsTitle, timeline, empty);
+        timelineArea.setFlexGrow(1, timeline);
 
         split.setOrientation(SplitLayout.Orientation.VERTICAL);
         split.setSizeFull();
@@ -177,8 +184,9 @@ public class TripDetailPanel extends VerticalLayout {
         map.setStops(List.of());
         mapFrame.setVisible(false);
         noPosition.setVisible(false);
-        timeline.removeAll();
-        scroller.setVisible(false);
+        timeline.setItems(List.of());
+        timeline.setVisible(false);
+        empty.setVisible(false);
         stopsCount.setText("");
         stopsHeading.setVisible(false);
         error.setVisible(false);
@@ -194,8 +202,9 @@ public class TripDetailPanel extends VerticalLayout {
         map.setStops(List.of());
         mapFrame.setVisible(false);
         noPosition.setVisible(false);
-        timeline.removeAll();
-        scroller.setVisible(false);
+        timeline.setItems(List.of());
+        timeline.setVisible(false);
+        empty.setVisible(false);
         stopsHeading.setVisible(false);
         stopsCount.setText("");
         loading.setVisible(false);
@@ -249,26 +258,22 @@ public class TripDetailPanel extends VerticalLayout {
         mapFrame.setVisible(hasPosition);
         noPosition.setVisible(!hasPosition);
         stopsCount.setText(getTranslation("live.detail.stops.count", stops.size()));
-        scroller.setVisible(true);
+        // An empty route has no rows to scroll, so the message stands in for the list.
+        timeline.setVisible(!stops.isEmpty());
+        empty.setVisible(stops.isEmpty());
         // A poll updates the same trip; only a newly opened trip jumps back to its first stop.
         if (changedTrip) {
-            scroller.scrollToTop();
+            timeline.scrollToStart();
         }
     }
 
     private void renderStops(List<StopTimeUpdate> stops, int currentIndex) {
-        timeline.removeAll();
-
-        if (stops.isEmpty()) {
-            var empty = new Span(getTranslation("live.detail.empty"));
-            empty.addClassName("trip-detail-empty");
-            timeline.add(empty);
-            return;
-        }
-
+        var items = new ArrayList<TimelineStop>(stops.size());
+        var last = stops.size() - 1;
         for (var index = 0; index < stops.size(); index++) {
-            timeline.add(stopRow(stops.get(index), state(index, currentIndex)));
+            items.add(new TimelineStop(index, stops.get(index), state(index, currentIndex), index == last));
         }
+        timeline.setItems(items);
     }
 
     /** The detail pane's close button was pressed. */
@@ -328,7 +333,7 @@ public class TripDetailPanel extends VerticalLayout {
         }
     }
 
-    private Component stopRow(StopTimeUpdate stop, StopState state) {
+    private Component stopRow(StopTimeUpdate stop, StopState state, boolean last) {
         var rail = new Div(marker(state, stop));
         rail.addClassName("trip-timeline-rail");
 
@@ -406,6 +411,11 @@ public class TripDetailPanel extends VerticalLayout {
         row.setWidthFull();
         row.setAlignItems(Alignment.START);
         row.addClassNames("trip-timeline-row", stateName(state));
+        if (last) {
+            // The list renders rows in recycled, absolutely positioned wrappers, so the rail cannot
+            // use :last-child to stop the connector at the final stop.
+            row.addClassName("trip-timeline-last");
+        }
         if (isSkipped(stop)) {
             row.addClassName("skipped");
         }
@@ -421,7 +431,11 @@ public class TripDetailPanel extends VerticalLayout {
             case UPCOMING -> VaadinIcon.CIRCLE.create();
         };
         icon.addClassName("trip-timeline-icon");
-        return icon;
+        // The circle around the glyph carries the state colour and anchors the connector and the
+        // current stop's pulse ring, so the icon needs the marker element styles.css dresses.
+        var marker = new Div(icon);
+        marker.addClassName("trip-timeline-marker");
+        return marker;
     }
 
     private static StopState state(int index, int currentIndex) {
@@ -514,6 +528,23 @@ public class TripDetailPanel extends VerticalLayout {
             return stop.getArrivalDelay();
         }
         return stop.hasDepartureDelay() ? stop.getDepartureDelay() : null;
+    }
+
+    /**
+     * One row of the stop timeline: the stop, the progress state it is rendered in, and its
+     * position in the route.
+     *
+     * <p>The index is part of the item's identity because a loop route can call at the same stop
+     * twice with the same times, and the virtual list identifies rows by item equality.
+     */
+    private record TimelineStop(int index, StopTimeUpdate stop, StopState state, boolean last) {}
+
+    /** Number of stop rows the timeline is rendering; the tests read this instead of the DOM. */
+    @SuppressWarnings("unchecked")
+    int timelineStopCount() {
+        return ((ListDataProvider<TimelineStop>) timeline.getDataProvider())
+                .getItems()
+                .size();
     }
 
     private enum StopState {

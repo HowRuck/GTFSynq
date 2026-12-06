@@ -494,12 +494,22 @@ vaadin-grid::part(active-trip first-column-cell) {
 
 .trip-detail-timeline {
     min-height: 0;
+    /*
+     * The virtual list sizes each row from the width it measured when the row was created, and a
+     * scrollbar that appears afterwards can make that a fraction wider than the viewport. The rows
+     * wrap, so horizontal scrolling is never wanted; clip the rounding instead of showing a bar.
+     */
+    overflow-x: hidden;
 }
 
 /*
  * Stop timeline: one row per stop, with a rail on the left whose markers show
  * reached, current, upcoming and skipped stops. The connector line is drawn by
  * the rail so it follows the content height without a fixed row height.
+ *
+ * The rows live in a virtual list, which wraps each one in a recycled, absolutely
+ * positioned element and measures its height. The connector therefore stops at
+ * the row marked .trip-timeline-last instead of at a structural :last-child.
  */
 .trip-timeline-rail {
     position: relative;
@@ -510,7 +520,7 @@ vaadin-grid::part(active-trip first-column-cell) {
     padding-top: 0.15rem;
 }
 
-.trip-timeline-row:not(:last-child) .trip-timeline-rail::after {
+.trip-timeline-row:not(.trip-timeline-last) .trip-timeline-rail::after {
     content: "";
     position: absolute;
     top: 1.55rem;

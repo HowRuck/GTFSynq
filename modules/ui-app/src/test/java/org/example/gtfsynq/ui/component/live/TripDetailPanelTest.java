@@ -97,7 +97,44 @@ class TripDetailPanelTest {
 
             assertFalse(child(panel, "trip-detail-loading").isVisible());
             assertTrue(child(panel, "trip-detail-split").isVisible(), "the map and the timeline share the pane");
+            assertTrue(child(panel, "trip-detail-empty").isVisible(), "a trip without stops says so");
+            assertFalse(child(panel, "trip-detail-timeline").isVisible(), "there is nothing to scroll");
+        } finally {
+            UI.setCurrent(null);
+        }
+    }
+
+    @Test
+    void rendersOneTimelineRowPerStop() {
+        UI.setCurrent(new UI());
+        try {
+            var panel = new TripDetailPanel();
+            var trip = TripUpdate.newBuilder().setTripUpdateId(1).build();
+            var stops = List.of(
+                    stopAt("2026-10-30T10:05:00Z"), stopAt("2026-10-30T10:08:00Z"), stopAt("2026-10-30T10:12:00Z"));
+
+            panel.showTrip(trip, stops, NOW);
+
+            assertEquals(3, panel.timelineStopCount(), "every stop keeps its own row");
             assertTrue(child(panel, "trip-detail-timeline").isVisible());
+            assertFalse(child(panel, "trip-detail-empty").isVisible(), "no empty message beside real rows");
+        } finally {
+            UI.setCurrent(null);
+        }
+    }
+
+    @Test
+    void showsTheEmptyMessageInsteadOfTheListWhenTheTripHasNoStops() {
+        UI.setCurrent(new UI());
+        try {
+            var panel = new TripDetailPanel();
+            var trip = TripUpdate.newBuilder().setTripUpdateId(1).build();
+
+            panel.showTrip(trip, List.of(), NOW);
+
+            assertEquals(0, panel.timelineStopCount());
+            assertFalse(child(panel, "trip-detail-timeline").isVisible());
+            assertTrue(child(panel, "trip-detail-empty").isVisible());
         } finally {
             UI.setCurrent(null);
         }
