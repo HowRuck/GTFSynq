@@ -7,7 +7,7 @@ fallback and keep the change moving.
 
 ## vaadin
 
-**Use** for any Vaadin 25.4 (alpha) fact the code depends on: an API you are not certain of, a
+**Use** for any Vaadin 25.4 (pre-release) fact the code depends on: an API you are not certain of, a
 component's styling variants or shadow parts, a theme CSS property, or the Maven coordinate and
 commercial status of a feature. This is the Java/Flow server; use `vaadin-directory` for add-ons.
 
@@ -35,8 +35,8 @@ side effect, a deprecation — read that artifact's source with the `gradle` ser
 `inspect_dependencies` to see which version is actually on the classpath.
 
 A signature can name a type without qualifying it, as `VirtualList.setRenderer(Renderer<T>)` does
-for `Renderer`; do not guess which one. `get_java_symbol` on the bare name lists the candidates and
-their hierarchies, which is how `ComponentRenderer` was confirmed as the implementation to pass.
+for `Renderer`; `get_java_symbol` on the bare name lists the candidates and their hierarchies, which
+is how `ComponentRenderer` was confirmed as the implementation to pass.
 
 The server is remote, so query text leaves the machine. Some articles are React/Hilla-only; the
 tool declines and names `get_component_react_api`, which is an answer rather than a failure.
@@ -86,14 +86,11 @@ package, `/regex/` against FQNs, plus `*`/`?` wildcards. A stray word is a searc
 `class VirtualList` returns every `_class` field in the JDK, Jackson and Lombok. Use the field
 prefix.
 
-**Compile warnings.** `gtfsynq.java-conventions` compiles every module and its tests with
-`-Xlint:unchecked,deprecation`, so javac prints `file:line` and `query_build` with
-`kind: "PROBLEMS"` reports a located problem instead of the unanchored summary note
-(`... uses unchecked or unsafe operations`) it reported before. Treat a new one as a defect to fix:
-the build stays green while one stands, so nothing else will flag it. An unavoidable cast is
-suppressed at the narrowest declaration with `@SuppressWarnings("unchecked")`, never by dropping the
-flag for a module. `-Xlint:all` and `-Werror` are off; a category outside the two above still
-appears only in the console, via `query_build(buildId, kind: "CONSOLE", query: "(warning|Note:)")`.
+**Compile warnings.** `gtfsynq.java-conventions` enables `-Xlint:unchecked,deprecation` for every
+module and its tests, so `query_build(kind: "PROBLEMS")` reports each javac warning with its file
+and line; the policy for fixing one is [Java edits](development.md#java-edits). `-Xlint:all` and
+`-Werror` are off, so a category outside those two still appears only in the console:
+`query_build(buildId, kind: "CONSOLE", query: "(warning|Note:)")`.
 
 **App lifecycle.** This is the server that owns an app started through Gradle: `gradle` with
 `background: true` returns a Build ID, `wait_build` with a `waitFor` regex waits for the startup
@@ -110,18 +107,15 @@ above for an example).
 
 ## lathe
 
-**Use** for **every Java edit**, not only renames: look the symbol up before touching it and
-verify the result after. That means `outline` / `describe_symbol` / `get_definition` before editing,
-`analyze_change` / `find_references` before a signature or shared-behaviour change, `rename_symbol`
-for a rename, and `fix_imports` + `format_file` + `verify_change` afterwards. Start with
-`workspace_summary` in an unfamiliar project.
+**Use** for every Java edit, a rename included — lookup before, verify after; the sequence and its
+completion checks are [Every Java edit](lathe.md#every-java-edit). `workspace_summary` orients you
+in an unfamiliar project, `run_test` replays one test.
 
-The server needs the generated `.lathe/` directory. Setup, sync, the tool rules and result-note
-handling are in [Lathe setup](lathe.md); the required sequence is
-[Every Java edit](lathe.md#every-java-edit).
+The server needs the generated `.lathe/` directory; setup, sync and result-note handling are in
+[Lathe setup](lathe.md).
 
-**Fallback:** only when `.lathe/` cannot be produced after a sync — `rg` plus `./gradlew
-spotlessApply` and the module's compile/test tasks, reported as unverified by Lathe.
+**Fallback:** `rg` and `./gradlew spotlessApply` plus the module's compile and test tasks, only when
+`.lathe/` cannot be produced after a sync; report the change as unverified by Lathe.
 
 ## quarkus-agent
 
@@ -191,14 +185,13 @@ CLI.
   spawns the browser per call, so no restart is needed.
 - The server runs headed by default; add `"--headless"` to its `args` to keep it off-screen.
 - Artifacts: the entry passes `--output-dir .playwright-mcp`, so files the server names itself go
-  to that git-ignored folder. A `filename` you pass does **not** follow it — it resolves against
-  the workspace root, so write `filename: ".playwright-mcp/timeline.png"`, never
-  `filename: "timeline.png"`, or the file lands in the tree.
-- `browser_take_screenshot` needs `scale` (`"css"` matches the viewport). There is no `clip`
-  parameter: one passed anyway is dropped without an error and you get the whole viewport. Frame a
-  region with `target`/`element` (an element screenshot) or `fullPage`, then crop with `read_image`
-  and a rectangle inside that image's bounds. Prefer `browser_snapshot` for anything you only need
-  to read or click.
+  to that git-ignored folder. A `filename` resolves against the workspace root, so write
+  `filename: ".playwright-mcp/timeline.png"`; a bare `filename: "timeline.png"` lands in the tree.
+- `browser_take_screenshot` takes `scale` (`"css"` matches the viewport) and frames a region with
+  `target`/`element` (an element screenshot) or `fullPage`, then crops with `read_image` and a
+  rectangle inside that image's bounds. A `clip` argument is not in the schema and is dropped
+  without an error, returning the whole viewport. Prefer `browser_snapshot` for anything you only
+  need to read or click.
 - The console must be running (`./gradlew :ui-app:quarkusDev`, `http://localhost:8083`).
 
 **Fallback:** headless Chromium,

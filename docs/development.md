@@ -174,22 +174,14 @@ the umbrella `postgres` reference), then the broader one for context.
 
 ### Java edits
 
-- **Every Java edit goes through `lathe`**, including a one-line change in one file: locate the
-  symbol with `outline` / `describe_symbol` / `get_definition` before touching it, scope a
-  signature or shared-behaviour change with `analyze_change` / `find_references`, then close with
-  `fix_imports`, `format_file` and `verify_change`. The workflow is
-  [Every Java edit](lathe.md#every-java-edit).
-- A Java rename is `rename_symbol`, never a search-and-replace; `grep` is for non-Java files,
-  resource strings and finding a file.
+- **Every Java edit goes through `lathe`**, a one-line change in one file included: lookup, edit,
+  verify, per [Every Java edit](lathe.md#every-java-edit).
 - `format_file` runs the project's own `spotlessApply` on the edited file, so it is what makes the
-  change pass `spotlessCheck`; it does not replace running the module's tests.
+  change pass `spotlessCheck`; the module's tests still run separately.
 - Compilation runs with `-Xlint:unchecked,deprecation` for every module and its tests, so javac
-  names the file and line of a warning. A new one is a defect to fix in the same change, not noise;
-  suppress only an unavoidable cast, at the narrowest declaration, with `@SuppressWarnings`. Never
-  drop a flag from `gtfsynq.java-conventions` for one module.
-- If `.lathe/` cannot be produced after a sync, say so in the hand-back and fall back to
-  `./gradlew spotlessApply` plus the module's compile and test tasks. Treat the change as
-  unverified by Lathe; do not silently skip the lookup or the verification.
+  names the file and line of a warning. A new one is a defect to fix in the same change: the build
+  stays green while it stands, so nothing else flags it. Suppress an unavoidable cast at the
+  narrowest declaration with `@SuppressWarnings`, and keep the flags on for every module.
 
 ### Database rules
 
@@ -213,8 +205,7 @@ the umbrella `postgres` reference), then the broader one for context.
 3. State the direction in one line, for example: "dense operations console, Kanso pearl and ink
    surfaces with the Kanso blue accent, Inter, compact tables". Every choice should reinforce it.
 4. Change in this order: theme token → component variant → shadow part/custom CSS.
-5. Bracket every Java edit with `lathe`: `outline` the symbol before editing it, then
-   `fix_imports` if needed, `format_file` and `verify_change` after; see
+5. Bracket every Java edit with `lathe` — lookup, edit, verify — per
    [Every Java edit](lathe.md#every-java-edit).
 6. Add or change strings in all three translation bundles.
 7. Keep data loading off the session lock; use `CompletableFuture`/worker threads plus
@@ -253,8 +244,7 @@ the umbrella `postgres` reference), then the broader one for context.
    coding guide.
 2. Keep the module boundary intact: `shared` stays framework-agnostic, `ui-app` stays a pure
    gRPC client, `store-app` owns writes.
-3. Bracket every Java edit with `lathe`: `outline` the symbol before editing it, then
-   `fix_imports` if needed, `format_file` and `verify_change` after; see
+3. Bracket every Java edit with `lathe` — lookup, edit, verify — per
    [Every Java edit](lathe.md#every-java-edit).
 4. Respect the Quarkus BOM; use `application.yaml` with the module's existing `%dev` profile.
 5. For native-impacting changes (reflection, serialization, new client), build the native image:
@@ -489,8 +479,26 @@ the umbrella `postgres` reference), then the broader one for context.
 | Native | `./gradlew :<app>:build -Dnative` | Startup, health, representative query |
 | Database | `./gradlew :store-app:test` plus a test database | Migration applies on a copy, query plan, rollback/forward-fix |
 | Build/CI | `./gradlew build`, or the `gradle` MCP server with `query_build` for failures | Workflow names and ids are kebab-case |
+| Build warnings | `./gradlew assemble check --warning-mode all` | No `Deprecated Gradle features were used` summary; `quarkusDev` is the known exception ([Gradle 10 readiness](#gradle-10-readiness)) |
 | Dashboards | `jq empty monitoring/grafana/dashboards/*.json`; then `grafana` MCP: `search_dashboards` → `get_dashboard_summary` → `get_dashboard_panel_queries` → `check_datasources_health` → `run_panel_query` | All five UIDs present, expected datasource/queries, changed panels return data |
 | Frontend TS | `./gradlew :ui-app:build` | Map/chart behaviour in both schemes and narrow widths |
+
+### Gradle 10 readiness
+
+Gradle 9 names the caller of any API that Gradle 10 removes, so the check is `--warning-mode all`
+over a build that exercises every task path:
+
+```bash
+./gradlew assemble check --warning-mode all          # no "Deprecated Gradle features" summary
+./gradlew -p build-logic compileKotlin --warning-mode all
+```
+
+`quarkusDev` is the one exception: it prints `The Project.getProperties method has been deprecated`
+from `io.quarkus.gradle.tasks.QuarkusDev.newLauncher`, which forwards every project property to the
+dev process as a system property. That call is still on Quarkus `main` after 4.0.1, so it is
+upstream and no bump here removes it; Gradle's replacement is
+`providers.gradlePropertiesPrefixedBy(...)`. Re-run `./gradlew :ui-app:quarkusDev --warning-mode
+all` after a Quarkus bump, and delete this paragraph once the warning is gone.
 
 ### Definition of done
 
@@ -513,8 +521,6 @@ the umbrella `postgres` reference), then the broader one for context.
 
 ## 7. Do not
 
-- Do not edit a Java symbol without looking it up first, and never search-and-replace a Java name;
-  every Java edit is bracketed by `lathe` (see [Every Java edit](lathe.md#every-java-edit)).
 - Do not add a datasource or direct SQL access to `ui-app`; it is a gRPC client.
 - Do not add `com.vaadin:copilot` to the production classpath; Copilot ships through the Vaadin
   Quarkus extension's dev-mode classpath and is disabled in production.

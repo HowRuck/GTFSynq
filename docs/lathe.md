@@ -94,17 +94,16 @@ including a one-line change in a single file — not only renames.
 2. **Scope the change.** Before a signature, field, override or shared-behaviour change, run
    `analyze_change`; use `find_references`, `call_hierarchy` and `find_implementations` where an
    overloaded or polymorphic name would fool a text search.
-3. **Edit.** A rename is never edited by hand: `rename_symbol` rewrites the declaration, every
-   override and every call site across modules.
+3. **Edit.** A rename goes through `rename_symbol`, which rewrites the declaration, every override
+   and every call site across modules.
 4. **Close the loop.** `fix_imports` when the edit uses new types, `format_file` on every file
    touched, then `verify_change` with no arguments. It compiles the changed files and their callers
    in every module, and leads with errors.
 5. **Test what the edit touches.** `run_test` replays a test class or method without a reactor
    build.
 
-`grep` is still the right tool for non-Java files, resource strings and finding a file. It is not
-how a Java symbol question is answered, and a Java rename is never a search-and-replace: text search
-misses same-named methods in other modules and cannot see which overload a call resolves to.
+`grep` answers non-Java questions — a resource string, a file to open. A Java symbol question goes
+to Lathe, which resolves overloads and same-named methods across modules, where text search cannot.
 
 If the server cannot start, run the sync first (see [When to run the
 sync](#when-to-run-the-sync)). If `.lathe/` still cannot be produced, say so in the hand-back, fall
