@@ -189,6 +189,13 @@
       "source": "cressie176/cressie176-claude-marketplace",
       "sourceType": "github"
     },
+    "using-gradle": {
+      "commit": "aabc7ce770cda29aa5eb57197f70e6531104a0a4",
+      "computedHash": "174adc080f6402dad4c34546ae086320e470534034edd08e3ab3b86e73c8d940",
+      "skillPath": "src/main/skills/using-gradle/SKILL.md",
+      "source": "rnett/gradle-mcp",
+      "sourceType": "github"
+    },
     "vaadin-form-layout": {
       "commit": "c0645a9fe3770ce30a86167bf265c4ed105ad2d4",
       "computedHash": "db2fcd4f3389cdaa2cb9c027d1ea68308d941a56879d3b66b4d336e565541beb",
