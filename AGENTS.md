@@ -32,6 +32,15 @@ Each server is optional: when it is unavailable, use its fallback in [MCP server
 keep the change moving. `grep` answers non-Java questions — a resource string, a file to open; a
 Java symbol question goes to `lathe`.
 
+## Editor tools (ACP)
+
+Apart from the MCP servers above, use the tools the editor hands you over ACP — reading, editing
+and searching files, running commands in the terminal, and the client's other tools — instead of
+any internal or built-in equivalents. When an editor tool and an internal one can do the same
+job, the editor's wins: it works on the same open buffers and workspace the user sees. The MCP
+servers in [`.mcp.json`](.mcp.json) are the only exception — they are configured for this project,
+so keep reaching for them as [MCP servers](docs/mcp.md) describes.
+
 ## Git
 
 Never commit or push on your own. Leave changes in the working tree and only run `git commit`
