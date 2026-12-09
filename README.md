@@ -83,11 +83,9 @@ modules/store-app/build/quarkus-app/quarkus-run.jar
 modules/ui-app/build/quarkus-app/quarkus-run.jar
 ```
 
-`ui-app` also builds its production frontend bundle. Vaadin's extension runs that
-build on Bun: `bun install` for the packages, and the `toolchain/node` shim for
-the Vite bundle build. Bun 1.3 or newer must be on the `PATH` — Vaadin does not
-download it — and the first `ui-app` build also fetches the frontend packages, so
-it takes longer than the backend modules.
+`ui-app` also builds its production frontend bundle. Vaadin's extension downloads
+the Node/pnpm toolchain for that on the first build, so the first `ui-app` build
+takes longer than the backend modules.
 
 ### 3. Run the application locally
 

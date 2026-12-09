@@ -416,10 +416,8 @@ Therefore:
 2. Keep types explicit at the DOM/MapLibre boundary; avoid `any`.
 3. The custom elements in `src/main/frontend/*.ts` talk to Java through element properties and
    DOM events; do not add a client-side data layer.
-4. Keep the committed `bun.lock` in sync; the production frontend build and the CI image build run
-   on Bun (`vaadin.build.bun-enable` plus the `toolchain/node` shim), so use Bun rather than a
-   separate package manager. Quarkus dev mode is the one exception: its dev-bundle build reads
-   run-time settings the build cannot pass on, so it keeps using Vaadin's own Node from `~/.vaadin`.
+4. Keep the committed `pnpm-lock.yaml` in sync; use the Vaadin pnpm toolchain rather than a
+   separate package manager.
 5. Verify in the browser in both schemes and at narrow widths; map controls must remain usable.
 
 ---

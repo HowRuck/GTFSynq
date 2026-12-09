@@ -110,25 +110,15 @@ jobs:
       - name: set-up-gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: set-up-bun
-        # ui-app builds its frontend on Bun: Bun is the package manager, and the
-        # committed toolchain/node shim hands Flow's Vite calls to it as well.
-        # Vaadin does not download Bun, so it has to be on the PATH.
-        if: matrix.app == 'ui-app'
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
-      - name: cache-vaadin-toolchain-and-bun-store
-        # Vaadin caches its frontend toolchain under ~/.vaadin; Bun keeps the
-        # packages it downloads in ~/.bun/install/cache.
+      - name: cache-vaadin-toolchain-and-pnpm-store
+        # Vaadin downloads its own Node/pnpm toolchain and frontend packages.
         if: matrix.app == 'ui-app'
         uses: actions/cache@v6
         with:
           path: |
             ~/.vaadin
-            ~/.bun/install/cache
-          key: ${{ runner.os }}-vaadin-${{ hashFiles('modules/ui-app/package.json', 'modules/ui-app/bun.lock') }}
+            ~/.cache/pnpm
+          key: ${{ runner.os }}-vaadin-${{ hashFiles('modules/ui-app/package.json', 'modules/ui-app/pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-vaadin-
 
