@@ -90,17 +90,24 @@ gtfsynq:
       # wedge, so a frozen UI names the code path that froze it.
       dump-after: 30s
 
-# Vaadin installs its own Node/pnpm toolchain for the frontend build.
-# pnpm-enable is a build-time property; the committed pnpm-lock.yaml keeps
-# installs reproducible and lets CI restore the pnpm store cache.
+# The production frontend build runs on Bun, not Node:
+# - bun-enable makes Bun the package manager, so nothing installs npm or pnpm;
+#   Bun must be on PATH, Vaadin does not download it.
+# - modules/ui-app/toolchain/node is a shim that hands Flow's Node calls (the
+#   version probe and Vite itself) to Bun. Its absolute path is passed as
+#   `vaadin.build.node-folder` from build.gradle.kts, because Flow resolves a
+#   relative path against the working directory of the build process.
+# The committed bun.lock keeps installs reproducible and lets CI cache Bun's
+# package store.
+# Dev mode is the exception: it builds its dev bundle from run-time settings in
+# a token file that the build deletes, so it neither reads bun-enable nor the
+# node folder and uses Vaadin's own Node under ~/.vaadin.
 vaadin:
   build:
-    pnpm-enable: true
-    # Do not hold back npm packages released in the last day; pnpm would otherwise
+    bun-enable: true
+    # Do not hold back packages released in the last day; Bun would otherwise
     # reject e.g. a just-published maplibre-gl bump and fail the build.
     minimum-frontend-package-age-days: 0
-    node-version: v26.12.1
-    require-home-node-exec: true
 
 # The collector hostname only resolves inside the Compose network, so local dev
 # mode disables the SDK unless QUARKUS_OTEL_SDK_DISABLED is set explicitly.
