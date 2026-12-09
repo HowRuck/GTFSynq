@@ -111,6 +111,9 @@ services:
             io.quarkus.devservices.compose.config_map.env.POSTGRES_PASSWORD: quarkus.datasource.password
         volumes:
             - timescaledb-data:/var/lib/postgresql
+        # Same 64 MB container default as docker-compose.yaml: with a few million live rows and
+        # work_mem at ~15 MB, one parallel query exhausts /dev/shm. See the note there.
+        shm_size: 1gb
         healthcheck:
             test:
                 ["CMD-SHELL", "pg_isready -U postgres -d gtfsynq -h localhost"]

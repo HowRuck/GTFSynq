@@ -272,6 +272,12 @@ services:
             POSTGRES_DB: ${POSTGRES_DB:-gtfsynq}
         volumes:
             - timescaledb-data:/var/lib/postgresql
+        # /dev/shm defaults to 64 MB in a container, and one parallel query fills it:
+        # max_parallel_workers_per_gather (4) x work_mem (~15 MB) is ~62 MB of hash table held in
+        # POSIX shared memory, so the query fails with "could not resize shared memory segment ...
+        # to 16777216 bytes: No space left on device". PostgreSQL frees those segments when the
+        # statement ends, so the container still reports healthy between failures.
+        shm_size: 1gb
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U postgres -d gtfsynq -h localhost"]
             interval: 10s
