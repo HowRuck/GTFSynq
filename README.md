@@ -619,7 +619,9 @@ realtime feed is never blocked by a static revision that is missing or late.
    tables (`rt_trip_updates_hot`, `rt_stop_time_updates_hot`) and the derived latest-reached-stop
    row per trip (`rt_trip_latest_stop`) on one connection. Hot rows are
    pruned after `gtfsynq.retention.hours` (1h) by a job that runs every
-   `gtfsynq.retention.rate` (15m); the history hypertable is compressed after one day.
+   `gtfsynq.retention.rate` (15m). The history hypertable is compressed after one day and its
+   chunks are dropped once they are 30 days old by a TimescaleDB retention policy; that policy is
+   the only retention applied to the hypertable, and the hot tables are left to the job above.
 
 ### Stop identification
 
@@ -693,6 +695,10 @@ tables; history aggregates are only valid from the migration's deploy time onwar
 | `gtfsynq.sink.max-buffer-size` | `20000` | Buffered updates that trigger an early flush |
 | `gtfsynq.retention.hours` | `1h` | Age after which a hot row is pruned |
 | `gtfsynq.retention.rate` | `15m` | How often the pruning job runs |
+
+These properties cover the hot tables only. History retention is a TimescaleDB policy rather than
+an application setting: chunks of `rt_stop_time_updates_ht` are dropped once they are 30 days old,
+as of the `V20261209_01__history_retention.sql` migration.
 
 ## Configuration
 
