@@ -12,7 +12,7 @@ quarkus-amazon-services = "4.1.0"
 # Pre-release: 4.37 GA is not on Maven Central yet -- 4.37.0-RC3 is the newest artifact, and
 # Renovate ignores pre-release versions while the current one is stable. Move to 4.37.x when it
 # ships.
-protobuf = "4.37.0-RC3"
+protobuf = "4.37.0"
 # Keep in step with the gRPC version managed by the Quarkus 3.33 BOM; the
 # generated stubs also run on the newer gRPC managed by Quarkus 4.
 grpc = "1.86.0"
