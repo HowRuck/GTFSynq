@@ -208,7 +208,7 @@ services:
   # then the GTFSynq server is already listed — enter POSTGRES_PASSWORD
   # on first connect.
   pgadmin:
-    image: docker.io/dpage/pgadmin4:9.19
+    image: docker.io/dpage/pgadmin4:9.20
     container_name: pgadmin
     depends_on:
       timescaledb:
