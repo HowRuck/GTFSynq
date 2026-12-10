@@ -24,7 +24,7 @@ import java.util.List;
 /// OpenFreeMap vector styles and falls back to raster tiles when that CDN cannot be reached, so an
 /// offline deployment shows markers instead of a blank map.
 @Tag("live-map")
-@NpmPackage(value = "maplibre-gl", version = "6.21.0")
+@NpmPackage(value = "maplibre-gl", version = "6.22.0")
 @JsModule("./live-map.ts")
 public class LiveMap extends Component {
 

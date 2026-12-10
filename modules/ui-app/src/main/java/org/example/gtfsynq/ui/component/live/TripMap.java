@@ -16,7 +16,7 @@ import java.util.List;
 /// The stops are pushed as one compact {@code [lat, lon, name, state]} tuple per stop, like the
 /// live overview map, so a poll replaces a small JSON property instead of rebuilding the element.
 @Tag("trip-map")
-@NpmPackage(value = "maplibre-gl", version = "6.21.0")
+@NpmPackage(value = "maplibre-gl", version = "6.22.0")
 @JsModule("./trip-map.ts")
 public class TripMap extends Component {
 
