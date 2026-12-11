@@ -7,6 +7,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.page.ExtendedClientDetails;
 import java.time.Instant;
 import java.time.ZoneId;
+import org.example.gtfsynq.ui.data.StopRow.StopEvent;
 import org.junit.jupiter.api.Test;
 
 class UiFormatTest {
@@ -38,7 +39,7 @@ class UiFormatTest {
     @Test
     void rendersTimestampsInCentralEuropeanSummerTime() {
         assertEquals("2026-07-01 12:00:00", UiFormat.dateTime(timestamp("2026-07-01T10:00:00Z")));
-        assertEquals("12:00:00", UiFormat.time(timestamp("2026-07-01T10:00:00Z")));
+        assertEquals("12:00:00", UiFormat.time(Instant.parse("2026-07-01T10:00:00Z")));
     }
 
     @Test
@@ -48,10 +49,15 @@ class UiFormatTest {
 
     @Test
     void derivesEventTimesInCentralEuropeanSummerTime() {
-        var scheduled = timestamp("2026-07-01T10:00:00Z");
+        var scheduled = Instant.parse("2026-07-01T10:00:00Z");
 
-        assertEquals("12:02:00", UiFormat.eventTime(null, scheduled, 120));
-        assertEquals("12:00:00", UiFormat.eventTime(null, scheduled, null), "schedule-only rows");
+        assertEquals("12:02:00", UiFormat.eventTime(new StopEvent(null, scheduled, 120)), "a delay-only feed");
+        assertEquals("12:00:00", UiFormat.eventTime(new StopEvent(null, scheduled, null)), "schedule-only rows");
+        assertEquals(
+                "12:05:00",
+                UiFormat.eventTime(new StopEvent(Instant.parse("2026-07-01T10:05:00Z"), scheduled, 120)),
+                "a prediction wins over the shifted schedule");
+        assertEquals("N/A", UiFormat.eventTime(new StopEvent(null, null, null)), "a stop with no time");
     }
 
     @Test

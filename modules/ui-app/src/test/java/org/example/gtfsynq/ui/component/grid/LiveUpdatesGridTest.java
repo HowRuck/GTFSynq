@@ -10,7 +10,8 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.grid.ColumnTextAlign;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.data.provider.SortDirection;
-import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
+import org.example.gtfsynq.ui.data.StopRow;
+import org.example.gtfsynq.ui.data.StopRow.StopEvent;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.junit.jupiter.api.Test;
 
@@ -52,14 +53,22 @@ class LiveUpdatesGridTest {
 
     @Test
     void prefersStaticStopNameAndFallsBackToStopId() {
-        var named = StopTimeUpdate.newBuilder()
-                .setStopId("stop-id")
-                .setStopName("Central Station")
-                .build();
+        assertEquals("Central Station", Columns.stopName(stop("Central Station")));
+        assertEquals("stop-id", Columns.stopName(stop(null)), "a stop without a name falls back to its id");
+    }
 
-        assertEquals("Central Station", Columns.stopName(named));
-        assertEquals(
-                "stop-id", Columns.stopName(named.toBuilder().clearStopName().build()));
+    private static StopRow stop(String stopName) {
+        return new StopRow(
+                1,
+                "stop-id",
+                null,
+                stopName,
+                new StopEvent(null, null, null),
+                new StopEvent(null, null, null),
+                true,
+                false,
+                null,
+                null);
     }
 
     @Test

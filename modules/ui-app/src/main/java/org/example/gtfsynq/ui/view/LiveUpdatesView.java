@@ -31,7 +31,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripMarker;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
@@ -42,6 +41,7 @@ import org.example.gtfsynq.ui.component.live.LiveMap;
 import org.example.gtfsynq.ui.component.live.MarkerPresentation;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
 import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.MarkerRules;
 import org.example.gtfsynq.ui.viewmodel.LiveViewModel;
@@ -342,7 +342,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
         CompletableFuture.runAsync(
                 () -> {
-                    List<StopTimeUpdate> stops;
+                    List<StopRow> stops;
                     DataAccessException failure = null;
                     try {
                         stops = client.stopTimeUpdates(trip.tripUpdateId());

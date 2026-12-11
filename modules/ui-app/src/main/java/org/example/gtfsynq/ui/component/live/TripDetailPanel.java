@@ -1,6 +1,5 @@
 package org.example.gtfsynq.ui.component.live;
 
-import com.google.protobuf.Timestamp;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.ComponentEvent;
 import com.vaadin.flow.component.ComponentEventListener;
@@ -27,8 +26,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.ui.component.grid.Columns;
+import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.UiFormat;
 
@@ -211,7 +210,7 @@ public class TripDetailPanel extends VerticalLayout {
     }
 
     /// Renders the stop timeline and the map path for a loaded trip.
-    public void showTrip(TripRow trip, List<StopTimeUpdate> stops, Instant now) {
+    public void showTrip(TripRow trip, List<StopRow> stops, Instant now) {
         setVisible(true);
         var changedTrip = trip.tripUpdateId() != renderedTripId;
         renderedTripId = trip.tripUpdateId();
@@ -230,13 +229,13 @@ public class TripDetailPanel extends VerticalLayout {
         for (var index = 0; index < stops.size(); index++) {
             var stop = stops.get(index);
             var state = state(index, currentIndex);
-            // Protobuf messages hash by value, so this covers everything the timeline and the map
-            // render: the stop's own fields plus its progress state.
+            // The row is a record, so its hash covers every field the timeline and the map render:
+            // the stop's own values plus its progress state.
             fingerprint = 31 * fingerprint + stop.hashCode() + state.ordinal();
 
-            if (stop.hasStopLat() && stop.hasStopLon()) {
-                mapStops.add(new TripMap.Stop(
-                        stop.getStopLat(), stop.getStopLon(), Columns.stopName(stop), mapState(state)));
+            if (stop.hasPosition()) {
+                mapStops.add(
+                        new TripMap.Stop(stop.latitude(), stop.longitude(), Columns.stopName(stop), mapState(state)));
             }
         }
 
@@ -264,7 +263,7 @@ public class TripDetailPanel extends VerticalLayout {
         }
     }
 
-    private void renderStops(List<StopTimeUpdate> stops, int currentIndex) {
+    private void renderStops(List<StopRow> stops, int currentIndex) {
         var items = new ArrayList<TimelineStop>(stops.size());
         var last = stops.size() - 1;
         for (var index = 0; index < stops.size(); index++) {
@@ -330,17 +329,17 @@ public class TripDetailPanel extends VerticalLayout {
         }
     }
 
-    private Component stopRow(StopTimeUpdate stop, StopState state, boolean last) {
+    private Component stopRow(StopRow stop, StopState state, boolean last) {
         var rail = new Div(marker(state, stop));
         rail.addClassName("trip-timeline-rail");
 
         var name = new Span(Columns.stopName(stop));
         name.addClassName("trip-timeline-name");
-        if (stop.hasStopId()) {
-            name.getElement().setAttribute("title", stop.getStopId());
+        if (stop.stopId() != null) {
+            name.getElement().setAttribute("title", stop.stopId());
         }
 
-        var sequence = new Span(String.valueOf(stop.getStopSequence()));
+        var sequence = new Span(String.valueOf(stop.sequence()));
         sequence.addClassName("trip-timeline-sequence");
 
         var labels = new HorizontalLayout(name, sequence);
@@ -355,12 +354,12 @@ public class TripDetailPanel extends VerticalLayout {
             current.addThemeVariants(BadgeVariant.SUCCESS, BadgeVariant.SMALL);
             labels.add(current);
         }
-        if (isSkipped(stop)) {
+        if (stop.skipped()) {
             var skipped = new Badge(getTranslation("live.detail.skipped"));
             skipped.addThemeVariants(BadgeVariant.WARNING, BadgeVariant.SMALL);
             labels.add(skipped);
         }
-        if (!stop.getRealtime()) {
+        if (!stop.realtime()) {
             var scheduled = new Badge(getTranslation("live.stop.scheduled"));
             scheduled.addThemeVariants(BadgeVariant.CONTRAST, BadgeVariant.SMALL);
             scheduled.getElement().setAttribute("title", getTranslation("live.stop.scheduled.title"));
@@ -371,21 +370,15 @@ public class TripDetailPanel extends VerticalLayout {
         times.setPadding(false);
         times.setWrap(true);
         times.addClassName("trip-timeline-times");
-        var arrival = UiFormat.eventTime(
-                stop.getArrivalTime(),
-                stop.getScheduledArrivalTime(),
-                stop.hasArrivalDelay() ? stop.getArrivalDelay() : null);
-        var departure = UiFormat.eventTime(
-                stop.getDepartureTime(),
-                stop.getScheduledDepartureTime(),
-                stop.hasDepartureDelay() ? stop.getDepartureDelay() : null);
+        var arrival = UiFormat.eventTime(stop.arrival());
+        var departure = UiFormat.eventTime(stop.departure());
         if (!UiFormat.NOT_AVAILABLE.equals(arrival)) {
             times.add(new Span(getTranslation("live.detail.arrival", arrival)));
         }
         if (!UiFormat.NOT_AVAILABLE.equals(departure)) {
             times.add(new Span(getTranslation("live.detail.departure", departure)));
         }
-        var stopDelay = delaySeconds(stop);
+        var stopDelay = stop.delay();
         if (stopDelay != null) {
             var value = new Span(UiFormat.delay(stopDelay));
             var part = Columns.delayPart(stopDelay);
@@ -413,15 +406,15 @@ public class TripDetailPanel extends VerticalLayout {
             // use :last-child to stop the connector at the final stop.
             row.addClassName("trip-timeline-last");
         }
-        if (isSkipped(stop)) {
+        if (stop.skipped()) {
             row.addClassName("skipped");
         }
         row.setFlexGrow(1, content);
         return row;
     }
 
-    private static Component marker(StopState state, StopTimeUpdate stop) {
-        var icon = switch (isSkipped(stop) ? StopState.SKIPPED : state) {
+    private static Component marker(StopState state, StopRow stop) {
+        var icon = switch (stop.skipped() ? StopState.SKIPPED : state) {
             case REACHED -> VaadinIcon.CHECK.create();
             case CURRENT -> VaadinIcon.MAP_MARKER.create();
             case SKIPPED -> VaadinIcon.CLOSE.create();
@@ -459,12 +452,12 @@ public class TripDetailPanel extends VerticalLayout {
 
     /// The most advanced stop whose predicted time is not in the future, or {@code -1} when the trip
     /// has not started or none of its stops carries a time.
-    static int currentIndex(List<StopTimeUpdate> stops, Instant now) {
+    static int currentIndex(List<StopRow> stops, Instant now) {
         var current = -1;
         for (var index = 0; index < stops.size(); index++) {
             var stop = stops.get(index);
             // A skipped stop is never the trip's current position.
-            var at = isSkipped(stop) ? null : stopInstant(stop);
+            var at = stop.skipped() ? null : stop.bestTime();
             if (at != null && !at.isAfter(now)) {
                 current = index;
             }
@@ -472,43 +465,10 @@ public class TripDetailPanel extends VerticalLayout {
         return current;
     }
 
-    /// The best available time for a stop: the live prediction, the scheduled time shifted by the
-    /// reported delay, or the bare scheduled time. Some feeds only publish delays.
-    static Instant stopInstant(StopTimeUpdate stop) {
-        var arrival = instant(stop.getArrivalTime());
-        if (arrival != null) {
-            return arrival;
-        }
-        var departure = instant(stop.getDepartureTime());
-        if (departure != null) {
-            return departure;
-        }
-        var scheduledArrival = instant(stop.getScheduledArrivalTime());
-        if (scheduledArrival != null && stop.hasArrivalDelay()) {
-            return scheduledArrival.plusSeconds(stop.getArrivalDelay());
-        }
-        var scheduledDeparture = instant(stop.getScheduledDepartureTime());
-        if (scheduledDeparture != null && stop.hasDepartureDelay()) {
-            return scheduledDeparture.plusSeconds(stop.getDepartureDelay());
-        }
-        return scheduledArrival != null ? scheduledArrival : scheduledDeparture;
-    }
-
-    private static Instant instant(Timestamp value) {
-        if (value == null || (value.getSeconds() == 0 && value.getNanos() == 0)) {
-            return null;
-        }
-        return Instant.ofEpochSecond(value.getSeconds(), value.getNanos());
-    }
-
-    private static boolean isSkipped(StopTimeUpdate stop) {
-        return stop.hasScheduleRelationship() && "SKIPPED".equals(stop.getScheduleRelationship());
-    }
-
     /// Overlays the delay of the most advanced stop that reports one, matching the table's value.
-    private static TripRow withCurrentDelay(TripRow trip, List<StopTimeUpdate> stops) {
+    private static TripRow withCurrentDelay(TripRow trip, List<StopRow> stops) {
         for (var index = stops.size() - 1; index >= 0; index--) {
-            var delay = delaySeconds(stops.get(index));
+            var delay = stops.get(index).delay();
             if (delay != null) {
                 return trip.withCurrentDelay(delay);
             }
@@ -516,19 +476,12 @@ public class TripDetailPanel extends VerticalLayout {
         return trip.withCurrentDelay(null);
     }
 
-    private static Integer delaySeconds(StopTimeUpdate stop) {
-        if (stop.hasArrivalDelay()) {
-            return stop.getArrivalDelay();
-        }
-        return stop.hasDepartureDelay() ? stop.getDepartureDelay() : null;
-    }
-
     /// One row of the stop timeline: the stop, the progress state it is rendered in, and its
     /// position in the route.
     ///
     /// The index is part of the item's identity because a loop route can call at the same stop
     /// twice with the same times, and the virtual list identifies rows by item equality.
-    private record TimelineStop(int index, StopTimeUpdate stop, StopState state, boolean last) {}
+    private record TimelineStop(int index, StopRow stop, StopState state, boolean last) {}
 
     /// Number of stop rows the timeline is rendering; the tests read this instead of the DOM.
     @SuppressWarnings("unchecked")

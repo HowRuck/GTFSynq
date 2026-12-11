@@ -184,10 +184,11 @@ the umbrella `postgres` reference), then the broader one for context.
   rendered; the view binds the component and translates the state. `MetricsViewModel` is that
   model for the metrics screen, and its test fakes the port and runs the load's executor on the
   calling thread, so the rules are asserted with no UI and no race.
-- The live trip row is `ui.data.TripRow`, a plain record, not the generated `TripUpdate`. The
-  client maps one to the other in `TripRows`, which is the only place that reads protobuf presence
-  flags, so a schema change stops there and no test needs a protobuf builder. `ui.data` must stay
-  plain: no Vaadin, no gRPC, no `..shared.protocol..`.
+- The live trip row is `ui.data.TripRow` and a stop of its timeline is `ui.data.StopRow` (with a
+  `StopEvent` for each arrival and departure), both plain records, not the generated `TripUpdate`
+  and `StopTimeUpdate`. The client maps one to the other in `TripRows` and `StopRows`, which are the
+  only places that read protobuf presence flags, so a schema change stops there and no test needs a
+  protobuf builder. `ui.data` must stay plain: no Vaadin, no gRPC, no `..shared.protocol..`.
 - A component binding (`bindText`, `bindVisible`, `Signal.effect`) lives only while its component
   is attached to a UI that is current on the thread and holds its session lock. Bind in a
   constructor, and drive a test through `ui.support.TestUi`, which gives exactly that; a card

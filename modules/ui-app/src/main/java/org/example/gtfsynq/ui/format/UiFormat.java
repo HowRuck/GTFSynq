@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import org.example.gtfsynq.ui.data.StopRow.StopEvent;
 
 /// Presentation helpers shared by the table columns and the stat cards.
 public final class UiFormat {
@@ -67,34 +68,23 @@ public final class UiFormat {
         return DATE_TIME.format(value.atZone(displayZone()));
     }
 
-    /// Time of day for a timestamp; stop times share the service date and do not repeat it.
-    public static String time(Timestamp value) {
-        if (!isSet(value)) {
+    /// Time of day for an instant; stop times share the service date and do not repeat it.
+    public static String time(Instant value) {
+        if (value == null) {
             return NOT_AVAILABLE;
         }
-        return TIME_OF_DAY.format(instant(value).atZone(displayZone()));
+        return TIME_OF_DAY.format(value.atZone(displayZone()));
     }
 
-    /// The predicted time of a stop event, falling back to the scheduled time plus the feed delay.
+    /// The clock time of one stop event: the live prediction, the scheduled time shifted by the
+    /// feed's delay, or the bare scheduled time.
     ///
-    /// Many feeds only send delays; deriving the clock time keeps the column useful for them.
-    public static String eventTime(Timestamp predicted, Timestamp scheduled, Integer delaySeconds) {
-        if (isSet(predicted)) {
-            return time(predicted);
-        }
-        if (isSet(scheduled) && delaySeconds != null) {
-            var shifted = Timestamp.newBuilder()
-                    .setSeconds(scheduled.getSeconds() + delaySeconds)
-                    .setNanos(scheduled.getNanos())
-                    .build();
-            return time(shifted);
-        }
-        // No live prediction for this stop: fall back to the static schedule, which is what the
-        // merged live-trip view shows for stops the feed has not updated.
-        if (isSet(scheduled)) {
-            return time(scheduled);
-        }
-        return NOT_AVAILABLE;
+    /// Many feeds only send delays; deriving the clock time keeps the row useful for them, and a
+    /// stop the feed never updated falls back to the static schedule, which is what the merged
+    /// live-trip view shows.
+    public static String eventTime(StopEvent event) {
+        var time = event.time();
+        return time == null ? NOT_AVAILABLE : time(time);
     }
 
     /// Delay formatted as {@code +minutes:seconds}; the sign shows early and late events.

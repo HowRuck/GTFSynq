@@ -11,9 +11,9 @@ import java.time.Instant;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.Stop;
-import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.Trip;
 import org.example.gtfsynq.ui.component.UiComponents;
+import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
@@ -258,15 +258,8 @@ public final class Columns {
     ///
     /// A stop time update only carries a stop id; the name is resolved from the static schedule
     /// and is absent when no static stop matches. The stop id stays available as the tooltip.
-    public static String stopName(StopTimeUpdate stop) {
-        return stop.hasStopName() ? stop.getStopName() : UiFormat.text(stopId(stop));
-    }
-
-    private static String stopId(StopTimeUpdate stop) {
-        if (stop.hasStopId()) {
-            return stop.getStopId();
-        }
-        return stop.hasAssignedStopId() ? stop.getAssignedStopId() : null;
+    public static String stopName(StopRow stop) {
+        return stop.stopName() != null ? stop.stopName() : UiFormat.text(stop.id());
     }
 
     /// Part name that colors a delay: blue when early, green when on time, orange when late, and

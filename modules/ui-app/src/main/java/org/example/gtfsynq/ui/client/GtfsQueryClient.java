@@ -22,7 +22,6 @@ import org.example.gtfsynq.shared.protocol.query.RoutesRequest;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsRequest;
 import org.example.gtfsynq.shared.protocol.query.Stop;
-import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.StopsRequest;
 import org.example.gtfsynq.shared.protocol.query.Trip;
@@ -36,6 +35,7 @@ import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
+import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.i18n.UiI18nProvider;
 
@@ -234,11 +234,13 @@ public class GtfsQueryClient implements LiveTripSource {
     }
 
     /// Stops of one live trip: static schedule merged with the live stop time updates.
-    public List<StopTimeUpdate> stopTimeUpdates(long tripUpdateId) {
+    public List<StopRow> stopTimeUpdates(long tripUpdateId) {
         var request = StopTimeUpdatesRequest.newBuilder()
                 .setTripUpdateId(tripUpdateId)
                 .build();
-        return call(() -> stub().listStopTimeUpdates(request).getItemsList());
+        return call(() -> stub().listStopTimeUpdates(request).getItemsList().stream()
+                .map(StopRows::of)
+                .toList());
     }
 
     private GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub() {
