@@ -42,6 +42,7 @@ import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
 import org.example.gtfsynq.ui.component.live.LiveMap;
 import org.example.gtfsynq.ui.component.live.MarkerPresentation;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
+import org.example.gtfsynq.ui.format.MapLock;
 import org.example.gtfsynq.ui.format.MarkerRules;
 
 /// Live trip updates, refreshed while the view is attached.
@@ -472,35 +473,42 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         updateMapLock();
     }
 
-    /// Shows or hides the lock screen and sets its content for the current state: loading wins, then
-    /// markers that aged out past {@link MarkerRules#MAX_MARKER_AGE}, then no markers at all because a fetch
-    /// failed. A poll that is merely refreshing good markers stays silent.
+    /// Shows or hides the lock screen and sets its content for the current lock state: loading wins,
+    /// then markers that aged out, then no markers at all because a fetch failed. A poll that is
+    /// merely refreshing good markers stays silent.
     ///
     /// {@code inert} takes the map out of pointer and keyboard interaction, so a stale marker cannot
     /// be clicked or focused behind the blur.
     private void updateMapLock() {
-        var loading = showMarkerLoading && markersLoading;
-        var stale = MarkerRules.isStale(markersComputedAt, Instant.now());
-        var unavailable = !markersLoaded && !markersLoading;
-        var locked = loading || stale || unavailable;
-        lockOverlay.setVisible(locked);
-        map.getElement().setAttribute("inert", locked);
-        if (!locked) {
-            return;
+        var lock = MapLock.of(showMarkerLoading, markersLoading, markersComputedAt, markersLoaded, Instant.now());
+        lockOverlay.setVisible(lock.locked());
+        map.getElement().setAttribute("inert", lock.locked());
+        switch (lock) {
+            case MapLock.Open ignored -> {
+                // Nothing to show: the map stays interactive.
+            }
+            case MapLock.Loading ignored -> showLockCard(true, getTranslation("live.map.loading"), "");
+            case MapLock.Stale stale ->
+                showLockCard(
+                        false,
+                        getTranslation("live.map.stale.title"),
+                        getTranslation("live.map.stale.text", stale.minutes()));
+            case MapLock.Unavailable ignored ->
+                showLockCard(
+                        false,
+                        getTranslation("live.map.unavailable.title"),
+                        getTranslation("live.map.unavailable.text"));
         }
+    }
+
+    /// Fills the lock card: a load in progress shows its spinner, a locked map offers a manual
+    /// refresh instead.
+    private void showLockCard(boolean loading, String title, String subtitle) {
         lockProgress.setVisible(loading);
         lockRefresh.setVisible(!loading);
         lockIcon.setVisible(!loading);
-        if (loading) {
-            lockCard.setTitle(getTranslation("live.map.loading"));
-            lockCard.setSubtitle("");
-        } else if (stale) {
-            lockCard.setTitle(getTranslation("live.map.stale.title"));
-            lockCard.setSubtitle(getTranslation("live.map.stale.text", (int) MarkerRules.MAX_MARKER_AGE.toMinutes()));
-        } else {
-            lockCard.setTitle(getTranslation("live.map.unavailable.title"));
-            lockCard.setSubtitle(getTranslation("live.map.unavailable.text"));
-        }
+        lockCard.setTitle(title);
+        lockCard.setSubtitle(subtitle);
     }
 
     /// Gives up on a load that never reported back, so the map leaves its loading state and the next
