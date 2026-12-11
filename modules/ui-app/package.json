@@ -3,14 +3,14 @@
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
-    "@vaadin/a11y-base": "25.4.0-rc1",
-    "@vaadin/aura": "25.4.0-rc1",
-    "@vaadin/field-base": "25.4.0-rc1",
-    "@vaadin/react-components": "25.4.0-rc1",
-    "@vaadin/react-components-pro": "25.4.0-rc1",
+    "@vaadin/a11y-base": "25.4.0-rc2",
+    "@vaadin/aura": "25.4.0-rc2",
+    "@vaadin/field-base": "25.4.0-rc2",
+    "@vaadin/react-components": "25.4.0-rc2",
+    "@vaadin/react-components-pro": "25.4.0-rc2",
     "@vaadin/vaadin-development-mode-detector": "2.0.7",
-    "@vaadin/vaadin-lumo-styles": "25.4.0-rc1",
-    "@vaadin/vaadin-themable-mixin": "25.4.0-rc1",
+    "@vaadin/vaadin-lumo-styles": "25.4.0-rc2",
+    "@vaadin/vaadin-themable-mixin": "25.4.0-rc2",
     "@vaadin/vaadin-usage-statistics": "2.1.3",
     "date-fns": "4.4.0",
     "lit": "3.3.3",
@@ -47,14 +47,14 @@
   },
   "vaadin": {
     "dependencies": {
-      "@vaadin/a11y-base": "25.4.0-rc1",
-      "@vaadin/aura": "25.4.0-rc1",
-      "@vaadin/field-base": "25.4.0-rc1",
-      "@vaadin/react-components": "25.4.0-rc1",
-      "@vaadin/react-components-pro": "25.4.0-rc1",
+      "@vaadin/a11y-base": "25.4.0-rc2",
+      "@vaadin/aura": "25.4.0-rc2",
+      "@vaadin/field-base": "25.4.0-rc2",
+      "@vaadin/react-components": "25.4.0-rc2",
+      "@vaadin/react-components-pro": "25.4.0-rc2",
       "@vaadin/vaadin-development-mode-detector": "2.0.7",
-      "@vaadin/vaadin-lumo-styles": "25.4.0-rc1",
-      "@vaadin/vaadin-themable-mixin": "25.4.0-rc1",
+      "@vaadin/vaadin-lumo-styles": "25.4.0-rc2",
+      "@vaadin/vaadin-themable-mixin": "25.4.0-rc2",
       "@vaadin/vaadin-usage-statistics": "2.1.3",
       "date-fns": "4.4.0",
       "lit": "3.3.3",
@@ -89,6 +89,6 @@
       "workbox-routing": "7.4.1",
       "workbox-strategies": "7.4.1"
     },
-    "hash": "b12982a682f483cd097c777d9bd8eb3ef0f41c4f8ca20d24ef1358f9d66d19c1"
+    "hash": "30a25472130521db8bd4c4c31128bcaa89576d934f8bb214b0d1a222a98e17f8"
   }
 }
