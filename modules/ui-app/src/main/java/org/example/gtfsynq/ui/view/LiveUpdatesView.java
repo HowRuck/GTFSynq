@@ -21,14 +21,9 @@ import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
 import jakarta.inject.Inject;
-import java.text.MessageFormat;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -45,7 +40,9 @@ import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
 import org.example.gtfsynq.ui.component.live.LiveMap;
+import org.example.gtfsynq.ui.component.live.MarkerPresentation;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
+import org.example.gtfsynq.ui.format.MarkerRules;
 
 /// Live trip updates, refreshed while the view is attached.
 @Route(value = "live", layout = MainLayout.class)
@@ -55,9 +52,6 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     /// Viewports up to this width get the detail pane as a dialog overlay instead of a split pane.
     static final int NARROW_VIEWPORT_PX = 640;
-
-    /// Markers older than this are too out of date to trust, so the map is locked until a refresh.
-    static final Duration MAX_MARKER_AGE = Duration.ofMinutes(15);
 
     /// Runs the blocking backend loads. One virtual thread per load keeps a slow query from starving
     /// the others - and the other sessions - which the common ForkJoinPool does once a few
@@ -431,8 +425,8 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                             var error = failure;
                             // At tens of thousands of trips the payload is megabytes; building it
                             // here keeps the UI thread free for the rest of the session.
-                            var fingerprint = error == null ? fingerprint(loaded) : 0L;
-                            var json = error == null ? LiveMap.json(markers(loaded, texts)) : null;
+                            var fingerprint = error == null ? MarkerRules.fingerprint(loaded) : 0L;
+                            var json = error == null ? LiveMap.json(MarkerPresentation.markers(loaded, texts)) : null;
                             var snapshotAt = computedAt;
                             ui.access(() -> finishMarkers(request, fingerprint, json, snapshotAt, error));
                         },
@@ -478,20 +472,15 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         updateMapLock();
     }
 
-    /// Whether markers computed at {@code computedAt} are too old to show at {@code now}.
-    static boolean isStale(Instant computedAt, Instant now) {
-        return computedAt != null && Duration.between(computedAt, now).compareTo(MAX_MARKER_AGE) > 0;
-    }
-
     /// Shows or hides the lock screen and sets its content for the current state: loading wins, then
-    /// markers that aged out past {@link #MAX_MARKER_AGE}, then no markers at all because a fetch
+    /// markers that aged out past {@link MarkerRules#MAX_MARKER_AGE}, then no markers at all because a fetch
     /// failed. A poll that is merely refreshing good markers stays silent.
     ///
     /// {@code inert} takes the map out of pointer and keyboard interaction, so a stale marker cannot
     /// be clicked or focused behind the blur.
     private void updateMapLock() {
         var loading = showMarkerLoading && markersLoading;
-        var stale = isStale(markersComputedAt, Instant.now());
+        var stale = MarkerRules.isStale(markersComputedAt, Instant.now());
         var unavailable = !markersLoaded && !markersLoading;
         var locked = loading || stale || unavailable;
         lockOverlay.setVisible(locked);
@@ -507,7 +496,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
             lockCard.setSubtitle("");
         } else if (stale) {
             lockCard.setTitle(getTranslation("live.map.stale.title"));
-            lockCard.setSubtitle(getTranslation("live.map.stale.text", (int) MAX_MARKER_AGE.toMinutes()));
+            lockCard.setSubtitle(getTranslation("live.map.stale.text", (int) MarkerRules.MAX_MARKER_AGE.toMinutes()));
         } else {
             lockCard.setTitle(getTranslation("live.map.unavailable.title"));
             lockCard.setSubtitle(getTranslation("live.map.unavailable.text"));
@@ -528,164 +517,14 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
     }
 
-    /// One marker per trip that has coordinates for the most advanced stop it has reached.
-    ///
-    /// Trips that reached the same stop would otherwise share one exact coordinate and render as
-    /// one dot at high zoom, even though the cluster counted them separately. Co-located markers are
-    /// spread over a few metres — a few pixels at street zoom — so the cluster count matches the
-    /// markers a user can actually see and click.
-    List<LiveMap.Marker> markers(List<TripMarker> markers) {
-        return markers(markers, markerTexts());
-    }
-
-    /// Same as {@link #markers(List)}, but with the translated strings supplied by the caller, so the
-    /// payload can be built off the UI thread.
-    List<LiveMap.Marker> markers(List<TripMarker> markers, MarkerTexts texts) {
-        var byPosition = new LinkedHashMap<Position, List<TripMarker>>();
-        for (var marker : markers) {
-            if (!Double.isFinite(marker.getLat()) || !Double.isFinite(marker.getLon())) {
-                continue;
-            }
-            byPosition
-                    .computeIfAbsent(new Position(marker.getLat(), marker.getLon()), position -> new ArrayList<>())
-                    .add(marker);
-        }
-
-        var result = new ArrayList<LiveMap.Marker>(markers.size());
-        var now = Instant.now();
-        for (var group : byPosition.values()) {
-            // A stable order keeps each trip in the same slot from one poll to the next.
-            group.sort(Comparator.comparing(this::tripKey));
-            for (var index = 0; index < group.size(); index++) {
-                var update = group.get(index);
-                var offset = group.size() == 1 ? Spread.NONE : spread(index, group.size(), update.getLat());
-                marker(update, update.getLat() + offset.lat(), update.getLon() + offset.lon(), now, texts)
-                        .ifPresent(result::add);
-            }
-        }
-        return result;
-    }
-
-    /// Stable identity used to order co-located markers.
-    private String tripKey(TripMarker marker) {
-        var trip = marker.hasTripId() ? marker.getTripId() : "";
-        var route = marker.hasRouteId() ? marker.getRouteId() : "";
-        return trip + '|' + route;
-    }
-
-    /// Places the {@code index}-th of {@code count} co-located markers on a small ring. Twelve fit on
-    /// the first ring; a busy terminal uses further rings instead of one crowded circle.
-    private static Spread spread(int index, int count, double latitude) {
-        var perRing = 12;
-        var ring = index / perRing;
-        var slot = index % perRing;
-        var ringCount = Math.min(count - ring * perRing, perRing);
-        var angle = 2 * Math.PI * slot / ringCount;
-        var metres = 6.0 + ring * 5.0;
-        var lat = metres * Math.sin(angle) / 111_320.0;
-        var lon = metres * Math.cos(angle) / (111_320.0 * Math.cos(Math.toRadians(latitude)));
-        return new Spread(lat, lon);
-    }
-
-    Optional<LiveMap.Marker> marker(TripMarker update) {
-        return marker(update, markerTexts());
-    }
-
-    /// Same as {@link #marker(TripMarker)}, but with the translated strings supplied by the caller.
-    Optional<LiveMap.Marker> marker(TripMarker update, MarkerTexts texts) {
-        return marker(update, update.getLat(), update.getLon(), Instant.now(), texts);
-    }
-
-    private Optional<LiveMap.Marker> marker(TripMarker update, double lat, double lon, Instant now, MarkerTexts texts) {
-        if (!Double.isFinite(lat) || !Double.isFinite(lon)) {
-            return Optional.empty();
-        }
-        var label = join(route(update, texts.routeTypeLabels()), trip(update));
-        var detail = join(
-                update.hasStopName() ? update.getStopName() : null,
-                update.hasDelaySeconds() ? formatDelay(texts.delayPattern(), delay(update.getDelaySeconds())) : null);
-        Integer reachedMinutesAgo = null;
-        if (update.hasReachedAt()) {
-            var reachedAt = Instant.ofEpochSecond(
-                    update.getReachedAt().getSeconds(), update.getReachedAt().getNanos());
-            reachedMinutesAgo =
-                    (int) Math.max(0, Duration.between(reachedAt, now).toMinutes());
-        }
-        return Optional.of(new LiveMap.Marker(
-                lat,
-                lon,
-                label,
-                detail,
-                update.hasDelaySeconds() ? update.getDelaySeconds() : null,
-                reachedMinutesAgo,
-                update.getTripUpdateId(),
-                update.hasRouteType() ? update.getRouteType() : null));
-    }
-
-    /// Route part of the label: the route type names the mode, then the short name or id.
-    private static String route(TripMarker update, Map<Integer, String> routeTypeLabels) {
-        var route = update.hasRouteShortName()
-                ? update.getRouteShortName()
-                : update.hasRouteId() ? update.getRouteId() : "";
-        if (route.isEmpty() || !update.hasRouteType()) {
-            return route;
-        }
-        // Extended route types have no label in the bundle and fall back to the numeric code.
-        var label = routeTypeLabels.getOrDefault(update.getRouteType(), String.valueOf(update.getRouteType()));
-        return label + " " + route;
-    }
-
-    /// The translated strings the marker payload needs, captured on the UI thread so the background
-    /// load can build the whole payload without touching the UI.
-    ///
-    /// @param routeTypeLabels GTFS route type to its translated label
-    /// @param delayPattern MessageFormat pattern for the popup's delay text, with {0} for the seconds
-    record MarkerTexts(Map<Integer, String> routeTypeLabels, String delayPattern) {}
-
-    private MarkerTexts markerTexts() {
+    /// Captures the translated strings the marker payload needs on the UI thread, so the background
+    /// load can build the payload without touching the UI.
+    private MarkerPresentation.MarkerTexts markerTexts() {
         var labels = new LinkedHashMap<Integer, String>();
         for (var type : Filters.ROUTE_TYPES) {
             labels.put(type, getTranslation("filter.routeType." + type));
         }
-        return new MarkerTexts(labels, getTranslation("live.map.delay", "{0}"));
-    }
-
-    private static String trip(TripMarker update) {
-        if (update.hasTripShortName()) {
-            return update.getTripShortName();
-        }
-        return update.hasTripId() ? update.getTripId() : "";
-    }
-
-    private static String join(String first, String second) {
-        var left = first == null ? "" : first;
-        var right = second == null ? "" : second;
-        if (left.isEmpty()) {
-            return right;
-        }
-        return right.isEmpty() ? left : left + " · " + right;
-    }
-
-    private static String delay(int seconds) {
-        return seconds == 0 ? "0" : "%+d".formatted(seconds);
-    }
-
-    /// Formats the delay into the popup pattern off the UI thread. A bundle pattern carries {0}; the
-    /// no-provider fallback ("!{key}!") does not and is returned as-is, exactly as getTranslation
-    /// would return it.
-    private static String formatDelay(String pattern, String delay) {
-        return pattern.contains("{0}") ? MessageFormat.format(pattern, delay) : pattern;
-    }
-
-    /// Content fingerprint of the raw snapshot. Protobuf messages hash by value, so an unchanged
-    /// reply — which the API cache and the store's deduplication make common — skips label building,
-    /// marker spreading and the multi-megabyte JSON serialisation.
-    static long fingerprint(List<TripMarker> markers) {
-        var hash = 1L;
-        for (var marker : markers) {
-            hash = 31 * hash + marker.hashCode();
-        }
-        return hash;
+        return new MarkerPresentation.MarkerTexts(labels, getTranslation("live.map.delay", "{0}"));
     }
 
     private void report(DataAccessException e) {
@@ -761,11 +600,5 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         }
         detachEvent.getUI().setPollInterval(-1);
         super.onDetach(detachEvent);
-    }
-
-    private record Position(double lat, double lon) {}
-
-    private record Spread(double lat, double lon) {
-        private static final Spread NONE = new Spread(0, 0);
     }
 }
