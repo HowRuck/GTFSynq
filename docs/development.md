@@ -178,6 +178,12 @@ the umbrella `postgres` reference), then the broader one for context.
 - A component that needs data takes the port, not the client: `PageLoader<T>`, `LiveTripSource`,
   `MetricSource`. That is what lets a grid or chart test run without a backend; adding a
   dependency from `..ui.component..` to `..ui.client..` fails the architecture test.
+- A view whose load has rules worth keeping — skipping a load that is already running, keeping a
+  failure to the panel or row it belongs to, deciding what a reply means — puts them in a
+  `ui.viewmodel` class that loads through a `ui.data` port and exposes one signal per thing
+  rendered; the view binds the component and translates the state. `MetricsViewModel` is that
+  model for the metrics screen, and its test fakes the port and runs the load's executor on the
+  calling thread, so the rules are asserted with no UI and no race.
 - The live trip row is `ui.data.TripRow`, a plain record, not the generated `TripUpdate`. The
   client maps one to the other in `TripRows`, which is the only place that reads protobuf presence
   flags, so a schema change stops there and no test needs a protobuf builder. `ui.data` must stay
