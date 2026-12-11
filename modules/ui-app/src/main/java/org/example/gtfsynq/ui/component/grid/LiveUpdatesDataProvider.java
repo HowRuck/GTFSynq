@@ -9,9 +9,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
-import org.example.gtfsynq.ui.client.DataAccessException;
-import org.example.gtfsynq.ui.client.GtfsQueryClient;
-import org.example.gtfsynq.ui.client.PageQuery;
+import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.LiveTripSource;
+import org.example.gtfsynq.ui.data.PageQuery;
 
 /// Lazy server-side data provider for the live trip table.
 ///
@@ -26,7 +26,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     /// a poll reuses it and a few minutes of drift in a scrollbar is worth one query less per poll.
     private static final long COUNT_TTL_NANOS = TimeUnit.MINUTES.toNanos(2);
 
-    private final GtfsQueryClient client;
+    private final LiveTripSource source;
     private final String defaultSort;
     private final SortDirection defaultDirection;
     private final Function<String, String> errorMessage;
@@ -42,11 +42,11 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     private long countedAt;
 
     LiveUpdatesDataProvider(
-            GtfsQueryClient client,
+            LiveTripSource source,
             String defaultSort,
             SortDirection defaultDirection,
             Function<String, String> errorMessage) {
-        this.client = client;
+        this.source = source;
         this.defaultSort = defaultSort;
         this.defaultDirection = defaultDirection;
         this.errorMessage = errorMessage;
@@ -124,7 +124,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         try {
             // The row page never counts: the total belongs to the size query, so a filter change
             // costs one count instead of one per query and a poll costs none at all.
-            var result = client.tripUpdates(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)), false);
+            var result = source.tripUpdates(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)), false);
             lastError = null;
             return result.items().stream();
         } catch (DataAccessException e) {
@@ -145,7 +145,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         var expired = countedAt == 0 || System.nanoTime() - countedAt > COUNT_TTL_NANOS;
         if (total < 0 || !key.equals(countKey) || expired) {
             try {
-                var oneRow = client.tripUpdates(pageQuery(query, 0, 1), true);
+                var oneRow = source.tripUpdates(pageQuery(query, 0, 1), true);
                 total = oneRow.total();
                 countKey = key;
                 countedAt = System.nanoTime();

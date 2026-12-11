@@ -13,8 +13,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.example.gtfsynq.ui.data.MetricSource;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 /// Queries are plain PromQL/MetricsQL range queries; the URL is configurable because the console
 /// runs both inside the Compose network and on a developer machine.
 @ApplicationScoped
-public class MetricsClient {
+public class MetricsClient implements MetricSource {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -127,28 +127,5 @@ public class MetricsClient {
 
     private static String stripTrailingSlash(String url) {
         return url.replaceAll("/+$", "");
-    }
-
-    /// One value at one instant.
-    public record Point(Instant timestamp, double value) {}
-
-    /// One result series and the labels VictoriaMetrics returned for it.
-    ///
-    /// Queries aggregate with {@code sum by (...)}, so the grouping label is the series name the
-    /// legend should show.
-    public record Series(Map<String, String> labels, List<Point> points) {
-
-        private static final List<String> NAME_LABELS =
-                List.of("outcome", "result", "type", "op", "consumergroup", "application");
-
-        public String name() {
-            for (var label : NAME_LABELS) {
-                var value = labels.get(label);
-                if (value != null && !value.isBlank()) {
-                    return value;
-                }
-            }
-            return labels.getOrDefault("__name__", "value");
-        }
     }
 }

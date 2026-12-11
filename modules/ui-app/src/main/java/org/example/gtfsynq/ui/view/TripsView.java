@@ -20,7 +20,7 @@ public class TripsView extends VerticalLayout implements HasDynamicTitle {
     @Inject
     public TripsView(GtfsQueryClient client) {
         var table = new LazyGrid<Trip>(client::trips, "tripId", SortDirection.ASCENDING, Columns::trips);
-        var feed = Filters.feed(client, getTranslation("filter.feed.placeholder"), table::setFeedId);
+        var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var direction = Filters.direction(
                 getTranslation("filter.direction.placeholder"),
                 value -> getTranslation("filter.direction." + value),

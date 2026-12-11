@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import org.example.gtfsynq.ui.client.DataAccessException;
-import org.example.gtfsynq.ui.client.PageLoader;
-import org.example.gtfsynq.ui.client.PageQuery;
+import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.PageLoader;
+import org.example.gtfsynq.ui.data.PageQuery;
 
 /// A server-backed grid that loads rows lazily through Vaadin's callback data provider.
 ///

@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import org.example.gtfsynq.ui.client.DataAccessException;
-import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import java.util.function.Supplier;
+import org.example.gtfsynq.ui.data.DataAccessException;
 
 /// Reusable filter controls for the table views.
 ///
@@ -27,8 +27,9 @@ public final class Filters {
 
     private Filters() {}
 
-    /// Feed selector; an empty value means "all feeds".
-    public static ComboBox<String> feed(GtfsQueryClient client, String placeholder, Consumer<String> onChange) {
+    /// Feed selector; an empty value means "all feeds". The ids are read off the session-lock
+    /// thread, so a slow backend delays the selector, never the page.
+    public static ComboBox<String> feed(Supplier<List<String>> feedIds, String placeholder, Consumer<String> onChange) {
         var feed = new ComboBox<String>();
         feed.setPlaceholder(placeholder);
         feed.getElement().setAttribute("aria-label", placeholder);
@@ -45,7 +46,7 @@ public final class Filters {
         }
         CompletableFuture.runAsync(() -> {
             try {
-                var ids = client.feedIds();
+                var ids = feedIds.get();
                 ui.access(() -> feed.setItems(ids));
             } catch (DataAccessException ignored) {
                 // The table below shows the gRPC failure; an empty selector is enough here.
@@ -54,8 +55,9 @@ public final class Filters {
         return feed;
     }
 
-    /// Agency selector; an empty value means "all agencies".
-    public static ComboBox<String> agency(GtfsQueryClient client, String placeholder, Consumer<String> onChange) {
+    /// Agency selector; an empty value means "all agencies". Loaded like the feed selector.
+    public static ComboBox<String> agency(
+            Supplier<List<String>> agencyNames, String placeholder, Consumer<String> onChange) {
         var agency = new ComboBox<String>();
         agency.setPlaceholder(placeholder);
         agency.getElement().setAttribute("aria-label", placeholder);
@@ -71,7 +73,7 @@ public final class Filters {
         }
         CompletableFuture.runAsync(() -> {
             try {
-                var names = client.agencyNames(null);
+                var names = agencyNames.get();
                 ui.access(() -> agency.setItems(names));
             } catch (DataAccessException ignored) {
                 // The table shows the gRPC failure; an empty selector is enough here.

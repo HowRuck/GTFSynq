@@ -22,9 +22,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.example.gtfsynq.ui.client.MetricsClient;
-import org.example.gtfsynq.ui.client.MetricsClient.Point;
-import org.example.gtfsynq.ui.client.MetricsClient.Series;
+import org.example.gtfsynq.ui.data.MetricSource;
+import org.example.gtfsynq.ui.data.MetricSource.Point;
+import org.example.gtfsynq.ui.data.MetricSource.Series;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// Compact CPU, memory and database usage behind a navbar button.
@@ -62,7 +62,7 @@ public class HeaderUsage extends Button {
     private static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(runnable ->
             Thread.ofPlatform().name("header-usage-refresh").daemon(true).unstarted(runnable));
 
-    private final MetricsClient metrics;
+    private final MetricSource metrics;
 
     private final ContextMenu menu;
 
@@ -84,7 +84,7 @@ public class HeaderUsage extends Button {
 
     private ScheduledFuture<?> refresh;
 
-    public HeaderUsage(MetricsClient metrics) {
+    public HeaderUsage(MetricSource metrics) {
         this.metrics = metrics;
 
         setIcon(VaadinIcon.DASHBOARD.create());

@@ -169,6 +169,15 @@ the umbrella `postgres` reference), then the broader one for context.
   `translations.properties`, `translations_de.properties`, `translations_fr.properties`.
 - Reuse the existing building blocks: `PageHeader`, `Columns`, `Filters`, `LazyGrid`,
   `UiComponents`, `MainLayout`.
+- The UI is layered, and `ArchitectureTest` checks the layers on the compiled classes during
+  `:ui-app:test`. Dependencies point one way: a `ui.view` class may use `ui.component`,
+  `ui.viewmodel`, `ui.format`, `ui.data` and `ui.client`; a `ui.component` class uses `ui.data`
+  only; a `ui.viewmodel` class uses signals, `ui.format` and `ui.data`, and no component.
+  Nothing outside `ui.client` may import `io.grpc..` or `io.quarkus.grpc..`, and `ui.data`
+  itself holds only values and ports — no Vaadin, no transport.
+- A component that needs data takes the port, not the client: `PageLoader<T>`, `LiveTripSource`,
+  `MetricSource`. That is what lets a grid or chart test run without a backend; adding a
+  dependency from `..ui.component..` to `..ui.client..` fails the architecture test.
 - The console must stay native-image friendly: avoid reflection in JSON/serialization paths,
   and check the native build when adding a library or an API that may reflect.
 

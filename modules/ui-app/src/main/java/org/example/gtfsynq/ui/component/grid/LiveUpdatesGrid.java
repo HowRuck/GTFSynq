@@ -19,8 +19,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import lombok.Setter;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
-import org.example.gtfsynq.ui.client.DataAccessException;
-import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.LiveTripSource;
 
 /// Live trip updates as a flat table.
 ///
@@ -37,12 +37,12 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
     @Setter
     private SerializableConsumer<TripUpdate> openTripHandler = trip -> {};
 
-    public LiveUpdatesGrid(GtfsQueryClient client, String defaultSort, SortDirection defaultDirection) {
+    public LiveUpdatesGrid(LiveTripSource source, String defaultSort, SortDirection defaultDirection) {
         super(Columns::liveUpdates);
         // Resolve translations while the component is constructed on the UI thread; the data
         // provider and component renderers can run during a fetch, where VaadinService is absent.
         loadErrorPattern = getTranslation("grid.error.load", "{0}");
-        provider = new LiveUpdatesDataProvider(client, defaultSort, defaultDirection, this::errorMessage);
+        provider = new LiveUpdatesDataProvider(source, defaultSort, defaultDirection, this::errorMessage);
 
         // Rows open the trip detail pane, so they read as clickable.
         addClassName("live-trips");
@@ -52,7 +52,7 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
         setPartNameGenerator(
                 trip -> activeTripKey != null && activeTripKey.equals(tripKey(trip)) ? "active-trip" : null);
 
-        inlineFilters(client);
+        inlineFilters(source);
         setItems(provider);
         getColumns().stream()
                 .filter(column -> defaultSort.equals(column.getKey()))
@@ -90,23 +90,23 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
 
     /// Adds a filter row inside the grid header: feed and agency selectors, a route-id field and a
     /// route-type selector, all applied server-side by the data provider.
-    private void inlineFilters(GtfsQueryClient client) {
+    private void inlineFilters(LiveTripSource source) {
         var filters = appendHeaderRow();
-        filters.getCell(getColumnByKey("feed")).setComponent(feedFilter(client));
-        filters.getCell(getColumnByKey("agency")).setComponent(agencyFilter(client));
+        filters.getCell(getColumnByKey("feed")).setComponent(feedFilter(source));
+        filters.getCell(getColumnByKey("agency")).setComponent(agencyFilter(source));
         filters.getCell(getColumnByKey("routeId")).setComponent(routeFilter());
         filters.getCell(getColumnByKey("routeType")).setComponent(routeTypeFilter());
     }
 
-    private ComboBox<String> feedFilter(GtfsQueryClient client) {
+    private ComboBox<String> feedFilter(LiveTripSource source) {
         var feed = select(getTranslation("filter.feed.placeholder"), this::setFeedId);
-        loadAsync(client::feedIds, feed);
+        loadAsync(source::feedIds, feed);
         return feed;
     }
 
-    private ComboBox<String> agencyFilter(GtfsQueryClient client) {
+    private ComboBox<String> agencyFilter(LiveTripSource source) {
         var agency = select(getTranslation("filter.agency.placeholder"), this::setAgency);
-        loadAsync(() -> client.agencyNames(null), agency);
+        loadAsync(() -> source.agencyNames(null), agency);
         return agency;
     }
 

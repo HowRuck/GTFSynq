@@ -1,4 +1,4 @@
-package org.example.gtfsynq.ui.client;
+package org.example.gtfsynq.ui.data;
 
 /// One page request for a table view.
 ///

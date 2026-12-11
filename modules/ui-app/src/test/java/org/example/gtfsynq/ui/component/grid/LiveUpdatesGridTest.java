@@ -12,7 +12,6 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.data.provider.SortDirection;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
-import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.junit.jupiter.api.Test;
 
 class LiveUpdatesGridTest {
@@ -73,7 +72,7 @@ class LiveUpdatesGridTest {
     void buildsATripTableWithTheTripColumnFirst() {
         UI.setCurrent(new UI());
         try {
-            var grid = new LiveUpdatesGrid(new GtfsQueryClient(), "lastSeenAt", SortDirection.DESCENDING);
+            var grid = new LiveUpdatesGrid(TestTripSource.EMPTY, "lastSeenAt", SortDirection.DESCENDING);
 
             assertEquals(11, grid.getColumns().size());
             assertEquals("tripId", grid.getColumns().getFirst().getKey());

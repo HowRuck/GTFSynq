@@ -13,8 +13,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
-import org.example.gtfsynq.ui.client.MetricsClient.Point;
-import org.example.gtfsynq.ui.client.MetricsClient.Series;
+import org.example.gtfsynq.ui.data.MetricSource.Point;
+import org.example.gtfsynq.ui.data.MetricSource.Series;
 import software.xdev.vaadin.chartjs.ChartContainer;
 import tools.jackson.databind.ObjectMapper;
 

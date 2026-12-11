@@ -27,4 +27,8 @@ dependencies {
     implementation(libs.quarkus.grpc)
     // Session-lock diagnostics run on a timer so a wedged lock is reported while it is still held.
     implementation(libs.quarkus.scheduler)
+
+    // The layering rules in ArchitectureTest.read the compiled packages, so a dependency that
+    // slips across a boundary fails the build instead of waiting for a review.
+    testImplementation(libs.archunit)
 }

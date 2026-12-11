@@ -9,14 +9,14 @@ import com.vaadin.flow.data.provider.QuerySortOrder;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.List;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
-import org.example.gtfsynq.ui.client.GtfsQueryClient;
-import org.example.gtfsynq.ui.client.PageQuery;
-import org.example.gtfsynq.ui.client.PagedResult;
+import org.example.gtfsynq.ui.data.LiveTripSource;
+import org.example.gtfsynq.ui.data.PageQuery;
+import org.example.gtfsynq.ui.data.PagedResult;
 import org.junit.jupiter.api.Test;
 
 class LiveUpdatesDataProviderTest {
 
-    private final FakeClient client = new FakeClient();
+    private final FakeSource client = new FakeSource();
     private final LiveUpdatesDataProvider provider =
             new LiveUpdatesDataProvider(client, "lastSeenAt", SortDirection.DESCENDING, message -> message);
 
@@ -109,7 +109,7 @@ class LiveUpdatesDataProviderTest {
         return new Query<>(offset, limit, List.<QuerySortOrder>of(), null, null);
     }
 
-    private static final class FakeClient extends GtfsQueryClient {
+    private static final class FakeSource implements LiveTripSource {
 
         private int calls;
         private PageQuery lastQuery;
@@ -130,6 +130,16 @@ class LiveUpdatesDataProviderTest {
                             .setFeedId("feed")
                             .build());
             return new PagedResult<>(items, items.size());
+        }
+
+        @Override
+        public List<String> feedIds() {
+            throw new UnsupportedOperationException("the provider never asks for filter options");
+        }
+
+        @Override
+        public List<String> agencyNames(String feedId) {
+            throw new UnsupportedOperationException("the provider never asks for filter options");
         }
     }
 }

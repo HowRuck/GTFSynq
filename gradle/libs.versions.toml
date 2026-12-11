@@ -32,6 +32,7 @@ jspecify = "1.0.1"
 micrometer-jvm-extras = "0.3.0"
 fastcsv = "4.4.1"
 junitJupiter = "6.1.3"
+archunit = "1.5.1"
 yavi = "0.18.3"
 vaadin-chartjs = "2.1.0"
 
@@ -92,6 +93,7 @@ quarkus-junit5 = { module = "io.quarkus:quarkus-junit5" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junitJupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junitJupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitJupiter" }
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 
 # Managed S3 client plus the GraalVM substitutions that make the AWS SDK v2
 # native-image friendly (strips the optional aws-crt checksum references when

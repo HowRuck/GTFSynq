@@ -44,7 +44,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
                 "loadedAt",
                 SortDirection.DESCENDING,
                 Columns::feeds);
-        var feed = Filters.feed(client, getTranslation("filter.feed.placeholder"), table::setFeedId);
+        var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var kindFilter = Filters.kind(
                 getTranslation("filter.kind.placeholder"), value -> getTranslation("feed.kind." + value), value -> {
                     kind = value;

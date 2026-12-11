@@ -19,7 +19,7 @@ public class RoutesView extends VerticalLayout implements HasDynamicTitle {
     @Inject
     public RoutesView(GtfsQueryClient client) {
         var table = new LazyGrid<Route>(client::routes, "routeId", SortDirection.ASCENDING, Columns::routes);
-        var feed = Filters.feed(client, getTranslation("filter.feed.placeholder"), table::setFeedId);
+        var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var routeType = Filters.routeType(
                 getTranslation("filter.routeType.placeholder"),
                 type -> getTranslation("filter.routeType." + type),

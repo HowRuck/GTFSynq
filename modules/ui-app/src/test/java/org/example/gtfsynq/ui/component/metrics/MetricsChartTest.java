@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.example.gtfsynq.ui.client.MetricsClient.Point;
-import org.example.gtfsynq.ui.client.MetricsClient.Series;
+import org.example.gtfsynq.ui.data.MetricSource.Point;
+import org.example.gtfsynq.ui.data.MetricSource.Series;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 

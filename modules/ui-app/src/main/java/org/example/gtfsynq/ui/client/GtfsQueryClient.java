@@ -32,6 +32,10 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripUpdateRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
+import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.LiveTripSource;
+import org.example.gtfsynq.ui.data.PageQuery;
+import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.i18n.UiI18nProvider;
 
 /// The console's only data source.
@@ -39,7 +43,7 @@ import org.example.gtfsynq.ui.i18n.UiI18nProvider;
 /// Every call is a unary gRPC request to {@code api-app}. The blocking stub is used because Vaadin
 /// views need the data before rendering; Quarkus runs the servlet request on a worker thread.
 @ApplicationScoped
-public class GtfsQueryClient {
+public class GtfsQueryClient implements LiveTripSource {
 
     private static final long DEADLINE_SECONDS = 15;
 

@@ -20,7 +20,7 @@ public class StopsView extends VerticalLayout implements HasDynamicTitle {
     @Inject
     public StopsView(GtfsQueryClient client) {
         var table = new LazyGrid<Stop>(client::stops, "stopName", SortDirection.ASCENDING, Columns::stops);
-        var feed = Filters.feed(client, getTranslation("filter.feed.placeholder"), table::setFeedId);
+        var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var locationType = Filters.locationType(
                 getTranslation("filter.locationType.placeholder"),
                 type -> getTranslation("filter.locationType." + type),

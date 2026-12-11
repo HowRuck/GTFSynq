@@ -8,8 +8,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.List;
 import java.util.Set;
-import org.example.gtfsynq.ui.client.GtfsQueryClient;
-import org.example.gtfsynq.ui.client.PagedResult;
+import org.example.gtfsynq.ui.data.PagedResult;
 import org.junit.jupiter.api.Test;
 
 /// Guards the one sizing contract every console table shares: the same theme and the same column
@@ -22,7 +21,7 @@ class ConsoleGridTest {
         UI.setCurrent(new UI());
         try {
             assertConsoleSizing(lazyGrid());
-            assertConsoleSizing(new LiveUpdatesGrid(new GtfsQueryClient(), "lastSeenAt", SortDirection.DESCENDING));
+            assertConsoleSizing(new LiveUpdatesGrid(TestTripSource.EMPTY, "lastSeenAt", SortDirection.DESCENDING));
         } finally {
             UI.setCurrent(null);
         }

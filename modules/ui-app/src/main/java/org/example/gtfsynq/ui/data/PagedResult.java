@@ -1,4 +1,4 @@
-package org.example.gtfsynq.ui.client;
+package org.example.gtfsynq.ui.data;
 
 import java.util.List;
 
