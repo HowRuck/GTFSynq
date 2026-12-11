@@ -6,13 +6,24 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.signals.Signal;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// Overview KPI card that counts up to each new value and states the change since the previous one.
 ///
+/// The card is driven by signals: the view binds what the card shows and the card reacts, so a
+/// background load writes one value and every card updates through its own effect, on the UI thread.
 /// The count-up runs in the browser so it can check the reduced-motion preference; the server only
 /// sends the target value.
 public class StatCard extends Card {
+
+    /// A count to display. {@code value} drives the count-up and the change line, while {@code text}
+    /// is what the browser ends on, so a locale can format the number while it stays comparable.
+    /// A {@code null} count means nothing has loaded yet and shows the placeholder.
+    public record Count(long value, String text) {}
+
+    /// A text value and the tone that colours it: {@code ok}, {@code warning} or {@code error}.
+    public record Text(String text, String tone) {}
 
     private static final String COUNT_UP = """
         const from = $0;
@@ -41,6 +52,8 @@ public class StatCard extends Card {
         requestAnimationFrame(frame);
         """;
 
+    private static final String VALUE_CLASS = "stat-value";
+
     private final Span amount = new Span(UiFormat.NOT_AVAILABLE);
 
     private final Span detail = new Span();
@@ -52,7 +65,7 @@ public class StatCard extends Card {
     public StatCard(String label) {
         var title = new Span(label);
         title.addClassName("stat-label");
-        amount.addClassName("stat-value");
+        amount.addClassName(VALUE_CLASS);
         detail.addClassName("stat-detail");
         detail.setVisible(false);
         change.addClassName("stat-change");
@@ -64,37 +77,58 @@ public class StatCard extends Card {
         add(content);
     }
 
-    /// Shows a count. The first value appears at once; later values count up from the previous one
-    /// and the change line is updated.
+    /// Binds a count. The first value appears at once; later values count up from the previous one
+    /// and update the change line.
     ///
-    /// @param value the count, used for the change since the previous value
-    /// @param formatted the count as displayed once the count-up ends
-    public void show(long value, String formatted) {
-        if (shown == null) {
-            amount.setText(formatted);
-        } else {
-            amount.getElement().executeJs(COUNT_UP, (double) shown, (double) value, formatted);
-            showChange(value - shown);
-        }
-        shown = value;
+    /// The binding lives as long as the card and is inactive while the card is detached, so the view
+    /// does not manage it. It runs once per new signal value, so a poll that found the same number
+    /// still has to be a new value to be redrawn: the overview's snapshot is, since it records when
+    /// it was polled, and the change line can then say that nothing changed.
+    public void bindCount(Signal<Count> count) {
+        Signal.effect(this, () -> applyCount(count.get()));
     }
 
-    /// Shows a text value, such as a relative time, coloured by its tone; no count-up or change line.
-    ///
-    /// @param text the value as displayed
-    /// @param tone {@code ok}, {@code warning} or {@code error}, which colours the value
-    public void showText(String text, String tone) {
-        amount.setText(text);
-        amount.setClassName("stat-value stat-tone-" + tone);
+    /// Binds a text value, such as a relative time, coloured by its tone; no count-up or change line.
+    public void bindText(Signal<Text> text) {
+        Signal.effect(this, () -> applyText(text.get()));
+    }
+
+    /// Binds the line of detail under the value, such as a breakdown; an empty text hides it.
+    public void bindDetail(Signal<String> text) {
+        detail.bindText(text);
+        detail.bindVisible(text.map(value -> value != null && !value.isEmpty()));
+    }
+
+    private void applyCount(Count count) {
+        if (count == null) {
+            showPlaceholder();
+            return;
+        }
+        if (shown == null) {
+            amount.setText(count.text());
+        } else {
+            amount.getElement().executeJs(COUNT_UP, (double) shown, (double) count.value(), count.text());
+            showChange(count.value() - shown);
+        }
+        shown = count.value();
+    }
+
+    private void applyText(Text text) {
+        if (text == null) {
+            showPlaceholder();
+            return;
+        }
+        amount.setText(text.text());
+        amount.setClassName(VALUE_CLASS + " stat-tone-" + text.tone());
         change.setVisible(false);
     }
 
-    /// Shows a line of detail under the value, such as a breakdown; an empty text hides it.
-    ///
-    /// @param text the detail line
-    public void showDetail(String text) {
-        detail.setText(text);
-        detail.setVisible(!text.isEmpty());
+    /// Nothing has loaded yet: the placeholder, no tone, no change line.
+    private void showPlaceholder() {
+        amount.setText(UiFormat.NOT_AVAILABLE);
+        amount.setClassName(VALUE_CLASS);
+        change.setVisible(false);
+        shown = null;
     }
 
     /// A change arrow sized to the change text, not to the icon's default box.

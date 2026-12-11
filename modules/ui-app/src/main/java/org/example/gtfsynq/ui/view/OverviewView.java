@@ -15,19 +15,21 @@ import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.shared.Registration;
+import com.vaadin.flow.signals.Signal;
+import com.vaadin.flow.signals.local.ValueSignal;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import org.example.gtfsynq.shared.protocol.query.FeedHealthCounts;
-import org.example.gtfsynq.shared.protocol.query.OverviewReply;
+import java.util.function.ToLongFunction;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.overview.FeedHealthTile;
 import org.example.gtfsynq.ui.component.overview.StatCard;
 import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
 
@@ -47,6 +49,9 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
     private static final int TILE_LIMIT = 100;
 
     private final GtfsQueryClient client;
+
+    /// One value per poll, so every card reads the same numbers; {@code null} until the first load.
+    private final ValueSignal<OverviewSnapshot> snapshot = new ValueSignal<>(null);
 
     private final StatCard staticFeedsCard = new StatCard(getTranslation("overview.stats.staticFeeds"));
 
@@ -90,6 +95,33 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                 realtimeTiles);
 
         add(staticSection, realtimeSection);
+        bindCards();
+    }
+
+    /// Binds each card to the snapshot, so a load writes one value and the cards update themselves.
+    /// Everything the bindings read here runs on the UI thread, where `getTranslation` has a locale.
+    private void bindCards() {
+        staticFeedsCard.bindCount(count(OverviewSnapshot::staticFeeds));
+        staticFeedsCard.bindDetail(snapshot.map(value -> value == null ? "" : healthText(value.staticHealth())));
+        realtimeFeedsCard.bindCount(count(OverviewSnapshot::realtimeFeeds));
+        realtimeFeedsCard.bindDetail(snapshot.map(value -> value == null ? "" : healthText(value.realtimeHealth())));
+        routesCard.bindCount(count(OverviewSnapshot::routes));
+        stopsCard.bindCount(count(OverviewSnapshot::stops));
+        tripsCard.bindCount(count(OverviewSnapshot::trips));
+        liveTripUpdatesCard.bindCount(count(OverviewSnapshot::liveTripUpdates));
+        liveStopTimeUpdatesCard.bindCount(count(OverviewSnapshot::liveStopTimeUpdates));
+        freshnessCard.bindText(snapshot.map(this::freshness));
+    }
+
+    /// A card's count: the number and how it reads, or nothing until the first snapshot arrives.
+    private Signal<StatCard.Count> count(ToLongFunction<OverviewSnapshot> field) {
+        return snapshot.map(value -> {
+            if (value == null) {
+                return null;
+            }
+            var number = field.applyAsLong(value);
+            return new StatCard.Count(number, UiFormat.count(number));
+        });
     }
 
     private static Div statGrid(StatCard... cards) {
@@ -144,11 +176,11 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
     /// which then trips Vert.x's blocked-thread checker.
     private void loadStats(UI ui) {
         CompletableFuture.runAsync(() -> {
-            OverviewReply overview = null;
+            OverviewSnapshot loaded = null;
             List<StaticFeed> feeds = null;
             DataAccessException failure = null;
             try {
-                overview = client.overview();
+                loaded = client.overview();
             } catch (DataAccessException e) {
                 failure = e;
             }
@@ -159,13 +191,14 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                 failure = e;
             }
 
-            var loadedOverview = overview;
+            // Local signals are thread-safe: the cards' effects are queued to the UI thread. Only the
+            // tiles, which are components, are built inside ui.access.
+            if (loaded != null) {
+                snapshot.set(loaded);
+            }
             var loadedFeeds = feeds;
             var error = failure;
             ui.access(() -> {
-                if (loadedOverview != null) {
-                    showCounts(loadedOverview);
-                }
                 if (loadedFeeds != null) {
                     showTiles(loadedFeeds);
                 }
@@ -179,32 +212,10 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
         });
     }
 
-    private void showCounts(OverviewReply overview) {
-        staticFeedsCard.show(overview.getStaticFeeds(), UiFormat.count(overview.getStaticFeeds()));
-        staticFeedsCard.showDetail(healthText(overview.getStaticHealth()));
-        var realtimeFeeds = totalFeeds(overview.getRealtimeHealth());
-        realtimeFeedsCard.show(realtimeFeeds, UiFormat.count(realtimeFeeds));
-        realtimeFeedsCard.showDetail(healthText(overview.getRealtimeHealth()));
-        routesCard.show(overview.getRoutes(), UiFormat.count(overview.getRoutes()));
-        stopsCard.show(overview.getStops(), UiFormat.count(overview.getStops()));
-        tripsCard.show(overview.getTrips(), UiFormat.count(overview.getTrips()));
-        liveTripUpdatesCard.show(overview.getLiveTripUpdates(), UiFormat.count(overview.getLiveTripUpdates()));
-        liveStopTimeUpdatesCard.show(
-                overview.getLiveStopTimeUpdates(), UiFormat.count(overview.getLiveStopTimeUpdates()));
-        showFreshness(overview.hasLastTripUpdateAt() ? UiFormat.instant(overview.getLastTripUpdateAt()) : null);
-    }
-
-    private static long totalFeeds(FeedHealthCounts health) {
-        return health.getHealthy() + health.getWarning() + health.getError() + health.getUnknown();
-    }
-
     /// "12 healthy · 1 warning · 0 error", with the feeds never polled appended when there are any.
-    private String healthText(FeedHealthCounts health) {
-        var text =
-                getTranslation("overview.health.summary", health.getHealthy(), health.getWarning(), health.getError());
-        return health.getUnknown() > 0
-                ? text + " · " + getTranslation("overview.health.unknown", health.getUnknown())
-                : text;
+    private String healthText(OverviewSnapshot.FeedHealth health) {
+        var text = getTranslation("overview.health.summary", health.healthy(), health.warning(), health.error());
+        return health.unknown() > 0 ? text + " · " + getTranslation("overview.health.unknown", health.unknown()) : text;
     }
 
     /// Replaces the tiles; each tile is built here, on the UI thread, so its translations resolve.
@@ -219,26 +230,29 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
         return "realtime".equals(feed.getKind());
     }
 
-    /// Shows how long ago the newest trip update arrived, coloured by how stale it is.
-    private void showFreshness(Instant lastTripUpdate) {
-        if (lastTripUpdate == null) {
-            freshnessCard.showText(getTranslation("overview.freshness.none"), "error");
-            return;
+    /// How long ago the newest trip update arrived, coloured by how stale it is.
+    ///
+    /// The age is taken against the moment the snapshot was read, so the card never reads the clock
+    /// itself and its value is a function of the snapshot alone.
+    private StatCard.Text freshness(OverviewSnapshot value) {
+        if (value == null) {
+            return null;
         }
-
-        var age = Duration.between(lastTripUpdate, Instant.now());
+        var age = value.tripUpdateAge().orElse(null);
+        if (age == null) {
+            return new StatCard.Text(getTranslation("overview.freshness.none"), "error");
+        }
         var text = age.compareTo(SECONDS_LABEL_LIMIT) < 0
                 ? getTranslation("overview.age.seconds", Math.max(0, age.toSeconds()))
                 : getTranslation("overview.age.minutes", age.toMinutes());
-        String tone;
+        return new StatCard.Text(text, tone(age));
+    }
+
+    private static String tone(Duration age) {
         if (age.compareTo(FRESH_WITHIN) < 0) {
-            tone = "ok";
-        } else if (age.compareTo(TripStatus.STALE_AFTER) < 0) {
-            tone = "warning";
-        } else {
-            tone = "error";
+            return "ok";
         }
-        freshnessCard.showText(text, tone);
+        return age.compareTo(TripStatus.STALE_AFTER) < 0 ? "warning" : "error";
     }
 
     @Override

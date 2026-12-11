@@ -6,6 +6,7 @@ import io.grpc.StatusRuntimeException;
 import io.quarkus.grpc.GrpcClient;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -14,7 +15,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesRequest;
 import org.example.gtfsynq.shared.protocol.query.FeedIdsRequest;
 import org.example.gtfsynq.shared.protocol.query.GtfsQueryServiceGrpc;
-import org.example.gtfsynq.shared.protocol.query.OverviewReply;
 import org.example.gtfsynq.shared.protocol.query.OverviewRequest;
 import org.example.gtfsynq.shared.protocol.query.PageInfo;
 import org.example.gtfsynq.shared.protocol.query.Route;
@@ -33,6 +33,7 @@ import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
+import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.data.TripRow;
@@ -62,8 +63,11 @@ public class GtfsQueryClient implements LiveTripSource {
     @VaadinServiceEnabled
     UiI18nProvider i18n;
 
-    public OverviewReply overview() {
-        return call(() -> stub().getOverview(OverviewRequest.getDefaultInstance()));
+    /// The landing page's counts, health buckets and freshness, as the console's own snapshot. The
+    /// reply is read here so no view or card has to know the protocol message.
+    public OverviewSnapshot overview() {
+        return OverviewSnapshots.of(
+                call(() -> stub().getOverview(OverviewRequest.getDefaultInstance())), Instant.now());
     }
 
     public List<String> feedIds() {

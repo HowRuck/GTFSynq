@@ -182,6 +182,10 @@ the umbrella `postgres` reference), then the broader one for context.
   client maps one to the other in `TripRows`, which is the only place that reads protobuf presence
   flags, so a schema change stops there and no test needs a protobuf builder. `ui.data` must stay
   plain: no Vaadin, no gRPC, no `..shared.protocol..`.
+- A component binding (`bindText`, `bindVisible`, `Signal.effect`) lives only while its component
+  is attached to a UI that is current on the thread and holds its session lock. Bind in a
+  constructor, and drive a test through `ui.support.TestUi`, which gives exactly that; a card
+  attached to a bare `new UI()` silently stops reacting.
 - The console must stay native-image friendly: avoid reflection in JSON/serialization paths,
   and check the native build when adding a library or an API that may reflect.
 
