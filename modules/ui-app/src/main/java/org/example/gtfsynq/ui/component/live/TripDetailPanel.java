@@ -28,8 +28,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.component.grid.Columns;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// The detail pane of the live updates view: one trip's map and stop timeline.
@@ -173,7 +173,7 @@ public class TripDetailPanel extends VerticalLayout {
     }
 
     /// Shows the trip header and a loading state while its stop times are on the way.
-    public void showLoading(TripUpdate trip) {
+    public void showLoading(TripRow trip) {
         setVisible(true);
         renderedTripId = Long.MIN_VALUE;
         stopsRendered = false;
@@ -192,7 +192,7 @@ public class TripDetailPanel extends VerticalLayout {
     }
 
     /// Shows the trip header and the failure that prevented its stop times from loading.
-    public void showError(TripUpdate trip, String message) {
+    public void showError(TripRow trip, String message) {
         setVisible(true);
         stopsRendered = false;
         updateHeader(trip);
@@ -211,10 +211,10 @@ public class TripDetailPanel extends VerticalLayout {
     }
 
     /// Renders the stop timeline and the map path for a loaded trip.
-    public void showTrip(TripUpdate trip, List<StopTimeUpdate> stops, Instant now) {
+    public void showTrip(TripRow trip, List<StopTimeUpdate> stops, Instant now) {
         setVisible(true);
-        var changedTrip = trip.getTripUpdateId() != renderedTripId;
-        renderedTripId = trip.getTripUpdateId();
+        var changedTrip = trip.tripUpdateId() != renderedTripId;
+        renderedTripId = trip.tripUpdateId();
         // The stop rows carry the same delay the table derives; refreshing them updates the
         // header too, even when the grid's selected trip row is from an earlier poll.
         updateHeader(withCurrentDelay(trip, stops));
@@ -278,46 +278,46 @@ public class TripDetailPanel extends VerticalLayout {
         return addListener(CloseEvent.class, listener);
     }
 
-    private void updateHeader(TripUpdate trip) {
-        var tripName = Columns.tripName(trip);
+    private void updateHeader(TripRow trip) {
+        var tripName = trip.tripName();
         title.setText(UiFormat.elideId(tripName));
         title.setTitle(UiFormat.text(tripName));
 
         var parts = new ArrayList<String>();
-        if (trip.hasRouteType()) {
-            parts.add(Columns.routeTypeLabel(this, trip.getRouteType()));
+        if (trip.routeType() != null) {
+            parts.add(Columns.routeTypeLabel(this, trip.routeType()));
         }
-        parts.add(UiFormat.text(Columns.routeName(trip)));
-        if (trip.hasAgencyName()) {
-            parts.add(trip.getAgencyName());
+        parts.add(UiFormat.text(trip.routeName()));
+        if (trip.agencyName() != null && !trip.agencyName().isBlank()) {
+            parts.add(trip.agencyName());
         }
         var subtitleText = String.join(" · ", parts);
         subtitle.setText(UiFormat.elideId(subtitleText));
         subtitle.setTitle(UiFormat.text(subtitleText));
 
-        if (!trip.getFeedId().isBlank()) {
-            feed.setText(trip.getFeedId());
+        if (!trip.feedId().isBlank()) {
+            feed.setText(trip.feedId());
             feed.setVisible(true);
         } else {
             feed.setVisible(false);
         }
 
-        if (trip.hasStartDate() || trip.hasStartTime()) {
+        if (trip.startDate() != null || trip.startTime() != null) {
             start.setText(getTranslation(
-                    "live.detail.start", UiFormat.text(trip.getStartDate()), UiFormat.time(trip.getStartTime())));
+                    "live.detail.start", UiFormat.text(trip.startDate()), UiFormat.time(trip.startTime())));
             start.setVisible(true);
         } else {
             start.setVisible(false);
         }
-        if (trip.hasLastSeenAt()) {
-            lastSeen.setText(getTranslation("live.detail.lastSeen", UiFormat.dateTime(trip.getLastSeenAt())));
+        if (trip.lastSeenAt() != null) {
+            lastSeen.setText(getTranslation("live.detail.lastSeen", UiFormat.dateTime(trip.lastSeenAt())));
             lastSeen.setVisible(true);
         } else {
             lastSeen.setVisible(false);
         }
 
-        if (trip.hasCurrentDelay()) {
-            var seconds = trip.getCurrentDelay();
+        if (trip.currentDelay() != null) {
+            var seconds = trip.currentDelay();
             delay.setText(UiFormat.delay(seconds));
             delay.removeClassNames("delay-early", "delay-on-time", "delay-late", "delay-severe");
             var part = Columns.delayPart(seconds);
@@ -506,14 +506,14 @@ public class TripDetailPanel extends VerticalLayout {
     }
 
     /// Overlays the delay of the most advanced stop that reports one, matching the table's value.
-    private static TripUpdate withCurrentDelay(TripUpdate trip, List<StopTimeUpdate> stops) {
+    private static TripRow withCurrentDelay(TripRow trip, List<StopTimeUpdate> stops) {
         for (var index = stops.size() - 1; index >= 0; index--) {
             var delay = delaySeconds(stops.get(index));
             if (delay != null) {
-                return trip.toBuilder().setCurrentDelay(delay).build();
+                return trip.withCurrentDelay(delay);
             }
         }
-        return trip.toBuilder().clearCurrentDelay().build();
+        return trip.withCurrentDelay(null);
     }
 
     private static Integer delaySeconds(StopTimeUpdate stop) {

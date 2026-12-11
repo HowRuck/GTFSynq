@@ -13,7 +13,7 @@ import java.util.ArrayDeque;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.junit.jupiter.api.Test;
 
 class TripDetailPanelTest {
@@ -84,8 +84,7 @@ class TripDetailPanelTest {
         UI.setCurrent(new UI());
         try {
             var panel = new TripDetailPanel();
-            var trip =
-                    TripUpdate.newBuilder().setTripUpdateId(1).setFeedId("feed").build();
+            var trip = TripRow.stub(1);
 
             panel.showLoading(trip);
 
@@ -109,7 +108,7 @@ class TripDetailPanelTest {
         UI.setCurrent(new UI());
         try {
             var panel = new TripDetailPanel();
-            var trip = TripUpdate.newBuilder().setTripUpdateId(1).build();
+            var trip = TripRow.stub(1);
             var stops = List.of(
                     stopAt("2026-10-30T10:05:00Z"), stopAt("2026-10-30T10:08:00Z"), stopAt("2026-10-30T10:12:00Z"));
 
@@ -128,7 +127,7 @@ class TripDetailPanelTest {
         UI.setCurrent(new UI());
         try {
             var panel = new TripDetailPanel();
-            var trip = TripUpdate.newBuilder().setTripUpdateId(1).build();
+            var trip = TripRow.stub(1);
 
             panel.showTrip(trip, List.of(), NOW);
 

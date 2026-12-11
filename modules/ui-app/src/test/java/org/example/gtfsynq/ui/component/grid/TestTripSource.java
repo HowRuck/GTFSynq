@@ -1,10 +1,10 @@
 package org.example.gtfsynq.ui.component.grid;
 
 import java.util.List;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
+import org.example.gtfsynq.ui.data.TripRow;
 
 /// A live trip source with no backend behind it.
 ///
@@ -26,7 +26,12 @@ final class TestTripSource implements LiveTripSource {
     }
 
     @Override
-    public PagedResult<TripUpdate> tripUpdates(PageQuery query, boolean withTotal) {
+    public PagedResult<TripRow> tripUpdates(PageQuery query, boolean withTotal) {
         return new PagedResult<>(List.of(), 0);
+    }
+
+    @Override
+    public TripRow tripRow(long tripUpdateId) {
+        return TripRow.stub(tripUpdateId);
     }
 }

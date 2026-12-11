@@ -28,7 +28,6 @@ import org.example.gtfsynq.shared.protocol.query.StopsRequest;
 import org.example.gtfsynq.shared.protocol.query.Trip;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersRequest;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripUpdateRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
@@ -36,6 +35,7 @@ import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.i18n.UiI18nProvider;
 
 /// The console's only data source.
@@ -175,17 +175,14 @@ public class GtfsQueryClient implements LiveTripSource {
         });
     }
 
-    public PagedResult<TripUpdate> tripUpdates(PageQuery query) {
-        return tripUpdates(query, true);
-    }
-
     /// One page of live trips.
     ///
     /// {@code count=false} skips the exact total, which is the expensive half of a filtered page
     /// on a table holding millions of live trips. The grid asks for a page this way and reads the
     /// total from a separate one-row request, so a filter change costs one count, not one per page
     /// query.
-    public PagedResult<TripUpdate> tripUpdates(PageQuery query, boolean count) {
+    @Override
+    public PagedResult<TripRow> tripUpdates(PageQuery query, boolean count) {
         var request = TripUpdatesRequest.newBuilder()
                 .setSearch(query.search())
                 .setPage(query.page())
@@ -207,15 +204,16 @@ public class GtfsQueryClient implements LiveTripSource {
         }
         return call(() -> {
             var reply = stub().listTripUpdates(request.build());
-            return page(reply.getItemsList(), reply.getPage());
+            return page(reply.getItemsList().stream().map(TripRows::of).toList(), reply.getPage());
         });
     }
 
-    /// One live trip update by id, for opening the detail pane from a map marker.
-    public TripUpdate tripUpdate(long tripUpdateId) {
-        return call(() -> stub().getTripUpdate(TripUpdateRequest.newBuilder()
+    /// One live trip by id, for opening the detail pane from a map marker.
+    @Override
+    public TripRow tripRow(long tripUpdateId) {
+        return TripRows.of(call(() -> stub().getTripUpdate(TripUpdateRequest.newBuilder()
                 .setTripUpdateId(tripUpdateId)
-                .build()));
+                .build())));
     }
 
     /// Every live trip that has a position, for the map; unpaged on purpose. The reply also says when

@@ -8,10 +8,10 @@ import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.QuerySortOrder;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.List;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.junit.jupiter.api.Test;
 
 class LiveUpdatesDataProviderTest {
@@ -42,11 +42,9 @@ class LiveUpdatesDataProviderTest {
     @Test
     void usesTheTripUpdateIdAsStableRowIdentityAcrossRefreshes() {
         var before = provider.fetch(query(0, 25)).findFirst().orElseThrow();
-        var after = before.toBuilder()
-                .setLastSeenAt(com.google.protobuf.Timestamp.newBuilder().setSeconds(1))
-                .build();
+        var after = before.withCurrentDelay(240);
 
-        assertEquals(before.getTripUpdateId(), provider.getId(before));
+        assertEquals(before.tripUpdateId(), provider.getId(before));
         assertEquals(provider.getId(before), provider.getId(after), "a poll changes the row, not its identity");
     }
 
@@ -105,7 +103,7 @@ class LiveUpdatesDataProviderTest {
         assertTrue(client.lastCount);
     }
 
-    private static Query<TripUpdate, Void> query(int offset, int limit) {
+    private static Query<TripRow, Void> query(int offset, int limit) {
         return new Query<>(offset, limit, List.<QuerySortOrder>of(), null, null);
     }
 
@@ -116,20 +114,17 @@ class LiveUpdatesDataProviderTest {
         private boolean lastCount;
 
         @Override
-        public PagedResult<TripUpdate> tripUpdates(PageQuery query, boolean count) {
+        public PagedResult<TripRow> tripUpdates(PageQuery query, boolean count) {
             calls++;
             lastQuery = query;
             lastCount = count;
-            var items = List.of(
-                    TripUpdate.newBuilder()
-                            .setTripUpdateId(10)
-                            .setFeedId("feed")
-                            .build(),
-                    TripUpdate.newBuilder()
-                            .setTripUpdateId(20)
-                            .setFeedId("feed")
-                            .build());
+            var items = List.of(TripRow.stub(10), TripRow.stub(20));
             return new PagedResult<>(items, items.size());
+        }
+
+        @Override
+        public TripRow tripRow(long tripUpdateId) {
+            throw new UnsupportedOperationException("the provider loads pages, not single rows");
         }
 
         @Override

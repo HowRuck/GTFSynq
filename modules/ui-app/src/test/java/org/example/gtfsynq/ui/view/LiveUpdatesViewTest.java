@@ -10,8 +10,8 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
 import java.util.ArrayDeque;
 import java.util.NoSuchElementException;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.junit.jupiter.api.Test;
 
 /// Detail-pane behaviour of the live view: where the pane is placed and what it shows before data
@@ -22,11 +22,7 @@ class LiveUpdatesViewTest {
     @Test
     void opensTheDetailPaneInItsLoadingStateFromTheTable() {
         withView(view -> {
-            view.showTrip(TripUpdate.newBuilder()
-                    .setTripUpdateId(7)
-                    .setFeedId("feed")
-                    .setTripId("trip-id")
-                    .build());
+            view.showTrip(TripRow.stub(7));
 
             assertTrue(child(view, "trip-detail").isVisible(), "the pane is open before the stop times arrive");
             assertTrue(child(view, "trip-detail-loading").isVisible(), "the pane shows that data is loading");
@@ -48,7 +44,7 @@ class LiveUpdatesViewTest {
     @Test
     void opensTheDetailPaneInTheSplitOnWideViewports() {
         withView(view -> {
-            view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
+            view.showTrip(TripRow.stub(7));
 
             assertSame(child(view, "trip-detail"), overviewSplit(view).getSecondaryComponent());
             assertFalse(view.detailDialog.isOpened(), "wide viewports keep the split pane, not a dialog");
@@ -59,7 +55,7 @@ class LiveUpdatesViewTest {
     void opensTheDetailPaneAsADialogOverlayOnNarrowViewports() {
         withView(view -> {
             view.mobile = true;
-            view.showTrip(TripUpdate.newBuilder().setTripUpdateId(7).build());
+            view.showTrip(TripRow.stub(7));
 
             assertTrue(view.detailDialog.isOpened(), "the pane opens as a modal overlay");
             assertTrue(view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")));

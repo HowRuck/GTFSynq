@@ -1,9 +1,8 @@
 package org.example.gtfsynq.ui.format;
 
-import com.google.protobuf.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
+import org.example.gtfsynq.ui.data.TripRow;
 
 /// Where a live trip is in its run, derived from the scheduled start, the scheduled final stop and
 /// the time the feed last reported it.
@@ -40,23 +39,19 @@ public enum TripStatus {
     }
 
     /// The status of {@code trip} at {@code now}.
-    public static TripStatus of(TripUpdate trip, Instant now) {
-        var start = instant(trip.hasScheduledStartAt(), trip.getScheduledStartAt());
+    public static TripStatus of(TripRow trip, Instant now) {
+        var start = trip.scheduledStartAt();
         if (start != null && start.isAfter(now)) {
             return SCHEDULED;
         }
-        var lastStop = instant(trip.hasLastStopAt(), trip.getLastStopAt());
+        var lastStop = trip.lastStopAt();
         if (lastStop != null && !lastStop.isAfter(now)) {
             return FINISHED;
         }
-        var lastSeen = instant(trip.hasLastSeenAt(), trip.getLastSeenAt());
+        var lastSeen = trip.lastSeenAt();
         if (lastSeen == null || lastSeen.plus(STALE_AFTER).isBefore(now)) {
             return STALE;
         }
         return UNDERWAY;
-    }
-
-    private static Instant instant(boolean present, Timestamp timestamp) {
-        return present ? Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos()) : null;
     }
 }

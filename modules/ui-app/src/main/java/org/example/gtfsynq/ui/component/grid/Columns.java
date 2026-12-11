@@ -13,8 +13,8 @@ import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.Stop;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.Trip;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.component.UiComponents;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
 
@@ -148,36 +148,36 @@ public final class Columns {
     /// The first column is the trip label: its static short name when the feed publishes one,
     /// falling back to the trip id. The stop timeline and map live in the detail pane that opens
     /// when a row is selected, so the table stays a scannable one-row-per-trip overview.
-    public static void liveUpdates(Grid<TripUpdate> grid) {
-        grid.addComponentColumn(trip -> label(tripName(trip)))
+    public static void liveUpdates(Grid<TripRow> grid) {
+        grid.addComponentColumn(trip -> label(trip.tripName()))
                 .setHeader(grid.getTranslation("column.trip"))
                 .setKey("tripId")
                 .setSortProperty("tripId")
                 .setSortable(true);
 
-        grid.addColumn(trip -> UiFormat.text(trip.getFeedId()))
+        grid.addColumn(trip -> UiFormat.text(trip.feedId()))
                 .setHeader(grid.getTranslation("column.feed"))
                 .setKey("feed");
 
-        grid.addColumn(trip -> UiFormat.text(trip.getAgencyName()))
+        grid.addColumn(trip -> UiFormat.text(trip.agencyName()))
                 .setHeader(grid.getTranslation("column.agency"))
                 .setKey("agency");
 
-        grid.addComponentColumn(trip -> label(routeName(trip)))
+        grid.addComponentColumn(trip -> label(trip.routeName()))
                 .setHeader(grid.getTranslation("column.route"))
                 .setKey("routeId")
                 .setSortProperty("routeId")
                 .setSortable(true);
 
-        grid.addColumn(trip -> trip.hasRouteType() ? routeTypeLabel(grid, trip.getRouteType()) : "")
+        grid.addColumn(trip -> trip.routeType() == null ? "" : routeTypeLabel(grid, trip.routeType()))
                 .setHeader(grid.getTranslation("column.routeType"))
                 .setKey("routeType");
 
-        grid.addColumn(trip -> UiFormat.text(trip.getStartDate()))
+        grid.addColumn(trip -> UiFormat.text(trip.startDate()))
                 .setHeader(grid.getTranslation("column.startDate"))
                 .setKey("startDate");
 
-        grid.addColumn(trip -> UiFormat.time(trip.getStartTime()))
+        grid.addColumn(trip -> UiFormat.time(trip.startTime()))
                 .setHeader(grid.getTranslation("column.startTime"))
                 .setKey("startTime");
 
@@ -186,12 +186,12 @@ public final class Columns {
                 .setHeader(grid.getTranslation("column.tripStatus"))
                 .setKey("tripStatus");
 
-        grid.addColumn(Columns::currentDelay)
+        grid.addColumn(trip -> UiFormat.delay(trip.currentDelay()))
                 .setHeader(grid.getTranslation("column.currentDelay"))
                 .setKey("currentDelay")
-                .setPartNameGenerator(trip -> delayPart(trip.hasCurrentDelay() ? trip.getCurrentDelay() : null));
+                .setPartNameGenerator(trip -> delayPart(trip.currentDelay()));
 
-        grid.addColumn(trip -> UiFormat.dateTime(trip.getLastSeenAt()))
+        grid.addColumn(trip -> UiFormat.dateTime(trip.lastSeenAt()))
                 .setHeader(grid.getTranslation("column.lastSeen"))
                 .setKey("lastSeenAt")
                 .setSortProperty("lastSeenAt")
@@ -202,7 +202,7 @@ public final class Columns {
 
     /// Groups the live table's columns under a spanning header row. Groups must be contiguous:
     /// Vaadin joins adjacent header cells, so the column order defines the grouping.
-    private static void groupHeaderRow(Grid<TripUpdate> grid) {
+    private static void groupHeaderRow(Grid<TripRow> grid) {
         var row = grid.prependHeaderRow();
         join(row, grid, "column.group.trip", "tripId", "feed", "agency", "routeId", "routeType");
         join(row, grid, "column.group.service", "startDate", "startTime");
@@ -217,14 +217,14 @@ public final class Columns {
                 : String.valueOf(routeType);
     }
 
-    private static void join(HeaderRow row, Grid<TripUpdate> grid, String groupKey, String... columnKeys) {
+    private static void join(HeaderRow row, Grid<TripRow> grid, String groupKey, String... columnKeys) {
         Column<?>[] columns =
                 java.util.Arrays.stream(columnKeys).map(grid::getColumnByKey).toArray(Column<?>[]::new);
         row.join(columns).setText(grid.getTranslation(groupKey));
     }
 
     /// Trip status as a badge; the hover title explains the statuses that are only inferred.
-    private static Badge tripStatus(Grid<TripUpdate> grid, TripUpdate trip) {
+    private static Badge tripStatus(Grid<TripRow> grid, TripRow trip) {
         var status = TripStatus.of(trip, Instant.now());
         var badge = new Badge(grid.getTranslation(status.labelKey()));
         badge.addThemeVariants(BadgeVariant.SMALL);
@@ -262,37 +262,11 @@ public final class Columns {
         return stop.hasStopName() ? stop.getStopName() : UiFormat.text(stopId(stop));
     }
 
-    /// Trip label, preferring the static schedule's short name over the raw trip id.
-    ///
-    /// GTFS makes {@code trip_short_name} optional, so most feeds fall back to the id; the live
-    /// grid shows the name when the feed publishes one.
-    public static String tripName(TripUpdate trip) {
-        return trip.hasTripShortName() ? trip.getTripShortName() : trip.getTripId();
-    }
-
-    /// Route label, preferring the static schedule's long name, then its short name, then the id.
-    ///
-    /// GTFS requires at least one of the two names, but a feed may publish only one, and a live
-    /// trip whose static trip is unknown has neither.
-    public static String routeName(TripUpdate trip) {
-        if (trip.hasRouteLongName()) {
-            return trip.getRouteLongName();
-        }
-        if (trip.hasRouteShortName()) {
-            return trip.getRouteShortName();
-        }
-        return trip.getRouteId();
-    }
-
     private static String stopId(StopTimeUpdate stop) {
         if (stop.hasStopId()) {
             return stop.getStopId();
         }
         return stop.hasAssignedStopId() ? stop.getAssignedStopId() : null;
-    }
-
-    private static String currentDelay(TripUpdate trip) {
-        return UiFormat.delay(trip.hasCurrentDelay() ? trip.getCurrentDelay() : null);
     }
 
     /// Part name that colors a delay: blue when early, green when on time, orange when late, and

@@ -11,33 +11,43 @@ import com.vaadin.flow.component.grid.ColumnTextAlign;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.data.provider.SortDirection;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.junit.jupiter.api.Test;
 
 class LiveUpdatesGridTest {
 
     @Test
     void prefersStaticDisplayNamesAndFallsBackToIds() {
-        var named = TripUpdate.newBuilder()
-                .setTripId("trip-id")
-                .setRouteId("route-id")
-                .setTripShortName("Trip 1")
-                .setRouteShortName("10")
-                .setRouteLongName("Central - North")
-                .build();
+        var named = row("Trip 1", "10", "Central - North");
 
-        assertEquals("Trip 1", Columns.tripName(named));
-        assertEquals("Central - North", Columns.routeName(named));
-        assertEquals(
-                "10", Columns.routeName(named.toBuilder().clearRouteLongName().build()));
+        assertEquals("Trip 1", named.tripName());
+        assertEquals("Central - North", named.routeName());
+        assertEquals("10", row(null, "10", null).routeName(), "the short name stands in for a missing long one");
 
-        var unnamed = named.toBuilder()
-                .clearTripShortName()
-                .clearRouteShortName()
-                .clearRouteLongName()
-                .build();
-        assertEquals("trip-id", Columns.tripName(unnamed));
-        assertEquals("route-id", Columns.routeName(unnamed));
+        var unnamed = row(null, null, null);
+        assertEquals("trip-id", unnamed.tripName());
+        assertEquals("route-id", unnamed.routeName());
+    }
+
+    /// A row with the identity and the three static names filled in; the rest is what the test does
+    /// not look at.
+    private static TripRow row(String tripShortName, String routeShortName, String routeLongName) {
+        return new TripRow(
+                1,
+                "feed",
+                "trip-id",
+                tripShortName,
+                "route-id",
+                routeShortName,
+                routeLongName,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     @Test
@@ -56,7 +66,7 @@ class LiveUpdatesGridTest {
     void fallsBackToTheNumericCodeForExtendedRouteTypes() {
         assertFalse(Filters.ROUTE_TYPES.contains(100));
 
-        assertEquals("100", Columns.routeTypeLabel(new Grid<TripUpdate>(), 100));
+        assertEquals("100", Columns.routeTypeLabel(new Grid<TripRow>(), 100));
     }
 
     @Test
@@ -93,11 +103,8 @@ class LiveUpdatesGridTest {
             assertTrue(grid.getColumns().stream().allMatch(column -> column.getTextAlign() == ColumnTextAlign.START));
 
             var currentDelay = grid.getColumnByKey("currentDelay").getPartNameGenerator();
-            assertEquals(
-                    "delay-late",
-                    currentDelay.apply(
-                            TripUpdate.newBuilder().setCurrentDelay(120).build()));
-            assertNull(currentDelay.apply(TripUpdate.getDefaultInstance()));
+            assertEquals("delay-late", currentDelay.apply(TripRow.stub(1).withCurrentDelay(120)));
+            assertNull(currentDelay.apply(TripRow.stub(1)));
 
             assertEquals(3, grid.getHeaderRows().size(), "group, column headers and the inline filter row");
             var filters = grid.getHeaderRows().get(2);

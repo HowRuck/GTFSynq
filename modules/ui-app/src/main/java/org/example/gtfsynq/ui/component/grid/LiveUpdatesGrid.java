@@ -18,24 +18,24 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import lombok.Setter;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
+import org.example.gtfsynq.ui.data.TripRow;
 
 /// Live trip updates as a flat table.
 ///
 /// Each row is a live trip; selecting it opens the trip timeline and map in the detail pane
 /// instead of expanding the row into a tree. Trips are loaded lazily page by page, and a poll
 /// replaces the visible page while keeping the open trip highlighted.
-public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
+public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
 
     private final LiveUpdatesDataProvider provider;
     private final String loadErrorPattern;
     private String activeTripKey;
-    private TripUpdate activeTrip;
+    private TripRow activeTrip;
     /// The handler invoked by the per-row open button.
     @Setter
-    private SerializableConsumer<TripUpdate> openTripHandler = trip -> {};
+    private SerializableConsumer<TripRow> openTripHandler = trip -> {};
 
     public LiveUpdatesGrid(LiveTripSource source, String defaultSort, SortDirection defaultDirection) {
         super(Columns::liveUpdates);
@@ -191,7 +191,7 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
     /// name until Vaadin re-renders them, so the previous and the new row are refreshed. Refreshing
     /// just those two items keeps the response that opens the detail pane fast; a full provider
     /// refresh made the grid read its page again first.
-    public void setActiveTrip(TripUpdate trip) {
+    public void setActiveTrip(TripRow trip) {
         var key = trip == null ? null : tripKey(trip);
         if (Objects.equals(activeTripKey, key)) {
             return;
@@ -229,10 +229,10 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripUpdate> {
         return MessageFormat.format(loadErrorPattern, detail);
     }
 
-    private static String tripKey(TripUpdate trip) {
+    private static String tripKey(TripRow trip) {
         // The update id is already the provider's item identity and is unique across feeds. Using
         // the feed id as well would make a row opened from a map marker (which has no feed id)
         // miss its own highlight until the full row arrives.
-        return Long.toString(trip.getTripUpdateId());
+        return Long.toString(trip.tripUpdateId());
     }
 }

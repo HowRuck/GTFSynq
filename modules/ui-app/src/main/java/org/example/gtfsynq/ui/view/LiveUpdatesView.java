@@ -33,7 +33,6 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripMarker;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
@@ -43,6 +42,7 @@ import org.example.gtfsynq.ui.component.live.LiveMap;
 import org.example.gtfsynq.ui.component.live.MarkerPresentation;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
 import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.MarkerRules;
 import org.example.gtfsynq.ui.viewmodel.LiveViewModel;
 import org.example.gtfsynq.ui.viewmodel.MapLock;
@@ -91,7 +91,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     private Registration pollRegistration;
     private Registration resizeRegistration;
     private boolean attached;
-    private TripUpdate selectedTrip;
+    private TripRow selectedTrip;
     private long tripLookupRequest;
     private long detailRequest;
     private boolean detailLoaded;
@@ -208,7 +208,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     ///
     /// The rows stay a flat table; the pane is what replaces the former tree expansion, and it
     /// keeps the map and the other trips visible while it is open.
-    private void openTrip(TripUpdate trip) {
+    private void openTrip(TripRow trip) {
         // A table row wins over a map lookup that is still on the way.
         tripLookupRequest++;
         showTrip(trip);
@@ -221,14 +221,14 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     void openTripFromMap(long tripUpdateId) {
         var request = ++tripLookupRequest;
         // The header needs the full row, but the id is enough to open the pane immediately.
-        var provisional = TripUpdate.newBuilder().setTripUpdateId(tripUpdateId).build();
+        var provisional = TripRow.stub(tripUpdateId);
         showLoading(provisional);
 
         getUI().ifPresent(ui -> CompletableFuture.runAsync(
                 () -> {
-                    TripUpdate trip;
+                    TripRow trip;
                     try {
-                        trip = client.tripUpdate(tripUpdateId);
+                        trip = client.tripRow(tripUpdateId);
                     } catch (DataAccessException e) {
                         ui.access(() -> {
                             if (request == tripLookupRequest && attached) {
@@ -248,13 +248,13 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                 BACKGROUND_LOADS));
     }
 
-    void showTrip(TripUpdate trip) {
+    void showTrip(TripRow trip) {
         showLoading(trip);
         getUI().ifPresent(ui -> loadTripDetail(ui, false));
     }
 
     /// Puts the pane in place and shows its loading state, before any data is fetched.
-    private void showLoading(TripUpdate trip) {
+    private void showLoading(TripRow trip) {
         selectedTrip = trip;
         detailLoaded = false;
         lastDetailError = null;
@@ -345,7 +345,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                     List<StopTimeUpdate> stops;
                     DataAccessException failure = null;
                     try {
-                        stops = client.stopTimeUpdates(trip.getTripUpdateId());
+                        stops = client.stopTimeUpdates(trip.tripUpdateId());
                     } catch (DataAccessException e) {
                         failure = e;
                         stops = List.of();

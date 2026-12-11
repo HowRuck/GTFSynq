@@ -62,7 +62,8 @@ class ArchitectureTest {
                 .check(UI);
     }
 
-    /// The value types and ports every layer shares: no UI, no transport, no client.
+    /// The value types and ports every layer shares: no UI, no transport, no client, and no
+    /// generated protocol message. A schema change then stops at the client that maps it.
     @Test
     void sharedDataIsPlainValues() {
         noClasses()
@@ -70,7 +71,7 @@ class ArchitectureTest {
                 .resideInAPackage("..ui.data..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("com.vaadin.flow..", "io.grpc..", "..ui.client..")
+                .resideInAnyPackage("com.vaadin.flow..", "io.grpc..", "..ui.client..", "..shared.protocol..")
                 .because("a port every layer implements must not pull a layer into its implementers")
                 .check(UI);
     }

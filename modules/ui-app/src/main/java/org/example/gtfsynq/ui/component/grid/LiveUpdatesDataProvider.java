@@ -8,10 +8,10 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Stream;
-import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
+import org.example.gtfsynq.ui.data.TripRow;
 
 /// Lazy server-side data provider for the live trip table.
 ///
@@ -19,7 +19,7 @@ import org.example.gtfsynq.ui.data.PageQuery;
 /// identified by their {@code trip_update_id}, which stays stable across polls even though every
 /// field of the row (the feed timestamp, the last-seen time) changes. That lets a poll refresh the
 /// rows without dropping the open trip detail panel.
-final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpdate, Void> {
+final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow, Void> {
 
     /// How long a total is reused before it is counted again. The count is the expensive half of a
     /// filtered page at millions of live trips, and it only changes as trips arrive and expire, so
@@ -115,12 +115,12 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     }
 
     @Override
-    public Object getId(TripUpdate item) {
-        return item.getTripUpdateId();
+    public Object getId(TripRow item) {
+        return item.tripUpdateId();
     }
 
     @Override
-    protected Stream<TripUpdate> fetchFromBackEnd(Query<TripUpdate, Void> query) {
+    protected Stream<TripRow> fetchFromBackEnd(Query<TripRow, Void> query) {
         try {
             // The row page never counts: the total belongs to the size query, so a filter change
             // costs one count instead of one per query and a poll costs none at all.
@@ -140,7 +140,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
     /// {@link #COUNT_TTL_NANOS}, because an exact count over millions of live trips is the costly
     /// half of the query and moves slowly.
     @Override
-    protected int sizeInBackEnd(Query<TripUpdate, Void> query) {
+    protected int sizeInBackEnd(Query<TripRow, Void> query) {
         var key = countKey(query);
         var expired = countedAt == 0 || System.nanoTime() - countedAt > COUNT_TTL_NANOS;
         if (total < 0 || !key.equals(countKey) || expired) {
@@ -158,7 +158,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
         return (int) Math.min(total, Integer.MAX_VALUE);
     }
 
-    private PageQuery pageQuery(Query<TripUpdate, Void> query, long offset, int size) {
+    private PageQuery pageQuery(Query<TripRow, Void> query, long offset, int size) {
         var order = query.getSortOrders().stream().findFirst().orElse(null);
         var sort = order == null ? defaultSort : order.getSorted();
         var descending = order == null
@@ -169,7 +169,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripUpda
                 feedId, search, agency, route, routeType, null, null, (int) (offset / size), size, sort, descending);
     }
 
-    private CountKey countKey(Query<TripUpdate, Void> query) {
+    private CountKey countKey(Query<TripRow, Void> query) {
         var page = pageQuery(query, 0, 1);
         return new CountKey(
                 page.feedId(),

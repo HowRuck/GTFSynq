@@ -58,6 +58,15 @@ public final class UiFormat {
         return DATE_TIME.format(instant(value).atZone(displayZone()));
     }
 
+    /// Date and time for an instant the console already holds as a value, in the display zone; a
+    /// missing instant reads as "n/a".
+    public static String dateTime(Instant value) {
+        if (value == null) {
+            return NOT_AVAILABLE;
+        }
+        return DATE_TIME.format(value.atZone(displayZone()));
+    }
+
     /// Time of day for a timestamp; stop times share the service date and do not repeat it.
     public static String time(Timestamp value) {
         if (!isSet(value)) {
