@@ -1,10 +1,11 @@
-package org.example.gtfsynq.ui.format;
+package org.example.gtfsynq.ui.viewmodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import org.example.gtfsynq.ui.format.MarkerRules;
 import org.junit.jupiter.api.Test;
 
 class MapLockTest {

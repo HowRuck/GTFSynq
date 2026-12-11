@@ -1,6 +1,7 @@
-package org.example.gtfsynq.ui.format;
+package org.example.gtfsynq.ui.viewmodel;
 
 import java.time.Instant;
+import org.example.gtfsynq.ui.format.MarkerRules;
 
 /// The live map's lock state, decided from the marker snapshot and the in-flight load.
 ///
