@@ -184,6 +184,11 @@ the umbrella `postgres` reference), then the broader one for context.
   rendered; the view binds the component and translates the state. `MetricsViewModel` is that
   model for the metrics screen, and its test fakes the port and runs the load's executor on the
   calling thread, so the rules are asserted with no UI and no race.
+- A model need not be signal-shaped when nothing is derived from it: `DetailViewModel` holds the
+  live view's selection, the two request tokens that keep a late popup lookup and a late stop-time
+  reply out of a newer selection, and the report-a-failure-once rule, while the pane itself is
+  rendered imperatively because it is a virtual list. The test is `DetailViewModelTest`, and the
+  naming stays `XView` + `XViewModel` even where a view owns more than one model.
 - A row the UI renders is a plain record in `ui.data`, never the generated message: `TripRow`, a
   stop of its timeline is `StopRow` (with a `StopEvent` for each arrival and departure), and a trip
   on the map is `TripPosition` inside a `MarkerSnapshot`. The client maps messages to them in

@@ -44,6 +44,7 @@ import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.MarkerRules;
 import org.example.gtfsynq.ui.support.Polling;
+import org.example.gtfsynq.ui.viewmodel.DetailViewModel;
 import org.example.gtfsynq.ui.viewmodel.LiveViewModel;
 import org.example.gtfsynq.ui.viewmodel.MapLock;
 
@@ -63,6 +64,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     private final GtfsQueryClient client;
     private final LiveViewModel viewModel = new LiveViewModel();
+    private final DetailViewModel detailModel = new DetailViewModel();
     private final LiveUpdatesGrid table;
     private final LiveMap map = new LiveMap();
     private final SplitLayout layout = new SplitLayout(SplitLayout.Orientation.HORIZONTAL);
@@ -87,11 +89,6 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     double transportOverlayOpacity;
 
     private Registration resizeRegistration;
-    private TripRow selectedTrip;
-    private long tripLookupRequest;
-    private long detailRequest;
-    private boolean detailLoaded;
-    private String lastDetailError;
     private double detailSplitPosition = 70;
 
     @Inject
@@ -159,14 +156,17 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         detailDialog.setWidth("100%");
         detailDialog.setHeight("100%");
         detailDialog.addOpenedChangeListener(event -> {
-            if (!event.isOpened() && event.isFromClient() && !movingDetailPane && selectedTrip != null) {
+            if (!event.isOpened()
+                    && event.isFromClient()
+                    && !movingDetailPane
+                    && detailModel.selection().isPresent()) {
                 closeTrip();
             }
         });
         Shortcuts.addShortcutListener(
                 this,
                 event -> {
-                    if (selectedTrip != null) {
+                    if (detailModel.selection().isPresent()) {
                         closeTrip();
                     }
                 },
@@ -216,7 +216,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     /// keeps the map and the other trips visible while it is open.
     private void openTrip(TripRow trip) {
         // A table row wins over a map lookup that is still on the way.
-        tripLookupRequest++;
+        detailModel.beginLookup();
         showTrip(trip);
     }
 
@@ -225,7 +225,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     /// The popup only carries the update id, so the pane opens at once with its loading state
     /// while the full row is fetched; a lookup superseded by another selection is discarded.
     void openTripFromMap(long tripUpdateId) {
-        var request = ++tripLookupRequest;
+        var request = detailModel.beginLookup();
         // The header needs the full row, but the id is enough to open the pane immediately.
         var provisional = TripRow.stub(tripUpdateId);
         showLoading(provisional);
@@ -237,7 +237,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                         trip = client.tripRow(tripUpdateId);
                     } catch (DataAccessException e) {
                         ui.access(() -> {
-                            if (request == tripLookupRequest && isAttached()) {
+                            if (detailModel.acceptsLookup(request) && isAttached()) {
                                 var message =
                                         e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                                 detail.showError(provisional, message);
@@ -246,7 +246,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                         return;
                     }
                     ui.access(() -> {
-                        if (request == tripLookupRequest && isAttached()) {
+                        if (detailModel.acceptsLookup(request) && isAttached()) {
                             showTrip(trip);
                         }
                     });
@@ -261,9 +261,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     /// Puts the pane in place and shows its loading state, before any data is fetched.
     private void showLoading(TripRow trip) {
-        selectedTrip = trip;
-        detailLoaded = false;
-        lastDetailError = null;
+        detailModel.show(trip);
         placeDetailPane();
         detail.showLoading(trip);
         table.setActiveTrip(trip);
@@ -311,10 +309,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     /// Closes the detail pane and cancels any stop times still on the way.
     private void closeTrip() {
-        selectedTrip = null;
-        detailLoaded = false;
-        tripLookupRequest++;
-        detailRequest++;
+        detailModel.close();
         table.setActiveTrip(null);
         if (mobile) {
             closeDialogQuietly();
@@ -338,11 +333,11 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     /// reselecting it. Requests are numbered so a slow reply for a previously selected trip cannot
     /// overwrite the pane.
     private void loadTripDetail(UI ui, boolean showLoading) {
-        var trip = selectedTrip;
+        var trip = detailModel.selection().orElse(null);
         if (trip == null) {
             return;
         }
-        var request = ++detailRequest;
+        var request = detailModel.beginDetail();
         if (showLoading) {
             detail.showLoading(trip);
         }
@@ -360,23 +355,22 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                     var loaded = stops;
                     var error = failure;
                     ui.access(() -> {
-                        if (request != detailRequest || !isAttached()) {
+                        if (!detailModel.acceptsDetail(request) || !isAttached()) {
                             return;
                         }
                         if (error != null) {
                             var message = error.getMessage() == null
                                     ? error.getClass().getSimpleName()
                                     : error.getMessage();
-                            if (showLoading || !detailLoaded) {
+                            if (showLoading || !detailModel.showsTimeline()) {
                                 detail.showError(trip, message);
-                            } else {
+                            } else if (detailModel.reportError(message)) {
                                 // Keep the last good timeline on a failed poll; a notification is enough.
-                                reportDetailError(message);
+                                notifyDetailError(message);
                             }
                             return;
                         }
-                        lastDetailError = null;
-                        detailLoaded = true;
+                        detailModel.timelineShown();
                         detail.showTrip(trip, loaded, Instant.now());
                     });
                 },
@@ -494,11 +488,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
-    private void reportDetailError(String message) {
-        if (!message.equals(lastDetailError)) {
-            lastDetailError = message;
-            Notification.show(getTranslation("grid.error.load", message), 5000, Notification.Position.BOTTOM_END);
-        }
+    /// Tells the user once that a poll's stop-time load failed; the model decides when it is news.
+    private void notifyDetailError(String message) {
+        Notification.show(getTranslation("grid.error.load", message), 5000, Notification.Position.BOTTOM_END);
     }
 
     @Override
@@ -530,7 +522,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
             var narrow = event.getWidth() <= NARROW_VIEWPORT_PX;
             if (narrow != mobile) {
                 mobile = narrow;
-                if (selectedTrip != null) {
+                if (detailModel.selection().isPresent()) {
                     placeDetailPane();
                 }
             }
