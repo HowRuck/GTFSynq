@@ -190,6 +190,12 @@ the umbrella `postgres` reference), then the broader one for context.
   `TripRows`, `StopRows` and `MarkerSnapshots`, which are the only places that read protobuf
   presence flags, so a schema change stops there and no test needs a protobuf builder. `ui.data`
   must stay plain: no Vaadin, no gRPC, no `..shared.protocol..`.
+- `ui.viewmodel` is annotated `@NullMarked` (jspecify, `compileOnly`, so nothing is packaged): a
+  nullable return or parameter there is annotated `@Nullable`, and reading a signal's value is
+  then a use of a present value. That is what lets `mapLock.map(MapLock::locked)` and
+  `states.get(index)` be written without a null guard — Vaadin's
+  `Signal<T extends @Nullable Object>` leaves the nullness of `get()` to the caller, so in an
+  unannotated package the analyser has to assume the value may be absent.
 - A component binding (`bindText`, `bindVisible`, `Signal.effect`) lives only while its component
   is attached to a UI that is current on the thread and holds its session lock. Bind in a
   constructor, and drive a test through `ui.support.TestUi`, which gives exactly that; a card
