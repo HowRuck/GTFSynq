@@ -31,7 +31,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.example.gtfsynq.shared.protocol.query.TripMarker;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
@@ -41,6 +40,7 @@ import org.example.gtfsynq.ui.component.live.LiveMap;
 import org.example.gtfsynq.ui.component.live.MarkerPresentation;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
 import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.MarkerRules;
@@ -401,38 +401,25 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
         CompletableFuture.runAsync(
                         () -> {
-                            List<TripMarker> markers;
-                            var computedAt = Instant.now();
-                            String failure = null;
+                            MarkerSnapshot snapshot;
                             try {
-                                var reply = client.tripMarkers();
-                                markers = reply.getItemsList();
-                                if (reply.hasComputedAt()) {
-                                    computedAt = Instant.ofEpochSecond(
-                                            reply.getComputedAt().getSeconds(),
-                                            reply.getComputedAt().getNanos());
-                                }
+                                snapshot = client.tripMarkers();
                             } catch (RuntimeException e) {
-                                failure = message(e);
-                                markers = List.of();
-                            }
-
-                            if (failure != null) {
+                                var failure = message(e);
                                 viewModel
                                         .failed(token, failure)
                                         .ifPresent(message -> ui.access(() -> showError(message)));
                                 return;
                             }
 
-                            var loadedMarkers = markers;
                             // At tens of thousands of trips the payload is megabytes; building it
                             // here keeps the UI thread free, and an unchanged snapshot skips it.
-                            var fingerprint = MarkerRules.fingerprint(loadedMarkers);
+                            var fingerprint = MarkerRules.fingerprint(snapshot.trips());
                             var json = viewModel.sameAsShown(fingerprint)
                                     ? null
-                                    : LiveMap.json(MarkerPresentation.markers(loadedMarkers, texts));
+                                    : LiveMap.json(MarkerPresentation.markers(snapshot.trips(), texts));
                             viewModel
-                                    .loaded(token, fingerprint, json, computedAt)
+                                    .loaded(token, fingerprint, json, snapshot.computedAt())
                                     .ifPresent(payload -> ui.access(() -> {
                                         if (attached) {
                                             map.setMarkersJson(payload);

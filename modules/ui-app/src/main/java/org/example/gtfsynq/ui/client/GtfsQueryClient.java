@@ -25,13 +25,13 @@ import org.example.gtfsynq.shared.protocol.query.Stop;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.StopsRequest;
 import org.example.gtfsynq.shared.protocol.query.Trip;
-import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdateRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
+import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
@@ -220,11 +220,13 @@ public class GtfsQueryClient implements LiveTripSource {
                 .build())));
     }
 
-    /// Every live trip that has a position, for the map; unpaged on purpose. The reply also says when
-    /// the API computed the snapshot, so the view can tell how old the cached markers are.
-    public TripMarkersReply tripMarkers() {
+    /// Every live trip that has a position, for the map; unpaged on purpose. The snapshot also says when
+    /// the API computed it, so the view can tell how old the cached markers are.
+    public MarkerSnapshot tripMarkers() {
         return call(
-                () -> stub(markerDeadlineSeconds).listTripMarkers(TripMarkersRequest.getDefaultInstance()),
+                () -> MarkerSnapshots.of(
+                        stub(markerDeadlineSeconds).listTripMarkers(TripMarkersRequest.getDefaultInstance()),
+                        Instant.now()),
                 markerDeadlineSeconds);
     }
 

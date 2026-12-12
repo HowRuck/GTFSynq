@@ -3,9 +3,9 @@ package org.example.gtfsynq.ui.format;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.example.gtfsynq.shared.protocol.query.TripMarker;
+import org.example.gtfsynq.ui.data.TripPosition;
 
-/// Rules over the raw live-trip snapshot: how long a snapshot stays trustworthy, and a content
+/// Rules over the live-trip snapshot: how long a snapshot stays trustworthy, and a content
 /// fingerprint that lets an unchanged reply skip the whole marker payload build.
 public final class MarkerRules {
 
@@ -19,13 +19,13 @@ public final class MarkerRules {
         return computedAt != null && Duration.between(computedAt, now).compareTo(MAX_MARKER_AGE) > 0;
     }
 
-    /// Content fingerprint of the raw snapshot. Protobuf messages hash by value, so an unchanged
-    /// reply — which the API cache and the store's deduplication make common — skips label building,
-    /// marker spreading and the multi-megabyte JSON serialisation.
-    public static long fingerprint(List<TripMarker> markers) {
+    /// Content fingerprint of the snapshot. A record hashes by value over every field the marker
+    /// renders, so an unchanged reply — which the API cache and the store's deduplication make
+    /// common — skips label building, marker spreading and the multi-megabyte JSON serialisation.
+    public static long fingerprint(List<TripPosition> trips) {
         var hash = 1L;
-        for (var marker : markers) {
-            hash = 31 * hash + marker.hashCode();
+        for (var trip : trips) {
+            hash = 31 * hash + trip.hashCode();
         }
         return hash;
     }
