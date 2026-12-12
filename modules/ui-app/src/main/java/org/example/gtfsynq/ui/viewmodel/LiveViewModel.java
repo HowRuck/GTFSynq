@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 
 /// The live screen's marker state: what is on screen, whether it can be trusted, and which load is
 /// allowed to finish.
@@ -54,7 +55,7 @@ public final class LiveViewModel {
         }
 
         /// When the payload on screen was computed, or null before the first snapshot.
-        static Instant computedAt(Markers state) {
+        static @Nullable Instant computedAt(Markers state) {
             return payload(state).map(Loaded::computedAt).orElse(null);
         }
     }
@@ -67,7 +68,7 @@ public final class LiveViewModel {
             mapLock.map(lock -> lock instanceof MapLock.Stale || lock instanceof MapLock.Unavailable);
 
     private final AtomicLong latestRequest = new AtomicLong();
-    private String lastReportedError;
+    private @Nullable String lastReportedError;
 
     /// The marker snapshot, read-only.
     public Signal<Markers> markers() {
@@ -127,7 +128,7 @@ public final class LiveViewModel {
     /// @param computedAt when the API computed the snapshot
     /// @return the payload to push to the map, or empty when this load was superseded or the
     ///     payload did not change
-    public Optional<String> loaded(long request, long fingerprint, String json, Instant computedAt) {
+    public Optional<String> loaded(long request, long fingerprint, @Nullable String json, Instant computedAt) {
         if (request != latestRequest.get()) {
             return Optional.empty();
         }

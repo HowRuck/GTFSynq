@@ -28,6 +28,11 @@ dependencies {
     // Session-lock diagnostics run on a timer so a wedged lock is reported while it is still held.
     implementation(libs.quarkus.scheduler)
 
+    // Nullness annotations for the packages annotated `@NullMarked` (the view models), so the
+    // analyser proves a signal read is present instead of assuming the worst. Compile time only:
+    // the annotations are not needed at runtime and are not packaged.
+    compileOnly(libs.jspecify)
+
     // The layering rules in ArchitectureTest.read the compiled packages, so a dependency that
     // slips across a boundary fails the build instead of waiting for a review.
     testImplementation(libs.archunit)

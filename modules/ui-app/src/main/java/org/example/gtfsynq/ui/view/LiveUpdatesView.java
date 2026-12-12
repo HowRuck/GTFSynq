@@ -10,7 +10,6 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Div;
-import com.vaadin.flow.component.icon.Icon;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -73,11 +72,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     // Set while the pane is moved between the dialog and the split, so the dialog's close event
     // is not mistaken for the user closing the pane.
     private boolean movingDetailPane;
-    private final Div lockOverlay;
+    // The card outlives the constructor: {@link #setLockCard} rewrites its text when the lock
+    // state changes. Its controls are built once and only bound, so they stay constructor locals.
     private final Card lockCard;
-    private final Icon lockIcon;
-    private final ProgressBar lockProgress;
-    private final Button lockRefresh;
 
     // Optional is the MicroProfile Config way to read a property that may be absent: an empty
     // value in application.yaml counts as absent for a plain String injection.
@@ -116,18 +113,19 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         // markers: while they load, when they could not be fetched, and once they have aged out.
         // Its content follows the lock state the ViewModel derives (see {@link #applyLock}).
         lockCard = new Card();
-        lockIcon = VaadinIcon.CLOCK.create();
+        var lockIcon = VaadinIcon.CLOCK.create();
         lockCard.setHeaderPrefix(lockIcon);
-        lockProgress = new ProgressBar();
+        var lockProgress = new ProgressBar();
         lockProgress.setIndeterminate(true);
         lockCard.add(lockProgress);
-        lockRefresh = new Button(getTranslation("live.refresh"), VaadinIcon.REFRESH.create(), event -> refreshAll());
+        var lockRefresh =
+                new Button(getTranslation("live.refresh"), VaadinIcon.REFRESH.create(), event -> refreshAll());
         lockRefresh.addThemeVariants(ButtonVariant.PRIMARY);
         lockCard.addToFooter(lockRefresh);
         lockCard.addClassName("live-map-lock-card");
         lockCard.getElement().setAttribute("role", "alert");
 
-        lockOverlay = new Div(lockCard);
+        var lockOverlay = new Div(lockCard);
         lockOverlay.addClassName("live-map-lock");
         lockOverlay.setVisible(false);
 

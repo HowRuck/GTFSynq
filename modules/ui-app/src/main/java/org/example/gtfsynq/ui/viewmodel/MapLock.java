@@ -2,6 +2,7 @@ package org.example.gtfsynq.ui.viewmodel;
 
 import java.time.Instant;
 import org.example.gtfsynq.ui.format.MarkerRules;
+import org.jspecify.annotations.Nullable;
 
 /// The live map's lock state, decided from the marker snapshot and the in-flight load.
 ///
@@ -33,7 +34,7 @@ public sealed interface MapLock {
     /// @param computedAt when the markers on screen were computed, or null before the first snapshot
     /// @param loaded whether any snapshot has been shown
     /// @param now the instant the lock is decided at
-    static MapLock of(boolean showLoading, boolean loading, Instant computedAt, boolean loaded, Instant now) {
+    static MapLock of(boolean showLoading, boolean loading, @Nullable Instant computedAt, boolean loaded, Instant now) {
         if (showLoading && loading) {
             return new Loading();
         }

@@ -100,8 +100,9 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
             case PanelState.Empty _ -> chart.showEmpty(getTranslation("metrics.empty"));
             case PanelState.Failed failed -> chart.showFailed(getTranslation("metrics.error.load", failed.message()));
             case PanelState.Disabled _ -> chart.showFailed(getTranslation("metrics.disabled"));
-            case PanelState.Idle _ -> chart.showLoading();
-            case PanelState.Loading _ -> chart.showLoading();
+            // One spinner for both: idle is a panel no load has reached yet, which a user cannot
+            // tell apart from one that is on its way.
+            case PanelState.Idle _, PanelState.Loading _ -> chart.showLoading();
         }
     }
 
