@@ -3,7 +3,10 @@ package org.example.gtfsynq.ui.support;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.function.DeploymentConfiguration;
+import com.vaadin.flow.server.Command;
 import com.vaadin.flow.server.VaadinSession;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -14,6 +17,9 @@ import java.util.concurrent.locks.ReentrantLock;
 /// runs while the component is attached and its UI is current and locked; a component attached to a
 /// bare `new UI()` has neither a session nor a lock, so its effects stay inactive and a signal write
 /// is queued into `UI.access` where nothing ever runs it.
+///
+/// A `UI.access` task runs as soon as it is submitted, instead of being queued until the lock is
+/// released, so a test can assert what an off-thread reply pushed to the UI.
 ///
 /// Use it around a test block that attaches components and writes signals:
 ///
@@ -84,6 +90,18 @@ public final class TestUi implements AutoCloseable {
         @Override
         public DeploymentConfiguration getConfiguration() {
             return null;
+        }
+
+        /// Runs an access task immediately, the way a request ends with its queued tasks run.
+        ///
+        /// A real session hands the task to `VaadinService.accessSession`, which queues it and
+        /// purges the queue when the lock is released — and a test holds the lock for its whole
+        /// block, so a queued task would never run before the assertions. Running it here keeps the
+        /// ordering the fixture promises: a write reaches the UI before the test looks at it.
+        @Override
+        public Future<Void> access(Command command) {
+            command.execute();
+            return CompletableFuture.completedFuture(null);
         }
     }
 }

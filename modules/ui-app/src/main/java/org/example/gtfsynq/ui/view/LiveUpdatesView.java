@@ -6,47 +6,33 @@ import com.vaadin.flow.component.Key;
 import com.vaadin.flow.component.Shortcuts;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.button.ButtonVariant;
-import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.dialog.Dialog;
-import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
 import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
-import com.vaadin.flow.signals.Signal;
 import jakarta.inject.Inject;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
-import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
-import org.example.gtfsynq.ui.component.live.LiveMap;
-import org.example.gtfsynq.ui.component.live.MarkerPresentation;
+import org.example.gtfsynq.ui.component.live.LiveMapPanel;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
 import org.example.gtfsynq.ui.data.DataAccessException;
-import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
-import org.example.gtfsynq.ui.format.MarkerRules;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 import org.example.gtfsynq.ui.support.Polling;
 import org.example.gtfsynq.ui.viewmodel.DetailViewModel;
-import org.example.gtfsynq.ui.viewmodel.LiveViewModel;
-import org.example.gtfsynq.ui.viewmodel.MapLock;
 
 /// Live trip updates, refreshed while the view is attached.
 @Route(value = "live", layout = MainLayout.class)
@@ -57,16 +43,10 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     /// Viewports up to this width get the detail pane as a dialog overlay instead of a split pane.
     static final int NARROW_VIEWPORT_PX = 640;
 
-    /// Runs the blocking backend loads. One virtual thread per load keeps a slow query from starving
-    /// the others - and the other sessions - which the common ForkJoinPool does once a few
-    /// multi-second gRPC calls are in flight.
-    private static final ExecutorService BACKGROUND_LOADS = Executors.newVirtualThreadPerTaskExecutor();
-
     private final GtfsQueryClient client;
-    private final LiveViewModel viewModel = new LiveViewModel();
     private final DetailViewModel detailModel = new DetailViewModel();
     private final LiveUpdatesGrid table;
-    private final LiveMap map = new LiveMap();
+    private final LiveMapPanel mapPanel;
     private final SplitLayout layout = new SplitLayout(SplitLayout.Orientation.HORIZONTAL);
     private final TripDetailPanel detail = new TripDetailPanel();
     final Dialog detailDialog = new Dialog();
@@ -75,9 +55,6 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     // Set while the pane is moved between the dialog and the split, so the dialog's close event
     // is not mistaken for the user closing the pane.
     private boolean movingDetailPane;
-    // The card outlives the constructor: {@link #setLockCard} rewrites its text when the lock
-    // state changes. Its controls are built once and only bound, so they stay constructor locals.
-    private final Card lockCard;
 
     // Optional is the MicroProfile Config way to read a property that may be absent: an empty
     // value in application.yaml counts as absent for a plain String injection.
@@ -100,49 +77,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         var refresh = new Button(getTranslation("live.refresh"), event -> refreshAll());
         refresh.setIcon(VaadinIcon.REFRESH.create());
 
-        map.getElement().setAttribute("aria-label", getTranslation("live.map.aria"));
-        map.setReachedTexts(getTranslation("live.map.reached.justNow"), getTranslation("live.map.reached.minutes"));
-        map.setOpenTripText(getTranslation("live.map.openTrip"));
-        map.addTripOpenListener(this::openTripFromMap);
-
-        // One blurred, interaction-blocking screen covers the map whenever it has no trustworthy
-        // markers: while they load, when they could not be fetched, and once they have aged out.
-        // Its content follows the lock state the ViewModel derives (see {@link #applyLock}).
-        lockCard = new Card();
-        var lockIcon = VaadinIcon.CLOCK.create();
-        lockCard.setHeaderPrefix(lockIcon);
-        var lockProgress = new ProgressBar();
-        lockProgress.setIndeterminate(true);
-        lockCard.add(lockProgress);
-        var lockRefresh =
-                new Button(getTranslation("live.refresh"), VaadinIcon.REFRESH.create(), event -> refreshAll());
-        lockRefresh.addThemeVariants(ButtonVariant.PRIMARY);
-        lockCard.addToFooter(lockRefresh);
-        lockCard.addClassName("live-map-lock-card");
-        lockCard.getElement().setAttribute("role", "alert");
-
-        var lockOverlay = new Div(lockCard);
-        lockOverlay.addClassName("live-map-lock");
-        lockOverlay.setVisible(false);
-
-        // The lock follows the ViewModel once: the overlay and the card's controls bind, and the
-        // two parts with no bind method (the card text and the map's inert attribute) follow in an
-        // effect owned by this view, so it ends when the view is detached.
-        lockOverlay.bindVisible(viewModel.locked());
-        lockProgress.bindVisible(viewModel.progressVisible());
-        lockRefresh.bindVisible(viewModel.refreshVisible());
-        lockIcon.bindVisible(viewModel.refreshVisible());
-        Signal.effect(this, this::applyLock);
-
-        // The overlay is a sibling of the map, so the map keeps ownership of its canvas and the
-        // card uses regular Vaadin components and theme colours.
-        var mapArea = new Div(map, lockOverlay);
-        mapArea.getStyle().set("position", "relative").set("width", "100%").set("height", "100%");
-        mapArea.setMinHeight("16rem");
-
-        // The component's default height keeps it usable on its own; the split panel decides the
-        // height here, and the map resizes with the splitter.
-        map.getElement().getStyle().set("height", "100%");
+        // The map and the lock that covers it are one component: the overlay exists for this map,
+        // and both follow the same marker state.
+        mapPanel = new LiveMapPanel(client, this::openTripFromMap, this::refreshAll);
 
         table.setSizeFull();
         table.setMinHeight("12rem");
@@ -172,7 +109,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                 },
                 Key.ESCAPE);
 
-        var split = new SplitLayout(mapArea, table);
+        var split = new SplitLayout(mapPanel, table);
         split.setOrientation(SplitLayout.Orientation.VERTICAL);
         split.setSizeFull();
         split.setSplitterPosition(50);
@@ -193,9 +130,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         // The map and an open trip follow the poll; the table keeps its cached total and recounts
         // only on an explicit refresh. The marker load decides for itself whether the map shows
         // progress, so a poll over good markers stays silent.
-        Polling.whileAttached(this, POLL_INTERVAL_MS, ui -> loadMarkers(ui, false), ui -> {
+        Polling.whileAttached(this, POLL_INTERVAL_MS, ui -> mapPanel.refresh(false), ui -> {
             table.refresh();
-            loadMarkers(ui, false);
+            mapPanel.refresh(false);
             loadTripDetail(ui, false);
         });
     }
@@ -204,10 +141,8 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     private void refreshAll() {
         // An explicit refresh counts again; the poll's table.refresh() keeps the cached total.
         table.reload();
-        getUI().ifPresent(ui -> {
-            loadMarkers(ui, true);
-            loadTripDetail(ui, false);
-        });
+        mapPanel.refresh(true);
+        getUI().ifPresent(ui -> loadTripDetail(ui, false));
     }
 
     /// Opens the selected trip in the detail pane and loads its stop timeline and map path.
@@ -238,9 +173,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                     } catch (DataAccessException e) {
                         ui.access(() -> {
                             if (detailModel.acceptsLookup(request) && isAttached()) {
-                                var message =
-                                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                                detail.showError(provisional, message);
+                                detail.showError(provisional, message(e));
                             }
                         });
                         return;
@@ -251,7 +184,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                         }
                     });
                 },
-                BACKGROUND_LOADS));
+                BackgroundLoads.executor()));
     }
 
     void showTrip(TripRow trip) {
@@ -359,9 +292,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                             return;
                         }
                         if (error != null) {
-                            var message = error.getMessage() == null
-                                    ? error.getClass().getSimpleName()
-                                    : error.getMessage();
+                            var message = message(error);
                             if (showLoading || !detailModel.showsTimeline()) {
                                 detail.showError(trip, message);
                             } else if (detailModel.reportError(message)) {
@@ -374,113 +305,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                         detail.showTrip(trip, loaded, Instant.now());
                     });
                 },
-                BACKGROUND_LOADS);
-    }
-
-    /// Loads every marker off the UI thread.
-    ///
-    /// The map has its own query rather than following the table: the table shows one page at a
-    /// time, but the map is an overview of every live trip. A poll that arrives while the previous
-    /// load is still running is dropped instead of stacking requests.
-    ///
-    /// A load is bounded twice: by the client deadline on the gRPC call, and by a watchdog that
-    /// reports a call that never reports back (a queued UI access, a lost worker). The ViewModel
-    /// owns the state of the load; this method only fetches, builds the payload and pushes it to the
-    /// map.
-    ///
-    /// @param showProgress whether to show the map's loading state even after the first snapshot
-    private void loadMarkers(UI ui, boolean showProgress) {
-        var request = viewModel.beginLoad(showProgress);
-        if (request.isEmpty()) {
-            return;
-        }
-        var token = request.getAsLong();
-        // Translations need the UI thread, so they are captured up front: the background task can
-        // then fingerprint, build and serialise the whole payload without touching the UI.
-        var texts = markerTexts();
-
-        CompletableFuture.runAsync(
-                        () -> {
-                            MarkerSnapshot snapshot;
-                            try {
-                                snapshot = client.tripMarkers();
-                            } catch (RuntimeException e) {
-                                var failure = message(e);
-                                viewModel
-                                        .failed(token, failure)
-                                        .ifPresent(message -> ui.access(() -> showError(message)));
-                                return;
-                            }
-
-                            // At tens of thousands of trips the payload is megabytes; building it
-                            // here keeps the UI thread free, and an unchanged snapshot skips it.
-                            var fingerprint = MarkerRules.fingerprint(snapshot.trips());
-                            var json = viewModel.sameAsShown(fingerprint)
-                                    ? null
-                                    : LiveMap.json(MarkerPresentation.markers(snapshot.trips(), texts));
-                            viewModel
-                                    .loaded(token, fingerprint, json, snapshot.computedAt())
-                                    .ifPresent(payload -> ui.access(() -> {
-                                        if (isAttached()) {
-                                            map.setMarkersJson(payload);
-                                        }
-                                    }));
-                        },
-                        BACKGROUND_LOADS)
-                .orTimeout(client.markerDeadlineSeconds() + 5, TimeUnit.SECONDS)
-                .whenComplete((ignored, failure) -> {
-                    if (failure == null) {
-                        return;
-                    }
-                    try {
-                        // The deadline text needs the UI thread, so the message is resolved there.
-                        ui.access(() -> viewModel
-                                .failed(token, getTranslation("error.api.deadline", client.markerDeadlineSeconds()))
-                                .ifPresent(this::showError));
-                    } catch (RuntimeException e) {
-                        // The session is gone; the load's state no longer matters.
-                    }
-                });
-    }
-
-    /// Applies the parts of the lock that have no bind method: the card's text, and the map's
-    /// {@code inert} attribute, which takes the map out of pointer and keyboard interaction so a
-    /// stale marker cannot be clicked or focused behind the blur.
-    private void applyLock() {
-        var lock = viewModel.mapLock().get();
-        map.getElement().setAttribute("inert", lock.locked());
-        switch (lock) {
-            case MapLock.Open ignored -> {
-                // Nothing to show: the map stays interactive.
-            }
-            case MapLock.Loading ignored -> setLockCard(getTranslation("live.map.loading"), "");
-            case MapLock.Stale stale ->
-                setLockCard(
-                        getTranslation("live.map.stale.title"), getTranslation("live.map.stale.text", stale.minutes()));
-            case MapLock.Unavailable ignored ->
-                setLockCard(getTranslation("live.map.unavailable.title"), getTranslation("live.map.unavailable.text"));
-        }
-    }
-
-    private void setLockCard(String title, String subtitle) {
-        lockCard.setTitle(title);
-        lockCard.setSubtitle(subtitle);
-    }
-
-    /// Captures the translated strings the marker payload needs on the UI thread, so the background
-    /// load can build the payload without touching the UI.
-    private MarkerPresentation.MarkerTexts markerTexts() {
-        var labels = new LinkedHashMap<Integer, String>();
-        for (var type : Filters.ROUTE_TYPES) {
-            labels.put(type, getTranslation("filter.routeType." + type));
-        }
-        return new MarkerPresentation.MarkerTexts(labels, getTranslation("live.map.delay", "{0}"));
-    }
-
-    /// Shows a load failure. The ViewModel reports each distinct failure once, so polling does not
-    /// repeat the same notification every interval.
-    private void showError(String message) {
-        Notification.show(getTranslation("grid.error.load", message), 5000, Notification.Position.BOTTOM_END);
+                BackgroundLoads.executor());
     }
 
     /// The message to report for a failed call, named after the exception when it has none.
@@ -504,7 +329,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         var ui = attachEvent.getUI();
         transportOverlayUrl
                 .filter(url -> !url.isBlank())
-                .ifPresent(url -> map.setTransportOverlay(url, transportOverlayOpacity));
+                .ifPresent(url -> mapPanel.setTransportOverlay(url, transportOverlayOpacity));
         // The pane's container depends on the viewport width: below NARROW_VIEWPORT_PX it opens as
         // a dialog overlay. The initial width comes with the extended client details; resizes are
         // pushed by the browser, and a crossing while a trip is open moves the pane across.

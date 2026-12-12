@@ -189,6 +189,13 @@ the umbrella `postgres` reference), then the broader one for context.
   reply out of a newer selection, and the report-a-failure-once rule, while the pane itself is
   rendered imperatively because it is a virtual list. The test is `DetailViewModelTest`, and the
   naming stays `XView` + `XViewModel` even where a view owns more than one model.
+- A component may own the model of the state it renders, when that state is not the view's: the
+  live map and the lock that covers it are one `ui.component.live.LiveMapPanel` that owns its
+  `LiveViewModel` and fetches through the `MarkerSource` port, so a view adds the panel and calls
+  `refresh` instead of holding the map, the overlay and their load. Such a panel never polls — the
+  view owns the cadence, because the same tick usually refreshes more than the map — and its
+  package-private constructor takes the `Executor`, so `LiveMapPanelTest` runs the load on the
+  calling thread and asserts what reached the map element.
 - A row the UI renders is a plain record in `ui.data`, never the generated message: `TripRow`, a
   stop of its timeline is `StopRow` (with a `StopEvent` for each arrival and departure), and a trip
   on the map is `TripPosition` inside a `MarkerSnapshot`. The client maps messages to them in
@@ -209,7 +216,9 @@ the umbrella `postgres` reference), then the broader one for context.
 - A component binding (`bindText`, `bindVisible`, `Signal.effect`) lives only while its component
   is attached to a UI that is current on the thread and holds its session lock. Bind in a
   constructor, and drive a test through `ui.support.TestUi`, which gives exactly that; a card
-  attached to a bare `new UI()` silently stops reacting.
+  attached to a bare `new UI()` silently stops reacting. `TestUi` also runs a submitted
+  `ui.access` task at once instead of queueing it until the lock is released, so a test can assert
+  what an off-thread reply pushed.
 - The console must stay native-image friendly: avoid reflection in JSON/serialization paths,
   and check the native build when adding a library or an API that may reflect.
 

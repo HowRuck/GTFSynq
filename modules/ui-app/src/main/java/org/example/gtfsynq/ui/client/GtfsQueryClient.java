@@ -32,6 +32,7 @@ import org.example.gtfsynq.shared.protocol.query.TripsRequest;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.MarkerSnapshot;
+import org.example.gtfsynq.ui.data.MarkerSource;
 import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
@@ -44,7 +45,7 @@ import org.example.gtfsynq.ui.i18n.UiI18nProvider;
 /// Every call is a unary gRPC request to {@code api-app}. The blocking stub is used because Vaadin
 /// views need the data before rendering; Quarkus runs the servlet request on a worker thread.
 @ApplicationScoped
-public class GtfsQueryClient implements LiveTripSource {
+public class GtfsQueryClient implements LiveTripSource, MarkerSource {
 
     private static final long DEADLINE_SECONDS = 15;
 
@@ -222,6 +223,7 @@ public class GtfsQueryClient implements LiveTripSource {
 
     /// Every live trip that has a position, for the map; unpaged on purpose. The snapshot also says when
     /// the API computed it, so the view can tell how old the cached markers are.
+    @Override
     public MarkerSnapshot tripMarkers() {
         return call(
                 () -> MarkerSnapshots.of(
@@ -231,6 +233,7 @@ public class GtfsQueryClient implements LiveTripSource {
     }
 
     /// The deadline the map's marker query runs under, so the view can bound its loading state.
+    @Override
     public long markerDeadlineSeconds() {
         return markerDeadlineSeconds;
     }
