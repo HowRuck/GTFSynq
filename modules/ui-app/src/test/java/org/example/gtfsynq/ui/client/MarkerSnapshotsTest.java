@@ -71,10 +71,8 @@ class MarkerSnapshotsTest {
     @Test
     void treatsAnEpochZeroReachedAtAsAbsent() {
         var reply = TripMarkersReply.newBuilder()
-                .addItems(TripMarker.newBuilder()
-                        .setLat(52.5)
-                        .setLon(13.4)
-                        .setReachedAt(Timestamp.getDefaultInstance()))
+                .addItems(
+                        TripMarker.newBuilder().setLat(52.5).setLon(13.4).setReachedAt(Timestamp.getDefaultInstance()))
                 .build();
 
         assertNull(

@@ -39,8 +39,7 @@ public final class MarkerPresentation {
                 continue;
             }
             byPosition
-                    .computeIfAbsent(
-                            new Position(trip.latitude(), trip.longitude()), position -> new ArrayList<>())
+                    .computeIfAbsent(new Position(trip.latitude(), trip.longitude()), position -> new ArrayList<>())
                     .add(trip);
         }
 
@@ -52,12 +51,7 @@ public final class MarkerPresentation {
             for (var index = 0; index < group.size(); index++) {
                 var trip = group.get(index);
                 var offset = group.size() == 1 ? Spread.NONE : spread(index, group.size(), trip.latitude());
-                marker(
-                                trip,
-                                trip.latitude() + offset.lat(),
-                                trip.longitude() + offset.lon(),
-                                now,
-                                texts)
+                marker(trip, trip.latitude() + offset.lat(), trip.longitude() + offset.lon(), now, texts)
                         .ifPresent(result::add);
             }
         }
@@ -97,12 +91,14 @@ public final class MarkerPresentation {
             return Optional.empty();
         }
         var label = join(routeLabel(trip, texts.routeTypeLabels()), tripLabel(trip));
-        var delay =
-                trip.delaySeconds() == null ? null : formatDelay(texts.delayPattern(), signedDelay(trip.delaySeconds()));
+        var delay = trip.delaySeconds() == null
+                ? null
+                : formatDelay(texts.delayPattern(), signedDelay(trip.delaySeconds()));
         var detail = join(trip.stopName(), delay);
         Integer reachedMinutesAgo = null;
         if (trip.reachedAt() != null) {
-            reachedMinutesAgo = (int) Math.max(0, Duration.between(trip.reachedAt(), now).toMinutes());
+            reachedMinutesAgo =
+                    (int) Math.max(0, Duration.between(trip.reachedAt(), now).toMinutes());
         }
         return Optional.of(new LiveMap.Marker(
                 lat,
@@ -117,9 +113,8 @@ public final class MarkerPresentation {
 
     /// Route part of the label: the route type names the mode, then the short name or id.
     private static String routeLabel(TripPosition trip, Map<Integer, String> routeTypeLabels) {
-        var route = trip.routeShortName() != null
-                ? trip.routeShortName()
-                : trip.routeId() != null ? trip.routeId() : "";
+        var route =
+                trip.routeShortName() != null ? trip.routeShortName() : trip.routeId() != null ? trip.routeId() : "";
         if (route.isEmpty() || trip.routeType() == null) {
             return route;
         }

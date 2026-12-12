@@ -59,7 +59,6 @@ class MarkerRulesTest {
     }
 
     private static TripPosition position(int routeType, String routeShortName, String tripShortName) {
-        return new TripPosition(
-                52.5, 13.4, null, routeShortName, routeType, null, tripShortName, null, null, null, 7);
+        return new TripPosition(52.5, 13.4, null, routeShortName, routeType, null, tripShortName, null, null, null, 7);
     }
 }

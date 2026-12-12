@@ -19,7 +19,8 @@ class MarkerPresentationTest {
 
     @Test
     void prefixesTheRouteWithItsTranslatedType() {
-        var marker = MarkerPresentation.marker(position(3, "10", "Trip 1"), TEXTS).orElseThrow();
+        var marker =
+                MarkerPresentation.marker(position(3, "10", "Trip 1"), TEXTS).orElseThrow();
 
         assertEquals("Bus 10 \u00b7 Trip 1", marker.label());
     }
@@ -44,8 +45,7 @@ class MarkerPresentationTest {
     @Test
     void showsTheStopAndDelayInThePopup() {
         var reachedAt = Instant.now().minusSeconds(5 * 60 + 10);
-        var trip = new TripPosition(
-                52.5, 13.4, null, "10", 3, null, "Trip 1", "Central Station", 120, reachedAt, 7);
+        var trip = new TripPosition(52.5, 13.4, null, "10", 3, null, "Trip 1", "Central Station", 120, reachedAt, 7);
 
         var marker = MarkerPresentation.marker(trip, TEXTS).orElseThrow();
 
@@ -58,8 +58,7 @@ class MarkerPresentationTest {
     void keepsAPatternWithoutAPlaceholderAsIs() {
         // The no-provider fallback ("!live.map.delay!") carries no placeholder and must pass through.
         var texts = new MarkerTexts(Map.of(3, "Bus"), "!live.map.delay!");
-        var trip = new TripPosition(
-                52.5, 13.4, null, "10", 3, null, "Trip 1", "Central Station", 120, null, 7);
+        var trip = new TripPosition(52.5, 13.4, null, "10", 3, null, "Trip 1", "Central Station", 120, null, 7);
 
         assertEquals(
                 "Central Station \u00b7 !live.map.delay!",
@@ -78,8 +77,7 @@ class MarkerPresentationTest {
 
     @Test
     void dropsTripsWithoutFiniteCoordinates() {
-        var trip = new TripPosition(
-                Double.NaN, 13.4, null, "10", 3, null, "Trip 1", null, null, null, 7);
+        var trip = new TripPosition(Double.NaN, 13.4, null, "10", 3, null, "Trip 1", null, null, null, 7);
 
         assertTrue(MarkerPresentation.marker(trip, TEXTS).isEmpty());
     }
@@ -122,7 +120,6 @@ class MarkerPresentationTest {
     }
 
     private static TripPosition position(int routeType, String routeShortName, String tripShortName) {
-        return new TripPosition(
-                52.5, 13.4, null, routeShortName, routeType, null, tripShortName, null, null, null, 7);
+        return new TripPosition(52.5, 13.4, null, routeShortName, routeType, null, tripShortName, null, null, null, 7);
     }
 }

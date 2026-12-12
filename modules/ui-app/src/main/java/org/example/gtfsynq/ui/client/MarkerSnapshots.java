@@ -22,8 +22,7 @@ final class MarkerSnapshots {
     /// @param requestedAt the client's clock when the reply arrived, used when the reply does not say
     ///     when it was computed, so a snapshot without a timestamp is not instantly stale
     static MarkerSnapshot of(TripMarkersReply reply, Instant requestedAt) {
-        var trips =
-                reply.getItemsList().stream().map(MarkerSnapshots::position).toList();
+        var trips = reply.getItemsList().stream().map(MarkerSnapshots::position).toList();
         var computedAt = instant(reply.hasComputedAt(), reply.getComputedAt());
         return new MarkerSnapshot(trips, computedAt != null ? computedAt : requestedAt);
     }
