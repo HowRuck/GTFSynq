@@ -41,6 +41,11 @@ public final class TestUi implements AutoCloseable {
         return component;
     }
 
+    /// The UI this fixture drives, current on the calling thread.
+    public UI ui() {
+        return ui;
+    }
+
     @Override
     public void close() {
         // Detach first, which disables the bindings of everything in the UI.

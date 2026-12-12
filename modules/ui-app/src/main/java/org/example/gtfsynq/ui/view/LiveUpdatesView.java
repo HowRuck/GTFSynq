@@ -43,6 +43,7 @@ import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.MarkerRules;
+import org.example.gtfsynq.ui.support.Polling;
 import org.example.gtfsynq.ui.viewmodel.LiveViewModel;
 import org.example.gtfsynq.ui.viewmodel.MapLock;
 
@@ -85,9 +86,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     @ConfigProperty(name = "gtfsynq.ui.map.transport-overlay-opacity", defaultValue = "0.55")
     double transportOverlayOpacity;
 
-    private Registration pollRegistration;
     private Registration resizeRegistration;
-    private boolean attached;
     private TripRow selectedTrip;
     private long tripLookupRequest;
     private long detailRequest;
@@ -190,6 +189,15 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         setFlexShrink(0, header);
         add(header, layout);
         setFlexGrow(1, layout);
+
+        // The map and an open trip follow the poll; the table keeps its cached total and recounts
+        // only on an explicit refresh. The marker load decides for itself whether the map shows
+        // progress, so a poll over good markers stays silent.
+        Polling.whileAttached(this, POLL_INTERVAL_MS, ui -> loadMarkers(ui, false), ui -> {
+            table.refresh();
+            loadMarkers(ui, false);
+            loadTripDetail(ui, false);
+        });
     }
 
     /// Reloads the table, the markers and the open trip; shared by both refresh buttons.
@@ -229,7 +237,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                         trip = client.tripRow(tripUpdateId);
                     } catch (DataAccessException e) {
                         ui.access(() -> {
-                            if (request == tripLookupRequest && attached) {
+                            if (request == tripLookupRequest && isAttached()) {
                                 var message =
                                         e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                                 detail.showError(provisional, message);
@@ -238,7 +246,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                         return;
                     }
                     ui.access(() -> {
-                        if (request == tripLookupRequest && attached) {
+                        if (request == tripLookupRequest && isAttached()) {
                             showTrip(trip);
                         }
                     });
@@ -352,7 +360,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                     var loaded = stops;
                     var error = failure;
                     ui.access(() -> {
-                        if (request != detailRequest || !attached) {
+                        if (request != detailRequest || !isAttached()) {
                             return;
                         }
                         if (error != null) {
@@ -419,7 +427,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                             viewModel
                                     .loaded(token, fingerprint, json, snapshot.computedAt())
                                     .ifPresent(payload -> ui.access(() -> {
-                                        if (attached) {
+                                        if (isAttached()) {
                                             map.setMarkersJson(payload);
                                         }
                                     }));
@@ -501,17 +509,10 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
-        attached = true;
         var ui = attachEvent.getUI();
         transportOverlayUrl
                 .filter(url -> !url.isBlank())
                 .ifPresent(url -> map.setTransportOverlay(url, transportOverlayOpacity));
-        ui.setPollInterval(POLL_INTERVAL_MS);
-        pollRegistration = ui.addPollListener(event -> {
-            table.refresh();
-            loadMarkers(ui, false);
-            loadTripDetail(ui, false);
-        });
         // The pane's container depends on the viewport width: below NARROW_VIEWPORT_PX it opens as
         // a dialog overlay. The initial width comes with the extended client details; resizes are
         // pushed by the browser, and a crossing while a trip is open moves the pane across.
@@ -534,21 +535,14 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                 }
             }
         });
-        loadMarkers(ui, true);
     }
 
     @Override
     protected void onDetach(DetachEvent detachEvent) {
-        attached = false;
-        if (pollRegistration != null) {
-            pollRegistration.remove();
-            pollRegistration = null;
-        }
         if (resizeRegistration != null) {
             resizeRegistration.remove();
             resizeRegistration = null;
         }
-        detachEvent.getUI().setPollInterval(-1);
         super.onDetach(detachEvent);
     }
 }

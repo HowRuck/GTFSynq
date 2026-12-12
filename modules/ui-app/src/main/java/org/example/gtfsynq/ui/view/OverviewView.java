@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.view;
 
-import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H2;
@@ -14,7 +12,6 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.router.RouterLink;
-import com.vaadin.flow.shared.Registration;
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.signals.local.ValueSignal;
 import jakarta.inject.Inject;
@@ -32,6 +29,7 @@ import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
+import org.example.gtfsynq.ui.support.Polling;
 
 /// Landing page: row counts, trip update freshness and one health tile per feed.
 @Route(value = "", layout = MainLayout.class)
@@ -73,8 +71,6 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
 
     private final Div realtimeTiles = new Div();
 
-    private Registration pollRegistration;
-
     @Inject
     public OverviewView(GtfsQueryClient client) {
         this.client = client;
@@ -96,6 +92,8 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
 
         add(staticSection, realtimeSection);
         bindCards();
+        // Counts, freshness and feed health follow the same cadence as the other pages.
+        Polling.whileAttached(this, POLL_INTERVAL_MS, this::loadStats);
     }
 
     /// Binds each card to the snapshot, so a load writes one value and the cards update themselves.
@@ -148,25 +146,6 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
 
     private Component feedsLink() {
         return new RouterLink(getTranslation("overview.link.allFeeds"), FeedsView.class);
-    }
-
-    @Override
-    protected void onAttach(AttachEvent attachEvent) {
-        super.onAttach(attachEvent);
-        var ui = attachEvent.getUI();
-        loadStats(ui);
-        ui.setPollInterval(POLL_INTERVAL_MS);
-        pollRegistration = ui.addPollListener(event -> loadStats(ui));
-    }
-
-    @Override
-    protected void onDetach(DetachEvent detachEvent) {
-        if (pollRegistration != null) {
-            pollRegistration.remove();
-            pollRegistration = null;
-        }
-        detachEvent.getUI().setPollInterval(-1);
-        super.onDetach(detachEvent);
     }
 
     /// Loads the counts and the feed list off the session-lock thread.

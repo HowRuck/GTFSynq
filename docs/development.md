@@ -196,6 +196,11 @@ the umbrella `postgres` reference), then the broader one for context.
   `states.get(index)` be written without a null guard — Vaadin's
   `Signal<T extends @Nullable Object>` leaves the nullness of `get()` to the caller, so in an
   unannotated package the analyser has to assume the value may be absent.
+- A view that refreshes on a timer says so with `ui.support.Polling.whileAttached`: it sets the
+  UI's poll interval on attach, runs the view's task on attach and at every poll, and clears the
+  interval and the listener on detach. A poll interval belongs to the UI, so a view that sets one
+  by hand and detaches without clearing it keeps the browser waking the server — the helper exists
+  so no detach path can forget. `PollingTest` drives it through `TestUi`.
 - A component binding (`bindText`, `bindVisible`, `Signal.effect`) lives only while its component
   is attached to a UI that is current on the thread and holds its session lock. Bind in a
   constructor, and drive a test through `ui.support.TestUi`, which gives exactly that; a card
