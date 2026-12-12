@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
-import org.example.gtfsynq.shared.protocol.query.TripMarker;
+import org.example.gtfsynq.ui.data.TripPosition;
 import org.junit.jupiter.api.Test;
 
 class MarkerRulesTest {
@@ -23,12 +23,34 @@ class MarkerRulesTest {
 
     @Test
     void fingerprintsRawSnapshotsByContent() {
-        var first = List.of(marker(3, "10", "Trip 1"));
-        var again = List.of(marker(3, "10", "Trip 1"));
-        var changed = List.of(marker(3, "10", "Trip 2"));
+        var first = List.of(position(3, "10", "Trip 1"));
+        var again = List.of(position(3, "10", "Trip 1"));
+        var changed = List.of(position(3, "10", "Trip 2"));
 
         assertEquals(MarkerRules.fingerprint(first), MarkerRules.fingerprint(again));
         assertNotEquals(MarkerRules.fingerprint(first), MarkerRules.fingerprint(changed));
+    }
+
+    @Test
+    void aChangedPositionChangesTheFingerprint() {
+        var here = position(3, "10", "Trip 1");
+        var there = new TripPosition(
+                here.latitude() + 0.001,
+                here.longitude(),
+                here.routeId(),
+                here.routeShortName(),
+                here.routeType(),
+                here.tripId(),
+                here.tripShortName(),
+                here.stopName(),
+                here.delaySeconds(),
+                here.reachedAt(),
+                here.tripUpdateId());
+
+        assertNotEquals(
+                MarkerRules.fingerprint(List.of(here)),
+                MarkerRules.fingerprint(List.of(there)),
+                "a trip that moved must repaint the map");
     }
 
     @Test
@@ -36,14 +58,8 @@ class MarkerRulesTest {
         assertEquals(MarkerRules.fingerprint(List.of()), MarkerRules.fingerprint(List.of()));
     }
 
-    private static TripMarker marker(int routeType, String routeShortName, String tripShortName) {
-        return TripMarker.newBuilder()
-                .setLat(52.5)
-                .setLon(13.4)
-                .setRouteType(routeType)
-                .setRouteShortName(routeShortName)
-                .setTripShortName(tripShortName)
-                .setTripUpdateId(7)
-                .build();
+    private static TripPosition position(int routeType, String routeShortName, String tripShortName) {
+        return new TripPosition(
+                52.5, 13.4, null, routeShortName, routeType, null, tripShortName, null, null, null, 7);
     }
 }
