@@ -3,7 +3,9 @@ package org.example.gtfsynq.ui.component.metrics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.example.gtfsynq.ui.data.MetricSource.Point;
@@ -35,6 +37,33 @@ class MetricsChartTest {
         assertEquals(2.0, failureData.path(0).asDouble());
         // A series that has no value at a timestamp leaves a gap instead of shifting left.
         assertTrue(failureData.path(1).isNull());
+    }
+
+    @Test
+    void aWindowLongerThanADayCarriesTheDateOnItsAxis() {
+        var twoDays = new Series(
+                Map.of("outcome", "ok"), List.of(new Point(FIRST, 1), new Point(FIRST.plus(Duration.ofDays(2)), 2)));
+
+        var labels = axisLabels(List.of(twoDays));
+
+        assertTrue(labels.get(0).matches("\\d{2}\\.\\d{2}\\. \\d{2}:\\d{2}"), labels.get(0));
+    }
+
+    @Test
+    void anHourLongWindowCarriesOnlyTheTimeOfDay() {
+        var hour = new Series(
+                Map.of("outcome", "ok"), List.of(new Point(FIRST, 1), new Point(FIRST.plus(Duration.ofHours(1)), 2)));
+
+        var labels = axisLabels(List.of(hour));
+
+        assertTrue(labels.get(0).matches("\\d{2}:\\d{2}"), labels.get(0));
+    }
+
+    private static List<String> axisLabels(List<Series> series) {
+        var root = new ObjectMapper().readTree(MetricsChart.payload(series));
+        var labels = new ArrayList<String>();
+        root.path("data").path("labels").forEach(label -> labels.add(label.asString()));
+        return labels;
     }
 
     @Test

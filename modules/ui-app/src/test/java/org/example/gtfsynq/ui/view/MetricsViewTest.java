@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Div;
 import java.util.List;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
+import org.example.gtfsynq.ui.component.metrics.MetricsRangePicker;
 import org.example.gtfsynq.ui.support.TestUi;
+import org.example.gtfsynq.ui.viewmodel.MetricsViewModel;
 import org.junit.jupiter.api.Test;
 
 /// The expand overlay of the metrics view: every card's header carries an icon button that opens
@@ -67,6 +70,23 @@ class MetricsViewTest {
 
             close.click();
             assertFalse(dialog.isOpened(), "the close button closes the overlay");
+        }
+    }
+
+    @Test
+    void theHeaderCarriesTheRangeOnItsOpeningWindow() {
+        try (var ui = new TestUi()) {
+            var view = ui.show(new MetricsView(new MetricsClient()));
+
+            var picker = view.getChildren()
+                    .flatMap(Component::getChildren)
+                    .filter(MetricsRangePicker.class::isInstance)
+                    .map(MetricsRangePicker.class::cast)
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("the header offers a range to pick"));
+
+            assertEquals(MetricsViewModel.DEFAULT_RANGE, picker.range(), "and opens on the hour the screen loads");
+            assertFalse(picker.customVisible(), "the two instants of a custom range stay hidden until picked");
         }
     }
 

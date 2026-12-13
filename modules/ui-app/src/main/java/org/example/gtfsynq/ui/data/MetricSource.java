@@ -1,6 +1,5 @@
 package org.example.gtfsynq.ui.data;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +19,8 @@ public interface MetricSource {
     /// Runs a range query and returns one entry per resulting series.
     ///
     /// @param query PromQL/MetricsQL expression
-    /// @param lookback how far back the window starts
-    /// @param step resolution of the returned points
-    List<Series> range(String query, Duration lookback, Duration step);
+    /// @param window the instants the query covers, and the step it is sampled at
+    List<Series> range(String query, MetricWindow window);
 
     /// One value at one instant.
     record Point(Instant timestamp, double value) {}

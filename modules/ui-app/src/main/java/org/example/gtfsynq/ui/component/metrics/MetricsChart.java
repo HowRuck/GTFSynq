@@ -8,13 +8,14 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.progressbar.ProgressBar;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import org.example.gtfsynq.ui.data.MetricSource.Point;
 import org.example.gtfsynq.ui.data.MetricSource.Series;
+import org.example.gtfsynq.ui.format.UiFormat;
 import software.xdev.vaadin.chartjs.ChartContainer;
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,7 +34,11 @@ public class MetricsChart extends ChartContainer {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter TIME_OF_DAY = DateTimeFormatter.ofPattern("HH:mm");
+
+    /// The axis of a window longer than a day: "22:15" comes round every day, so a two-day chart
+    /// would read as the same hour twice.
+    private static final DateTimeFormatter DATE_AND_TIME = DateTimeFormatter.ofPattern("dd.MM. HH:mm");
 
     private static final String APPLY_THEME = "if (window.gtfsynqChartTheme) { window.gtfsynqChartTheme.apply(); }";
 
@@ -100,12 +105,15 @@ public class MetricsChart extends ChartContainer {
                 .sorted()
                 .toList();
 
+        var zone = UiFormat.displayZone();
+        var format = axisFormat(spanOf(timestamps));
+
         var root = MAPPER.createObjectNode();
         root.put("type", "line");
 
         var data = root.putObject("data");
         var labels = data.putArray("labels");
-        timestamps.forEach(timestamp -> labels.add(TIME.format(timestamp.atZone(ZoneId.systemDefault()))));
+        timestamps.forEach(timestamp -> labels.add(format.format(timestamp.atZone(zone))));
 
         var datasets = data.putArray("datasets");
         var singleSeries = series.size() == 1;
@@ -145,6 +153,17 @@ public class MetricsChart extends ChartContainer {
         options.putObject("interaction").put("mode", "index").put("intersect", false);
 
         return MAPPER.writeValueAsString(root);
+    }
+
+    /// The label format a window needs: the time of day for a day or less, the date as well for
+    /// anything longer.
+    static DateTimeFormatter axisFormat(Duration span) {
+        return span.compareTo(Duration.ofDays(1)) >= 0 ? DATE_AND_TIME : TIME_OF_DAY;
+    }
+
+    /// How much time the drawn points cover; empty series have no span to speak of.
+    private static Duration spanOf(List<Instant> timestamps) {
+        return timestamps.size() < 2 ? Duration.ZERO : Duration.between(timestamps.getFirst(), timestamps.getLast());
     }
 
     private void showState(String variant, Component... content) {

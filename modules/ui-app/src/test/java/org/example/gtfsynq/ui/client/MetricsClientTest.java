@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import org.example.gtfsynq.ui.data.MetricWindow;
 import org.junit.jupiter.api.Test;
 
 class MetricsClientTest {
@@ -56,6 +59,21 @@ class MetricsClientTest {
             """);
 
         assertEquals("stop_times", series.get(0).name());
+    }
+
+    @Test
+    void asksForTheWindowItWasGiven() {
+        var window = new MetricWindow(Instant.ofEpochSecond(1700000000), Instant.ofEpochSecond(1700003600));
+
+        var uri = MetricsClient.rangeUri("http://localhost:8428/", "sum(up)", window);
+
+        assertEquals("/api/v1/query_range", uri.getPath(), "a trailing slash on the configured URL is not doubled");
+        assertEquals(
+                "sum(up)",
+                URLDecoder.decode(uri.getQuery().split("&")[0].substring("query=".length()), StandardCharsets.UTF_8));
+        assertTrue(uri.getQuery().contains("start=1700000000"), "the query covers the window's start");
+        assertTrue(uri.getQuery().contains("end=1700003600"), "and ends at its end");
+        assertTrue(uri.getQuery().contains("step=" + window.step().toSeconds()), "the step comes from the window");
     }
 
     @Test

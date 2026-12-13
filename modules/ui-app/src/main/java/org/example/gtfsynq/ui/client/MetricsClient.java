@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ui.data.MetricSource;
+import org.example.gtfsynq.ui.data.MetricWindow;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -47,20 +48,12 @@ public class MetricsClient implements MetricSource {
     /// Runs a range query and returns one entry per resulting series.
     ///
     /// @param query PromQL/MetricsQL expression
-    /// @param lookback how far back the window starts
-    /// @param step resolution of the returned points
-    public List<Series> range(String query, Duration lookback, Duration step) {
+    /// @param window the instants the query covers, and the step it is sampled at
+    public List<Series> range(String query, MetricWindow window) {
         if (!enabled()) {
             throw new MetricsException("No VictoriaMetrics URL is configured");
         }
-        var end = Instant.now();
-        var start = end.minus(lookback);
-        var uri = URI.create(stripTrailingSlash(baseUrl) + "/api/v1/query_range"
-                + "?query=" + encode(query)
-                + "&start=" + start.getEpochSecond()
-                + "&end=" + end.getEpochSecond()
-                + "&step=" + step.toSeconds());
-        var request = HttpRequest.newBuilder(uri)
+        var request = HttpRequest.newBuilder(rangeUri(baseUrl, query, window))
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .GET()
@@ -77,6 +70,16 @@ public class MetricsClient implements MetricSource {
             Thread.currentThread().interrupt();
             throw new MetricsException("Interrupted while querying VictoriaMetrics", e);
         }
+    }
+
+    /// The request a range query issues: both ends and the step come from the window, so a panel
+    /// asking for a day receives a day. Package-private for tests.
+    static URI rangeUri(String baseUrl, String query, MetricWindow window) {
+        return URI.create(stripTrailingSlash(baseUrl) + "/api/v1/query_range"
+                + "?query=" + encode(query)
+                + "&start=" + window.start().getEpochSecond()
+                + "&end=" + window.end().getEpochSecond()
+                + "&step=" + window.step().toSeconds());
     }
 
     /// Parses a {@code /api/v1/query_range} reply into series; package-private for tests.

@@ -2,13 +2,17 @@ package org.example.gtfsynq.ui.viewmodel;
 
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.signals.local.ValueSignal;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.example.gtfsynq.ui.data.MetricRange;
 import org.example.gtfsynq.ui.data.MetricSource;
+import org.example.gtfsynq.ui.data.MetricWindow;
 
 /// The metrics screen's panels: what each chart is showing, and the load that is allowed to change it.
 ///
@@ -17,12 +21,15 @@ import org.example.gtfsynq.ui.data.MetricSource;
 /// others down. Local signals are thread-safe, so the load writes its result from a background
 /// thread and the charts' effects wake up on the UI thread by themselves — the view never calls
 /// `UI.access()`.
+///
+/// The range the screen shows is part of this state: every panel is queried over the same window, so
+/// their timestamps line up, and a rolling range is re-anchored at every load instead of freezing at
+/// the moment it was picked.
 public final class MetricsViewModel {
 
-    /// The window and resolution the provisioned Grafana panels use for the same queries.
-    private static final Duration LOOKBACK = Duration.ofHours(1);
-
-    private static final Duration STEP = Duration.ofMinutes(1);
+    /// The window the screen opens with, the one the provisioned Grafana panels show for the same
+    /// queries.
+    public static final MetricRange DEFAULT_RANGE = MetricRange.last(Duration.ofHours(1));
 
     /// What one chart is showing.
     public sealed interface PanelState {
@@ -59,7 +66,17 @@ public final class MetricsViewModel {
 
     private final Executor executor;
 
+    private final Clock clock;
+
     private final ValueSignal<List<PanelState>> panels;
+
+    /// The range the screen shows; it is read by every load, so a change reaches all panels.
+    private final ValueSignal<MetricRange> range;
+
+    /// Whether a load was asked for while one was running. The running load repeats once it has
+    /// written its own reply, so a range picked during a slow query is applied, and the panels never
+    /// show one window's series under another window's heading.
+    private final AtomicBoolean repeat = new AtomicBoolean();
 
     /// @param source the metrics backend, or a fake in a test
     /// @param queries one query per panel, in the order the view lays the panels out
@@ -69,10 +86,17 @@ public final class MetricsViewModel {
 
     /// @param executor where the queries run; a test passes one that runs them on the calling thread
     MetricsViewModel(MetricSource source, List<String> queries, Executor executor) {
+        this(source, queries, executor, Clock.systemUTC());
+    }
+
+    /// @param clock the instant a rolling range ends at; a test pins it
+    MetricsViewModel(MetricSource source, List<String> queries, Executor executor, Clock clock) {
         this.source = source;
         this.queries = List.copyOf(queries);
         this.executor = executor;
+        this.clock = clock;
         this.panels = new ValueSignal<>(repeated(new PanelState.Idle()));
+        this.range = new ValueSignal<>(DEFAULT_RANGE);
     }
 
     /// What panel {@code index} is showing, in the order the queries were given.
@@ -80,39 +104,52 @@ public final class MetricsViewModel {
         return panels.map(states -> states.get(index));
     }
 
+    /// Shows `range` and loads it. A preset keeps following the clock; the two instants a user picked
+    /// stay where they are.
+    public void showRange(MetricRange range) {
+        this.range.set(range);
+        load();
+    }
+
     /// Starts a load: every query on a background thread, then one write for all panels.
     ///
-    /// A second load is dropped while one is in flight, so a click during a slow query does not
-    /// stack, and it is dropped again on every attach while the first load is still running.
-    /// Called from the UI thread — a click, or a view attach.
+    /// A load is not stacked on one that is still running, so a click during a slow query does not
+    /// queue up behind it; it is repeated once instead, because it may be the user picking another
+    /// range, and that has to reach the charts. Called from the UI thread — a click, a range change,
+    /// or a view attach.
     public void load() {
         if (inFlight()) {
+            repeat.set(true);
             return;
         }
         if (!source.enabled()) {
             panels.set(repeated(new PanelState.Disabled()));
             return;
         }
+        var window = range.peek().resolve(clock.instant());
         panels.set(repeated(new PanelState.Loading()));
-        executor.execute(this::query);
+        executor.execute(() -> query(window));
     }
 
     private boolean inFlight() {
         return panels.peek().stream().anyMatch(state -> state instanceof PanelState.Loading);
     }
 
-    /// Runs every query, keeping a failure to its own panel, and shows them all at once so the
-    /// charts update together instead of one by one.
-    private void query() {
+    /// Runs every query over one window, keeping a failure to its own panel, and shows them all at
+    /// once so the charts update together instead of one by one.
+    private void query(MetricWindow window) {
         var results = new ArrayList<PanelState>(queries.size());
         for (var query : queries) {
             try {
-                results.add(PanelState.of(source.range(query, LOOKBACK, STEP)));
+                results.add(PanelState.of(source.range(query, window)));
             } catch (RuntimeException e) {
                 results.add(new PanelState.Failed(message(e)));
             }
         }
         panels.set(List.copyOf(results));
+        if (repeat.getAndSet(false)) {
+            load();
+        }
     }
 
     private List<PanelState> repeated(PanelState state) {

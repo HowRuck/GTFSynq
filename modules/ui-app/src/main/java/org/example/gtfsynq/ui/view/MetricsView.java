@@ -21,6 +21,7 @@ import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
+import org.example.gtfsynq.ui.component.metrics.MetricsRangePicker;
 import org.example.gtfsynq.ui.viewmodel.MetricsViewModel;
 import org.example.gtfsynq.ui.viewmodel.MetricsViewModel.PanelState;
 
@@ -74,6 +75,8 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         var refresh = new Button(getTranslation("metrics.refresh"), _ -> viewModel.load());
         refresh.setIcon(VaadinIcon.REFRESH.create());
 
+        var range = new MetricsRangePicker(MetricsViewModel.DEFAULT_RANGE, viewModel::showRange);
+
         var grid = new Div();
         grid.addClassName("metrics-grid");
         for (var index = 0; index < PANELS.size(); index++) {
@@ -94,7 +97,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         }
 
         setSizeFull();
-        add(PageHeader.create(refresh), grid);
+        add(PageHeader.create(range, refresh), grid);
         setFlexGrow(1, grid);
     }
 

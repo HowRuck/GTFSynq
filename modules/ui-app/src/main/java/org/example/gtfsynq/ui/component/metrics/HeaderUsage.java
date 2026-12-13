@@ -12,6 +12,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.example.gtfsynq.ui.data.MetricSource;
 import org.example.gtfsynq.ui.data.MetricSource.Point;
 import org.example.gtfsynq.ui.data.MetricSource.Series;
+import org.example.gtfsynq.ui.data.MetricWindow;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// Compact CPU, memory and database usage behind a navbar button.
@@ -54,8 +56,6 @@ public class HeaderUsage extends Button {
         """;
 
     private static final Duration LOOKBACK = Duration.ofMinutes(1);
-
-    private static final Duration STEP = Duration.ofSeconds(30);
 
     private static final long REFRESH_SECONDS = 30;
 
@@ -165,7 +165,7 @@ public class HeaderUsage extends Button {
         CompletableFuture.runAsync(() -> {
             Map<String, Double> values = Map.of();
             try {
-                values = latestValues(metrics.range(USAGE_QUERY, LOOKBACK, STEP));
+                values = latestValues(metrics.range(USAGE_QUERY, MetricWindow.last(LOOKBACK, Instant.now())));
             } catch (RuntimeException ignored) {
                 // Keep the last good values; a monitoring blip must not disturb the console.
             }
