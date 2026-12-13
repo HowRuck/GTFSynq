@@ -48,6 +48,28 @@ class MetricsViewTest {
         }
     }
 
+    @Test
+    void theOverlayHeaderCarriesACloseButton() {
+        try (var ui = new TestUi()) {
+            var view = ui.show(new MetricsView(new MetricsClient()));
+            assertInstanceOf(Button.class, cards(view).get(0).getHeaderSuffix()).click();
+
+            var dialog = view.overlays.get(0);
+            var close = dialog.getHeader()
+                    .getElement()
+                    .getChildren()
+                    .filter(element -> "vaadin-button".equals(element.getTag()))
+                    .findFirst()
+                    .flatMap(element -> element.getComponent().map(Button.class::cast))
+                    .orElseThrow();
+            assertTrue(close.getAriaLabel().isPresent(), "an icon-only button needs an accessible name");
+            assertEquals(2, dialog.getHeadingLevel(), "the overlay title sits below the view's page title");
+
+            close.click();
+            assertFalse(dialog.isOpened(), "the close button closes the overlay");
+        }
+    }
+
     private static List<Card> cards(MetricsView view) {
         return view.getChildren()
                 .filter(Div.class::isInstance)

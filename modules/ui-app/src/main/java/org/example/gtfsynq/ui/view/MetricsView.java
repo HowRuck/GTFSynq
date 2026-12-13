@@ -7,7 +7,6 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.card.CardVariant;
 import com.vaadin.flow.component.dialog.Dialog;
-import com.vaadin.flow.component.dialog.DialogVariant;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -111,6 +110,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
         var expand = new Button(VaadinIcon.EXPAND.create());
         expand.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+        expand.addClassName("metrics-expand");
 
         var label = getTranslation("metrics.expand", getTranslation(definition.titleKey()));
         expand.setAriaLabel(label);
@@ -122,25 +122,52 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
     /// The large, resizable overlay a card's expand icon opens: the panel's chart at full dialog
     /// size, bound to the same panel signal as the card's chart, so the two always show the same
-    /// state. That binding is inactive while the dialog is closed and runs again when it opens.
+    /// state. The binding is inactive while the dialog is closed, so the overlay repaints on
+    /// every attach as well.
+    ///
+    /// The dialog's own content padding insets the chart, so the axes never touch the dialog
+    /// edge, and the width and height are capped so a phone gets most of the viewport while a tall
+    /// desktop monitor does not stretch the chart out of proportion.
     private Dialog overlayDialog(PanelDefinition definition, Signal<PanelState> panel) {
         var dialog = new Dialog();
         dialog.setHeaderTitle(getTranslation(definition.titleKey()));
+        // The card shows the unit as its subtitle. A dialog header has no subtitle slot, so the
+        // unit follows the title in the header content, before the close button at its end.
+        dialog.setHeadingLevel(2);
         var unit = new Span(getTranslation(definition.unitKey()));
         unit.addClassName("metrics-overlay-unit");
-        dialog.getHeader().add(unit);
+        dialog.getHeader().add(unit, closeButton(dialog));
 
-        dialog.addThemeVariants(DialogVariant.NO_PADDING);
         dialog.setWidth("min(90vw, 72rem)");
-        dialog.setHeight("80vh");
+        dialog.setHeight("min(80vh, 46rem)");
         dialog.setResizable(true);
 
         var overlay = new MetricsChart();
         overlay.setSizeFull();
         bind(overlay, panel);
         dialog.add(overlay);
+
+        // A closed dialog detaches its content, and closing it makes the browser drop the canvas
+        // the binding built. The binding only runs again when the panel signal changes, which
+        // nothing does while the overlay is closed, so a reopened chart would stay blank: every
+        // attach repaints it from the current state instead. Attaching is the moment the chart is
+        // back in the DOM, so the script that builds the canvas reaches the browser.
+        overlay.addAttachListener(_ -> render(overlay, panel.peek()));
+
         overlays.add(dialog);
         return dialog;
+    }
+
+    /// The close icon that ends an overlay's header. A dialog has no close button of its own, and
+    /// clicking the backdrop or pressing Esc is not discoverable, so the header carries one.
+    private Button closeButton(Dialog dialog) {
+        var close = new Button(VaadinIcon.CLOSE_SMALL.create(), _ -> dialog.close());
+        close.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+
+        var label = getTranslation("metrics.close");
+        close.setAriaLabel(label);
+        close.setTooltipText(label);
+        return close;
     }
 
     /// Turns a panel state into what the chart shows. Runs on the UI thread, so translations and

@@ -719,11 +719,22 @@ vaadin-grid::part(active-trip first-column-cell) {
     overflow-wrap: anywhere;
 }
 
-/* The unit sits next to the title in an expanded chart's dialog header. */
+/* The unit sits next to the title in an expanded chart's dialog header; the auto margin keeps it
+   with the title while the close button stays at the header's trailing edge. */
 .metrics-overlay-unit {
     color: var(--vaadin-text-color-secondary);
     font-size: var(--aura-font-size-s);
-    margin-inline-start: var(--vaadin-gap-s);
+    margin-inline-end: auto;
+    white-space: nowrap;
+}
+
+/* The expand icon is a card header's only control, so on a touch screen it gets a target a
+   finger can hit; a mouse does not need the larger button and the card header stays compact. */
+@media (pointer: coarse) {
+    vaadin-button.metrics-expand {
+        --vaadin-button-height: 2.5rem;
+        min-inline-size: 2.5rem;
+    }
 }
 
 /* Feed health tiles on the overview: one card per feed, coloured by its last poll outcome. */
