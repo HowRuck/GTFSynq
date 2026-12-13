@@ -1,16 +1,22 @@
 package org.example.gtfsynq.ui.view;
 
 import com.vaadin.flow.component.AttachEvent;
+import com.vaadin.flow.component.DetachEvent;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.card.CardVariant;
+import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.component.dialog.DialogVariant;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.signals.Signal;
 import jakarta.inject.Inject;
+import java.util.ArrayList;
 import java.util.List;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.MetricsClient;
@@ -26,7 +32,8 @@ import org.example.gtfsynq.ui.viewmodel.MetricsViewModel.PanelState;
 /// are the same expressions the provisioned Grafana dashboards use.
 ///
 /// The cards, labels and translations are the view's; `MetricsViewModel` loads the queries and
-/// decides what each reply means, and each chart renders whatever its panel signal holds.
+/// decides what each reply means, and each chart renders whatever its panel signal holds. Every
+/// card's header carries an expand icon that opens the same chart in a large overlay dialog.
 @Route(value = "metrics", layout = MainLayout.class)
 public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
@@ -57,6 +64,9 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
     private final MetricsViewModel viewModel;
 
+    /// The overlay dialogs, one per panel, in panel order; package-private for the view test.
+    final List<Dialog> overlays = new ArrayList<>();
+
     @Inject
     public MetricsView(MetricsClient client) {
         viewModel = new MetricsViewModel(
@@ -69,14 +79,17 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         grid.addClassName("metrics-grid");
         for (var index = 0; index < PANELS.size(); index++) {
             var definition = PANELS.get(index);
+            var panel = viewModel.panel(index);
             var chart = new MetricsChart();
-            bind(chart, viewModel.panel(index));
+            bind(chart, panel);
 
             var card = new Card();
             card.addThemeVariants(CardVariant.ELEVATED);
             card.setTitle(getTranslation(definition.titleKey()));
             card.setSubtitle(getTranslation(definition.unitKey()));
             card.setWidthFull();
+
+            card.setHeaderSuffix(expandButton(definition, panel));
             card.add(chart);
             grid.add(card);
         }
@@ -90,6 +103,44 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     /// is inactive while the view is detached.
     private void bind(MetricsChart chart, Signal<PanelState> panel) {
         Signal.effect(chart, () -> render(chart, panel.get()));
+    }
+
+    /// The expand icon in a card's header suffix; clicking it opens the panel's overlay dialog.
+    private Button expandButton(PanelDefinition definition, Signal<PanelState> panel) {
+        var dialog = overlayDialog(definition, panel);
+
+        var expand = new Button(VaadinIcon.EXPAND.create());
+        expand.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+
+        var label = getTranslation("metrics.expand", getTranslation(definition.titleKey()));
+        expand.setAriaLabel(label);
+        expand.setTooltipText(label);
+
+        expand.addClickListener(_ -> dialog.open());
+        return expand;
+    }
+
+    /// The large, resizable overlay a card's expand icon opens: the panel's chart at full dialog
+    /// size, bound to the same panel signal as the card's chart, so the two always show the same
+    /// state. That binding is inactive while the dialog is closed and runs again when it opens.
+    private Dialog overlayDialog(PanelDefinition definition, Signal<PanelState> panel) {
+        var dialog = new Dialog();
+        dialog.setHeaderTitle(getTranslation(definition.titleKey()));
+        var unit = new Span(getTranslation(definition.unitKey()));
+        unit.addClassName("metrics-overlay-unit");
+        dialog.getHeader().add(unit);
+
+        dialog.addThemeVariants(DialogVariant.NO_PADDING);
+        dialog.setWidth("min(90vw, 72rem)");
+        dialog.setHeight("80vh");
+        dialog.setResizable(true);
+
+        var overlay = new MetricsChart();
+        overlay.setSizeFull();
+        bind(overlay, panel);
+        dialog.add(overlay);
+        overlays.add(dialog);
+        return dialog;
     }
 
     /// Turns a panel state into what the chart shows. Runs on the UI thread, so translations and
@@ -110,6 +161,19 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
         viewModel.load();
+    }
+
+    @Override
+    protected void onDetach(DetachEvent detachEvent) {
+        // A dialog opened from this view is attached to the UI, not to the view, so navigating
+        // away would leave it open over the next view.
+        overlays.forEach(dialog -> {
+            if (dialog.isOpened()) {
+                dialog.close();
+            }
+        });
+
+        super.onDetach(detachEvent);
     }
 
     @Override

@@ -719,6 +719,13 @@ vaadin-grid::part(active-trip first-column-cell) {
     overflow-wrap: anywhere;
 }
 
+/* The unit sits next to the title in an expanded chart's dialog header. */
+.metrics-overlay-unit {
+    color: var(--vaadin-text-color-secondary);
+    font-size: var(--aura-font-size-s);
+    margin-inline-start: var(--vaadin-gap-s);
+}
+
 /* Feed health tiles on the overview: one card per feed, coloured by its last poll outcome. */
 
 .feed-tile {
