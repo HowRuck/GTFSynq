@@ -809,9 +809,14 @@ public class GtfsQueryRepository {
                 ORDER BY st.stop_sequence DESC
                 LIMIT 1
             ) terminal ON TRUE
+            -- The materialized row carries a cursor while the trip has not reached its first stop
+            -- yet (stop_sequence IS NULL); such a trip has no reached stop to plot until the
+            -- store-app advancer rebuilds the row, so it is filtered out here.
+            --
             -- A trip without a position has no marker; the live rows carry the stop id, so a
             -- feed whose static stops have no coordinates drops out here.
-            WHERE latest.stop_lat IS NOT NULL AND latest.stop_lon IS NOT NULL
+            WHERE ls.stop_sequence IS NOT NULL
+              AND latest.stop_lat IS NOT NULL AND latest.stop_lon IS NOT NULL
               -- Once the reached stop is the final one and its predicted (or, when the feed
               -- publishes no prediction there, its planned) time has passed, the trip is over.
               -- The grace period keeps a trip visible while it is arriving, even though the

@@ -186,6 +186,14 @@ gtfsynq:
     # Reaching this many buffered updates triggers an early flush.
     max-buffer-size: 20000
 
+  # ---- Map marker cursor ---------------------------------------------------
+  # rt_trip_latest_stop stores the event time of each live trip's next stop; a job rebuilds the
+  # rows whose next stop time has passed so markers advance even when a feed publishes unchanged
+  # updates that deduplication drops before they reach the database.
+  markers:
+    advance-interval: 10s
+    advance-batch-size: 5000
+
   # ---- Hot data retention --------------------------------------------------
   retention:
     hours: 1h

@@ -3,6 +3,7 @@ package org.example.gtfsynq.store.adapter.outbound.database;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeEvent;
@@ -173,6 +174,102 @@ class PostgresQueriesTest {
                 single("SELECT arrival_delay::text FROM rt_stop_time_updates_hot WHERE trip_update_id = "
                         + descriptor.id()),
                 "published columns stay as sent");
+    }
+
+    @Test
+    void advancesTheLatestStopCursorWhenItsNextStopComesDue() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var now = Instant.now();
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-t1")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-cursor",
+                FEED_TS);
+        var reached = stopTimeUpdate(descriptor.id(), 1, "pgtest-a", now.minusSeconds(300));
+        var upcoming = stopTimeUpdate(descriptor.id(), 2, "pgtest-b", now.plusSeconds(3600));
+        repository.write(new TripUpdateRows(
+                List.of(descriptor),
+                List.of(reached, upcoming),
+                List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
+                List.of(reached, upcoming)));
+
+        assertEquals(
+                "1|pgtest-a", latestStop(descriptor.id()), "the reachable stop is materialized as the current marker");
+        assertEquals(
+                "true",
+                single("SELECT (next_stop_time > now())::text FROM rt_trip_latest_stop WHERE trip_update_id = "
+                        + descriptor.id()),
+                "the cursor points at the next stop's future event time");
+
+        execute(
+                "UPDATE rt_stop_time_updates_hot SET arrival_time = now() - interval '5 seconds'"
+                        + " WHERE trip_update_id = " + descriptor.id() + " AND stop_sequence = 2",
+                "UPDATE rt_trip_latest_stop SET next_stop_time = now() - interval '1 second'"
+                        + " WHERE trip_update_id = " + descriptor.id());
+
+        assertTrue(repository.advanceDueLatestStops(100) >= 1, "the due row must be selected for advancement");
+        assertEquals("2|pgtest-b", latestStop(descriptor.id()), "the marker moved to the stop that is now reached");
+        assertEquals(
+                "infinity",
+                single("SELECT next_stop_time::text FROM rt_trip_latest_stop WHERE trip_update_id = "
+                        + descriptor.id()),
+                "a trip with no later stop never becomes due again");
+    }
+
+    @Test
+    void materializesAFutureOnlyTripCursorAndAdvancesItWhenTheFirstStopIsReached() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var now = Instant.now();
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-t1")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-future",
+                FEED_TS);
+        var upcoming = stopTimeUpdate(descriptor.id(), 1, "pgtest-a", now.plusSeconds(3600));
+        repository.write(new TripUpdateRows(
+                List.of(descriptor),
+                List.of(upcoming),
+                List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
+                List.of(upcoming)));
+
+        assertEquals(
+                "null|true",
+                single("SELECT COALESCE(stop_sequence::text, 'null') || '|' || (next_stop_time > now())::text"
+                        + " FROM rt_trip_latest_stop WHERE trip_update_id = " + descriptor.id()),
+                "a trip that has not reached its first stop keeps a cursor row with no reached stop");
+
+        execute(
+                "UPDATE rt_stop_time_updates_hot SET arrival_time = now() - interval '5 seconds'"
+                        + " WHERE trip_update_id = " + descriptor.id(),
+                "UPDATE rt_trip_latest_stop SET next_stop_time = now() - interval '1 second'"
+                        + " WHERE trip_update_id = " + descriptor.id());
+        repository.advanceDueLatestStops(100);
+
+        assertEquals("1|pgtest-a", latestStop(descriptor.id()), "the first stop becomes the reached stop");
+    }
+
+    private TripStopTimeUpdateDto stopTimeUpdate(long tripKey, int stopSequence, String stopId, Instant arrival) {
+        var row = TripStopTimeUpdateDto.fromProto(
+                tripKey,
+                FEED,
+                FEED_TS,
+                StopTimeUpdate.newBuilder()
+                        .setStopSequence(stopSequence)
+                        .setStopId(stopId)
+                        .setArrival(StopTimeEvent.newBuilder().setTime(arrival.getEpochSecond()))
+                        .build());
+        return row;
+    }
+
+    private String latestStop(long tripUpdateId) throws SQLException {
+        return single("SELECT COALESCE(stop_sequence::text, 'null') || '|' || COALESCE(stop_id, 'null')"
+                + " FROM rt_trip_latest_stop WHERE trip_update_id = " + tripUpdateId);
     }
 
     private String single(String sql) throws SQLException {

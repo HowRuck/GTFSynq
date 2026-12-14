@@ -279,7 +279,12 @@ Behaviour shared by the tables:
   staying on the map until the hot row is pruned an hour later. Which stop counts as
   reached is resolved by `store-app` as it writes each flush, into `rt_trip_latest_stop`,
   so the marker query is a join rather than a per-trip subquery: deriving it at read time
-  measured ~20 s against 3M hot trips, past the API's 15 s `statement_timeout`. It clusters
+  measured ~20 s against 3M hot trips, past the API's 15 s `statement_timeout`. Because
+  deduplication drops unchanged updates before they reach the database, that row also stores the
+  event time of the trip's next stop; a `store-app` job rebuilds the rows whose next stop time has
+  passed every `gtfsynq.markers.advance-interval` (10 s, up to
+  `gtfsynq.markers.advance-batch-size` rows), so markers advance with the clock even while a feed
+  republishes a stable prediction. It clusters
   markers client-side and falls back to raster tiles when the vector basemap is
   unreachable. Each marker's delay-coloured dot carries a small white glyph for
   the trip's GTFS route type (bus, tram, rail, subway, ferry, and the other base
@@ -617,7 +622,11 @@ realtime feed is never blocked by a static revision that is missing or late.
    and early when the buffer reaches `gtfsynq.sink.max-buffer-size` (20,000). One flush writes the
    trip descriptor, the append-only history (`rt_stop_time_updates_ht`) and the current-state
    tables (`rt_trip_updates_hot`, `rt_stop_time_updates_hot`) and the derived latest-reached-stop
-   row per trip (`rt_trip_latest_stop`) on one connection. Hot rows are
+   row per trip (`rt_trip_latest_stop`, including its next-stop cursor) on one connection. A job
+   runs every `gtfsynq.markers.advance-interval` (10 s) and rebuilds the rows whose next stop time
+   has passed, so a marker advances when its next stop comes due even though deduplication dropped
+   the unchanged feed update; it advances at most `gtfsynq.markers.advance-batch-size` (5,000) rows
+   per run. Hot rows are
    pruned after `gtfsynq.retention.hours` (1h) by a job that runs every
    `gtfsynq.retention.rate` (15m). The history hypertable is compressed after one day and its
    chunks are dropped once they are 30 days old by a TimescaleDB retention policy; that policy is
@@ -693,6 +702,8 @@ tables; history aggregates are only valid from the migration's deploy time onwar
 | `gtfsynq.sink.enabled` | `true` | Master switch for buffered trip-update persistence |
 | `gtfsynq.sink.flush-interval` | `10s` | How often the buffer is drained and written |
 | `gtfsynq.sink.max-buffer-size` | `20000` | Buffered updates that trigger an early flush |
+| `gtfsynq.markers.advance-interval` | `10s` | How often the latest-stop cursor advancer runs |
+| `gtfsynq.markers.advance-batch-size` | `5000` | Due latest-stop rows rebuilt per advancer run |
 | `gtfsynq.retention.hours` | `1h` | Age after which a hot row is pruned |
 | `gtfsynq.retention.rate` | `15m` | How often the pruning job runs |
 
@@ -717,7 +728,8 @@ Important defaults:
   services such as the Lemonade server
 - Static persistence: enabled, batch size `5000` rows
 - Realtime polling interval: `60s`; static polling interval: `5m`
-- Buffered sink flush interval: `10s`, hot data retention `1h`
+- Buffered sink flush interval: `10s`; marker cursor advance every `10s` (batch `5000`); hot data
+  retention `1h`
 - Management endpoints: `/q/health` (the apps never start Dev
   Services containers; external infrastructure comes from Compose)
 - Console backend: `GTFS_API_GRPC_HOST` (default `localhost`) and

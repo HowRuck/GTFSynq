@@ -9,6 +9,8 @@ import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
@@ -164,6 +166,13 @@ public class TripUpdateRepository {
     /// A stop sequence that no longer exists in the trip's static schedule is skipped, the same
     /// guard the read path applied: an older static revision can leave a sequence behind that the
     /// current one has dropped.
+    ///
+    /// The row also carries the cursor that makes this materialization time-aware:
+    /// - {@code stop_sequence} is {@code NULL} while the trip has not reached its first stop yet;
+    /// - {@code next_stop_time} is the earliest event time among the stops after the reached one
+    /// that are still in the future, or {@code infinity} once no later stop can be reached. A
+    /// scheduled job uses it to rebuild the row when its next stop comes due even if the feed
+    /// publishes nothing new, because deduplication drops unchanged updates before they get here.
     private static final String INSERT_LATEST_STOPS_SQL = """
         INSERT INTO rt_trip_latest_stop (
             trip_update_id,
@@ -172,6 +181,7 @@ public class TripUpdateRepository {
             stop_id,
             stop_time,
             delay_seconds,
+            next_stop_time,
             updated_at
         )
         SELECT h.trip_update_id,
@@ -188,6 +198,7 @@ public class TripUpdateRepository {
                       AND (${stop_time} IS NULL OR ${stop_time} <= now())
                     ORDER BY s.stop_sequence DESC
                     LIMIT 1)),
+               COALESCE(nx.next_stop_time, 'infinity'::timestamptz),
                NOW()
         FROM rt_trip_updates_hot h
         LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
@@ -208,16 +219,42 @@ public class TripUpdateRepository {
             ORDER BY s.stop_sequence DESC
             LIMIT 1
         ) ls ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT min(${stop_time}) AS next_stop_time
+            FROM rt_stop_time_updates_hot s
+            LEFT JOIN static_stop_times st
+                   ON st.feed_id = s.feed_id
+                  AND st.trip_id = m.trip_id
+                  AND st.stop_sequence = s.stop_sequence
+            WHERE s.trip_update_id = h.trip_update_id
+              AND (t.trip_id IS NULL OR st.stop_sequence IS NOT NULL)
+              AND ${stop_time} > now()
+              AND (ls.stop_sequence IS NULL OR s.stop_sequence > ls.stop_sequence)
+        ) nx ON TRUE
         WHERE h.trip_update_id = ANY(?::bigint[])
-          AND ls.stop_sequence IS NOT NULL
+          AND (ls.stop_sequence IS NOT NULL OR nx.next_stop_time IS NOT NULL)
         ON CONFLICT (trip_update_id) DO UPDATE SET
             feed_id = EXCLUDED.feed_id,
             stop_sequence = EXCLUDED.stop_sequence,
             stop_id = EXCLUDED.stop_id,
             stop_time = EXCLUDED.stop_time,
             delay_seconds = EXCLUDED.delay_seconds,
+            next_stop_time = EXCLUDED.next_stop_time,
             updated_at = NOW()
         """.replace("${stop_time}", STOP_EVENT_TIME);
+
+    /// Selects the latest-stop rows whose next stop time has come due, locking them against another
+    /// advancer instance. {@code next_stop_time < 'infinity'} also matches the partial index on the
+    /// cursor column, so finished trips never enter the scan.
+    private static final String SELECT_DUE_LATEST_STOPS_SQL = """
+        SELECT trip_update_id
+        FROM rt_trip_latest_stop
+        WHERE next_stop_time <= now()
+          AND next_stop_time < 'infinity'::timestamptz
+        ORDER BY next_stop_time
+        LIMIT ?
+        FOR UPDATE SKIP LOCKED
+        """;
 
     private final DataSource dataSource;
 
@@ -274,19 +311,69 @@ public class TripUpdateRepository {
     ///
     /// Both statements run on the batch's own connection, so the rebuild stays in whatever
     /// transaction the caller opened and never checks out a second connection. The trips are
-    /// deduplicated because a batch carries one stop row per (trip, sequence), not per trip.
+    /// deduplicated because a batch carries one stop row per (trip, sequence), not per trip, and
+    /// the hot trip rows are included because a trip-level update can arrive without any stop-time
+    /// row while still needing its derived row refreshed.
     ///
     /// @param connection the connection the batch is being written on
-    /// @param rows       the batch, whose hot stop rows name the trips to rebuild
+    /// @param rows       the batch, whose hot trip and hot stop rows name the trips to rebuild
     private void refreshLatestStops(Connection connection, TripUpdateRows rows) throws SQLException {
-        var tripUpdateIds = rows.hotStopTimes().stream()
-                .map(TripStopTimeUpdateDto::tripKey)
-                .distinct()
-                .toArray(Long[]::new);
-        if (tripUpdateIds.length == 0) {
+        var tripUpdateIds = new LinkedHashSet<Long>();
+        rows.hotStopTimes().forEach(row -> tripUpdateIds.add(row.tripKey()));
+        rows.hotTripRows().forEach(row -> tripUpdateIds.add(row.tripUpdateId()));
+        if (tripUpdateIds.isEmpty()) {
             return;
         }
 
+        rebuildLatestStops(connection, tripUpdateIds.toArray(Long[]::new));
+    }
+
+    /// Rebuilds the latest-stop rows whose next stop time has passed.
+    ///
+    /// The materialization is derived against {@code now()}, so a row's reached stop goes stale
+    /// when the clock crosses the event time of its next stop. Deduplication drops unchanged feed
+    /// updates before they reach the database, so no write would otherwise rebuild the row and the
+    /// marker would stay frozen on the stop the trip had reached when it was last written. This
+    /// method advances the due cursors in one transaction; the row locks with {@code SKIP LOCKED}
+    /// keep concurrent store instances from rebuilding the same batch twice.
+    ///
+    /// @param limit the maximum number of due rows to rebuild in this call
+    /// @return how many rows were advanced
+    public int advanceDueLatestStops(int limit) {
+        try (Connection connection = dataSource.getConnection()) {
+            var previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                var due = new ArrayList<Long>();
+                try (PreparedStatement select = connection.prepareStatement(SELECT_DUE_LATEST_STOPS_SQL)) {
+                    select.setInt(1, limit);
+                    try (var resultSet = select.executeQuery()) {
+                        while (resultSet.next()) {
+                            due.add(resultSet.getLong(1));
+                        }
+                    }
+                }
+                if (due.isEmpty()) {
+                    connection.commit();
+                    return 0;
+                }
+
+                rebuildLatestStops(connection, due.toArray(Long[]::new));
+                connection.commit();
+                return due.size();
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException(SqlLogSanitizer.sanitize(e));
+        }
+    }
+
+    /// Deletes and re-inserts the derived rows for the given trip update ids on one connection.
+    private void rebuildLatestStops(Connection connection, Long[] tripUpdateIds) throws SQLException {
         var array = connection.createArrayOf("bigint", tripUpdateIds);
         try {
             try (PreparedStatement delete = connection.prepareStatement(DELETE_LATEST_STOPS_SQL)) {
