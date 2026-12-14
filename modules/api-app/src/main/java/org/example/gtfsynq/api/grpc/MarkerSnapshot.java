@@ -8,8 +8,9 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -35,7 +36,7 @@ public class MarkerSnapshot {
 
     private final long refreshIntervalNanos;
 
-    private final ExecutorService refresher = Executors.newSingleThreadExecutor(
+    private final ScheduledExecutorService refresher = Executors.newSingleThreadScheduledExecutor(
             runnable -> Thread.ofPlatform().name("marker-snapshot").daemon(true).unstarted(runnable));
 
     /// Whether a background refresh is already queued or running.
@@ -57,9 +58,12 @@ public class MarkerSnapshot {
         this.refreshIntervalNanos = refreshInterval.toNanos();
     }
 
-    /// Computes the first snapshot during startup, so the first console load rarely waits for it.
+    /// Computes the first snapshot during startup, so the first console load rarely waits for it,
+    /// and keeps refreshing it on the configured interval even while no console is polling.
     void warmUp(@Observes StartupEvent event) {
         refreshInBackground();
+        var interval = Math.max(refreshIntervalNanos, TimeUnit.MILLISECONDS.toNanos(1));
+        refresher.scheduleWithFixedDelay(this::refreshScheduled, interval, interval, TimeUnit.NANOSECONDS);
     }
 
     void shutdown(@Observes ShutdownEvent event) {
@@ -99,15 +103,30 @@ public class MarkerSnapshot {
         });
     }
 
-    /// Runs the query once, under the lock, and only when the snapshot is missing or stale.
+    /// Refreshes the snapshot on the timer, so a poll does not have to wait for a refresh it
+    /// triggered itself.
+    void refreshScheduled() {
+        try {
+            refresh(true);
+        } catch (RuntimeException e) {
+            log.warn("Could not refresh the live map snapshot, keeping the previous one", e);
+        }
+    }
+
+    /// Runs the query once, under the lock, and only when the snapshot is missing, stale, or the
+    /// caller forces a scheduled refresh.
     ///
     /// A failure keeps the previous snapshot and only propagates on a cold start. The timestamp is
     /// advanced either way, so a failing query is retried once per interval instead of on every
     /// request. Package-private so a test can force the synchronous path.
     TripMarkersReply refresh() {
+        return refresh(false);
+    }
+
+    private TripMarkersReply refresh(boolean force) {
         synchronized (refreshLock) {
             var current = snapshot;
-            if (current != null && !isStale()) {
+            if (!force && current != null && !isStale()) {
                 return current;
             }
             try {

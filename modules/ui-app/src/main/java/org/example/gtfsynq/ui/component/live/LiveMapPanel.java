@@ -143,9 +143,7 @@ public class LiveMapPanel extends Div {
                                 snapshot = source.tripMarkers();
                             } catch (RuntimeException e) {
                                 var failure = message(e);
-                                viewModel
-                                        .failed(token, failure)
-                                        .ifPresent(message -> ui.access(() -> showError(message)));
+                                ui.access(() -> viewModel.failed(token, failure).ifPresent(this::showError));
                                 return;
                             }
 
@@ -155,13 +153,20 @@ public class LiveMapPanel extends Div {
                             var json = viewModel.sameAsShown(fingerprint)
                                     ? null
                                     : LiveMap.json(MarkerPresentation.markers(snapshot.trips(), texts));
-                            viewModel
-                                    .loaded(token, fingerprint, json, snapshot.computedAt())
-                                    .ifPresent(payload -> ui.access(() -> {
-                                        if (isAttached()) {
-                                            map.setMarkersJson(payload);
-                                        }
-                                    }));
+                            // Record the load and push its payload together on the UI thread, so
+                            // the ViewModel cannot leave Loading (and accept an overlapping load)
+                            // before this payload has reached the map in order.
+                            try {
+                                ui.access(() -> viewModel
+                                        .loaded(token, fingerprint, json, snapshot.computedAt())
+                                        .ifPresent(payload -> {
+                                            if (isAttached()) {
+                                                map.setMarkersJson(payload);
+                                            }
+                                        }));
+                            } catch (RuntimeException e) {
+                                // The session is gone; the load's state no longer matters.
+                            }
                         },
                         loads)
                 .orTimeout(source.markerDeadlineSeconds() + 5, TimeUnit.SECONDS)

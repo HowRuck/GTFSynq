@@ -26,6 +26,16 @@ class MarkerSnapshotTest {
     }
 
     @Test
+    void scheduledRefreshRecomputesEvenWithinTheInterval() {
+        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        snapshot.current();
+
+        snapshot.refreshScheduled();
+
+        assertEquals(2, repository.calls, "the timer must refresh even before the snapshot is stale");
+    }
+
+    @Test
     void keepsThePreviousSnapshotWhenARefreshFails() {
         var snapshot = new MarkerSnapshot(repository, Duration.ZERO);
         snapshot.refresh();
