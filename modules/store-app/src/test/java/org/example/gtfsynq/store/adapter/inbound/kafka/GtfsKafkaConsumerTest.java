@@ -37,7 +37,9 @@ class GtfsKafkaConsumerTest {
             new PassthroughDeduplication(),
             new GtfsSinkMetrics(new SimpleMeterRegistry()),
             true,
-            20_000);
+            20_000,
+            2_000,
+            100_000);
 
     private final GtfsKafkaConsumer consumer = new GtfsKafkaConsumer(sink);
 

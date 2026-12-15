@@ -185,6 +185,11 @@ gtfsynq:
     flush-interval: 10s
     # Reaching this many buffered updates triggers an early flush.
     max-buffer-size: 20000
+    # A flushed batch is mapped and written in bounded chunks so the row
+    # structures of the whole batch are never held in memory at once. A
+    # single trip's updates always stay together in one chunk.
+    flush-chunk-max-updates: 2000
+    flush-chunk-max-stop-rows: 100000
 
   # ---- Map marker cursor ---------------------------------------------------
   # rt_trip_latest_stop stores the event time of each live trip's next stop; a job rebuilds the

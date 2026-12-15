@@ -7,6 +7,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -62,6 +63,12 @@ public class GtfsTripUpdateSink {
     /// overflow triggers an early flush
     private final int maxBufferSize;
 
+    /// Maximum updates mapped and written in one chunk of a flush.
+    private final int flushChunkMaxUpdates;
+
+    /// Maximum stop-time rows mapped and written in one chunk of a flush.
+    private final int flushChunkMaxStopRows;
+
     @Inject
     public GtfsTripUpdateSink(
             TripUpdateRepository tripUpdateRepository,
@@ -69,13 +76,19 @@ public class GtfsTripUpdateSink {
             DatabaseDeduplicationService deduplicationService,
             GtfsSinkMetrics metrics,
             @ConfigProperty(name = "gtfsynq.sink.enabled", defaultValue = "true") boolean enabled,
-            @ConfigProperty(name = "gtfsynq.sink.max-buffer-size", defaultValue = "20000") int maxBufferSize) {
+            @ConfigProperty(name = "gtfsynq.sink.max-buffer-size", defaultValue = "20000") int maxBufferSize,
+            @ConfigProperty(name = "gtfsynq.sink.flush-chunk-max-updates", defaultValue = "2000")
+                    int flushChunkMaxUpdates,
+            @ConfigProperty(name = "gtfsynq.sink.flush-chunk-max-stop-rows", defaultValue = "100000")
+                    int flushChunkMaxStopRows) {
         this.tripUpdateRepository = tripUpdateRepository;
         this.batchMapper = batchMapper;
         this.deduplicationService = deduplicationService;
         this.metrics = metrics;
         this.enabled = enabled;
         this.maxBufferSize = maxBufferSize;
+        this.flushChunkMaxUpdates = Math.max(1, flushChunkMaxUpdates);
+        this.flushChunkMaxStopRows = Math.max(1, flushChunkMaxStopRows);
     }
 
     /// Accepts a feed entity and buffers it for later batch persistence.
@@ -302,37 +315,107 @@ public class GtfsTripUpdateSink {
 
     private void flushBatch(List<TripUpdateDto> batch) {
         var methodStart = System.nanoTime();
+        var chunks = chunks(batch);
+        var mapNanos = 0L;
+        var descriptorsNanos = 0L;
+        var stopTimesNanos = 0L;
+        var hotTripRowsNanos = 0L;
+        var hotStopTimesNanos = 0L;
+        var descriptorCount = 0;
+        var stopTimeCount = 0;
 
-        var mapStart = System.nanoTime();
-        var rows = batchMapper.map(batch);
-        var mapNanos = System.nanoTime() - mapStart;
+        for (var chunk : chunks) {
+            var mapStart = System.nanoTime();
+            var rows = batchMapper.map(chunk);
+            mapNanos += System.nanoTime() - mapStart;
+
+            metrics.recordDelaySources(rows.historyStopTimes());
+            descriptorCount += rows.descriptors().size();
+            stopTimeCount += rows.historyStopTimes().size();
+
+            // One shared-connection write for descriptors, history, and hot tables.
+            var timings = tripUpdateRepository.write(rows);
+            descriptorsNanos += timings.descriptorsNanos();
+            stopTimesNanos += timings.stopTimesNanos();
+            hotTripRowsNanos += timings.hotTripRowsNanos();
+            hotStopTimesNanos += timings.hotStopTimesNanos();
+        }
+
         metrics.recordMap(mapNanos);
-
-        metrics.recordEntities(
-                rows.descriptors().size(), rows.historyStopTimes().size());
-        metrics.recordDelaySources(rows.historyStopTimes());
-
-        // One shared-connection write for descriptors, history, and hot tables.
-        var timings = tripUpdateRepository.write(rows);
-        metrics.recordDescriptors(timings.descriptorsNanos());
-        metrics.recordStopTimes(timings.stopTimesNanos());
-        metrics.recordHotTrips(timings.hotTripRowsNanos());
-        metrics.recordHotStopTimes(timings.hotStopTimesNanos());
+        metrics.recordEntities(descriptorCount, stopTimeCount);
+        metrics.recordDescriptors(descriptorsNanos);
+        metrics.recordStopTimes(stopTimesNanos);
+        metrics.recordHotTrips(hotTripRowsNanos);
+        metrics.recordHotStopTimes(hotStopTimesNanos);
 
         var totalNanos = System.nanoTime() - methodStart;
         metrics.recordTotal(totalNanos);
 
         log.info(
-                "Flushed {} updates ({} descriptor upserts, {} stop-time rows) in {}ms (map={}ms,"
+                "Flushed {} updates in {} chunks ({} descriptor upserts, {} stop-time rows) in {}ms (map={}ms,"
                         + " descriptors={}ms, stop-times={}ms, hot-trips={}ms, hot-stops={}ms)",
                 batch.size(),
-                rows.descriptors().size(),
-                rows.historyStopTimes().size(),
+                chunks.size(),
+                descriptorCount,
+                stopTimeCount,
                 totalNanos / 1_000_000,
                 mapNanos / 1_000_000,
-                timings.descriptorsNanos() / 1_000_000,
-                timings.stopTimesNanos() / 1_000_000,
-                timings.hotTripRowsNanos() / 1_000_000,
-                timings.hotStopTimesNanos() / 1_000_000);
+                descriptorsNanos / 1_000_000,
+                stopTimesNanos / 1_000_000,
+                hotTripRowsNanos / 1_000_000,
+                hotStopTimesNanos / 1_000_000);
+    }
+
+    /// Splits a drained batch into bounded chunks so the mapper and repository hold
+    /// only one chunk's rows at a time. All updates of one trip stay in the same
+    /// chunk, because the mapper collapses rows per conflict key ("latest wins");
+    /// letting one trip span two chunks would let an older feed timestamp in the
+    /// later chunk overwrite the newer row. A chunk can therefore exceed the limits
+    /// only when a single trip alone does.
+    private List<List<TripUpdateDto>> chunks(List<TripUpdateDto> batch) {
+        var byTrip = new LinkedHashMap<Object, List<TripUpdateDto>>();
+        for (var update : batch) {
+            byTrip.computeIfAbsent(tripGroupKey(update), key -> new ArrayList<>())
+                    .add(update);
+        }
+
+        var chunks = new ArrayList<List<TripUpdateDto>>();
+        var current = new ArrayList<TripUpdateDto>();
+        var currentStopRows = 0;
+        for (var group : byTrip.values()) {
+            var groupStopRows = 0;
+            for (var update : group) {
+                groupStopRows += update.stopTimeUpdates().size();
+            }
+            if (!current.isEmpty()
+                    && (current.size() + group.size() > flushChunkMaxUpdates
+                            || currentStopRows + groupStopRows > flushChunkMaxStopRows)) {
+                chunks.add(current);
+                current = new ArrayList<>();
+                currentStopRows = 0;
+            }
+            current.addAll(group);
+            currentStopRows += groupStopRows;
+        }
+        if (!current.isEmpty()) {
+            chunks.add(current);
+        }
+        return chunks;
+    }
+
+    /// The conflict-key identity of the rows an update contributes: its descriptor
+    /// id, or the trip key its stop-time rows carry when a descriptor was
+    /// deduplicated away. An update that carries neither contributes no rows and
+    /// needs no shared grouping.
+    private static Object tripGroupKey(TripUpdateDto update) {
+        var descriptor = update.tripDescriptor();
+        if (descriptor != null) {
+            return descriptor.id();
+        }
+        var rows = update.stopTimeUpdates();
+        if (!rows.isEmpty()) {
+            return rows.getFirst().tripKey();
+        }
+        return new Object();
     }
 }

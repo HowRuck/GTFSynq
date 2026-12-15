@@ -619,10 +619,16 @@ realtime feed is never blocked by a static revision that is missing or late.
    sixty seconds. A feed that publishes a `time` and no `delay` for an event (HSL) has that time
    compared instead, bucketed to the minute, so its prediction changes still reach the database.
 4. Kept updates enter an in-memory buffer that flushes every `gtfsynq.sink.flush-interval` (10s),
-   and early when the buffer reaches `gtfsynq.sink.max-buffer-size` (20,000). One flush writes the
-   trip descriptor, the append-only history (`rt_stop_time_updates_ht`) and the current-state
+   and early when the buffer reaches `gtfsynq.sink.max-buffer-size` (20,000). A flush maps and
+   writes its drained batch in chunks of at most `gtfsynq.sink.flush-chunk-max-updates` (2,000)
+   updates or `gtfsynq.sink.flush-chunk-max-stop-rows` (100,000) stop-time rows, whichever comes
+   first, so the mapper never holds the row structures of the whole batch at once. All updates of
+   one trip stay in the same chunk, preserving latest-wins collapsing across its updates; a
+   single trip can therefore exceed a chunk limit on its own. Each chunk writes the trip
+   descriptor, the append-only history (`rt_stop_time_updates_ht`) and the current-state
    tables (`rt_trip_updates_hot`, `rt_stop_time_updates_hot`) and the derived latest-reached-stop
-   row per trip (`rt_trip_latest_stop`, including its next-stop cursor) on one connection. A job
+   row per trip (`rt_trip_latest_stop`, including its next-stop cursor) on one pooled connection.
+   A job
    runs every `gtfsynq.markers.advance-interval` (10 s) and rebuilds the rows whose next stop time
    has passed, so a marker advances when its next stop comes due even though deduplication dropped
    the unchanged feed update; it advances at most `gtfsynq.markers.advance-batch-size` (5,000) rows
@@ -661,7 +667,7 @@ them would name the wrong stop. A sequence the static schedule does not know is 
 rather than guessed at.
 
 Only updates with a missing identifier trigger a lookup, and it is one query per feed per flush
-(`trip_id = ANY(...)` against the `(feed_id, trip_id, stop_sequence)` primary key). Feeds that
+chunk (`trip_id = ANY(...)` against the `(feed_id, trip_id, stop_sequence)` primary key). Feeds that
 publish both - `gtfs-de`, `ovapi` - never touch the static table. A failed lookup fails the flush
 and is retried, because writing approximate identifiers for a trip the static schedule does describe
 would overwrite rows that deduplication may never rewrite.
@@ -702,6 +708,8 @@ tables; history aggregates are only valid from the migration's deploy time onwar
 | `gtfsynq.sink.enabled` | `true` | Master switch for buffered trip-update persistence |
 | `gtfsynq.sink.flush-interval` | `10s` | How often the buffer is drained and written |
 | `gtfsynq.sink.max-buffer-size` | `20000` | Buffered updates that trigger an early flush |
+| `gtfsynq.sink.flush-chunk-max-updates` | `2000` | Updates mapped and written per chunk of a flush |
+| `gtfsynq.sink.flush-chunk-max-stop-rows` | `100000` | Stop-time rows mapped and written per chunk of a flush |
 | `gtfsynq.markers.advance-interval` | `10s` | How often the latest-stop cursor advancer runs |
 | `gtfsynq.markers.advance-batch-size` | `5000` | Due latest-stop rows rebuilt per advancer run |
 | `gtfsynq.retention.hours` | `1h` | Age after which a hot row is pruned |
