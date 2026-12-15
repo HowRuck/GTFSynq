@@ -19,8 +19,6 @@ dependencies {
 }
 
 java {
-    targetCompatibility = JavaVersion.VERSION_25
-    sourceCompatibility = JavaVersion.VERSION_25
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
         vendor = JvmVendorSpec.ADOPTIUM
@@ -31,6 +29,7 @@ java {
 // reports "uses unchecked or unsafe operations" once per class with no file to go to, which makes
 // `query_build(kind: "PROBLEMS")` a dead end. Enabled for every module, tests included.
 tasks.withType<JavaCompile>().configureEach {
+    options.release.set(25)
     options.compilerArgs.addAll(listOf("-Xlint:unchecked", "-Xlint:deprecation"))
 }
 
