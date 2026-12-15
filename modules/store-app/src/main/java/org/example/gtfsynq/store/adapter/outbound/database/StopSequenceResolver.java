@@ -63,7 +63,14 @@ public class StopSequenceResolver {
 
     /// The stops of a trip that the batch actually refers to, by id and by sequence. Loading only
     /// these keeps a long trip's untouched stops out of memory.
-    public record StopSelection(Set<String> stopIds, Set<Integer> sequences) {}
+    public record StopSelection(Set<String> stopIds, Set<Integer> sequences) {
+
+        /// Copies the sets so a caller cannot change the selection through them.
+        public StopSelection {
+            stopIds = Set.copyOf(stopIds);
+            sequences = Set.copyOf(sequences);
+        }
+    }
 
     /// Loads the ordered static stops of the given trips, restricted to the selected stops and
     /// omitting trips the feed does not have.
@@ -88,7 +95,7 @@ public class StopSequenceResolver {
         var identified = 0;
         for (var update : batch) {
             var rows = update.stopTimeUpdates();
-            if (rows == null || rows.isEmpty()) {
+            if (rows.isEmpty()) {
                 resolved.add(update);
                 continue;
             }
@@ -218,7 +225,7 @@ public class StopSequenceResolver {
         for (var update : batch) {
             var rows = update.stopTimeUpdates();
             var key = keyOf(update);
-            if (key != null && rows != null && (needsSequence(rows) || needsStopId(rows))) {
+            if (key != null && (needsSequence(rows) || needsStopId(rows))) {
                 keys.add(key);
             }
         }

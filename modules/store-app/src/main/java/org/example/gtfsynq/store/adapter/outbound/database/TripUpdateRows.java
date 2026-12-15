@@ -23,6 +23,14 @@ public record TripUpdateRows(
         List<HotTripRow> hotTripRows,
         List<TripStopTimeUpdateDto> hotStopTimes) {
 
+    /// Copies each row stream so a caller cannot change the batch through its lists.
+    public TripUpdateRows {
+        descriptors = List.copyOf(descriptors);
+        historyStopTimes = List.copyOf(historyStopTimes);
+        hotTripRows = List.copyOf(hotTripRows);
+        hotStopTimes = List.copyOf(hotStopTimes);
+    }
+
     /// Current-state trip row: (trip_update_id, feed_id, feed_ts).
     public record HotTripRow(long tripUpdateId, String feedId, Instant feedTs) {}
 

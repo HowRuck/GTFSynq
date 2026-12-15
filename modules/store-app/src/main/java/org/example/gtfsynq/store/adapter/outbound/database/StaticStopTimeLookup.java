@@ -102,21 +102,47 @@ public class StaticStopTimeLookup implements StaticStopTimes {
     /// One feed's trips and the union of the stops wanted from them.
     private record FeedQuery(String feedId, Set<String> tripIds, Set<String> stopIds, Set<Integer> sequences) {
 
+        /// Copies each set so the query cannot be changed after it is built.
+        private FeedQuery {
+            tripIds = Set.copyOf(tripIds);
+            stopIds = Set.copyOf(stopIds);
+            sequences = Set.copyOf(sequences);
+        }
+
         boolean hasStops() {
             return !stopIds.isEmpty() || !sequences.isEmpty();
         }
     }
 
+    /// Accumulates one feed's ids before building an immutable {@link FeedQuery}.
+    private static final class FeedQueryBuilder {
+        private final String feedId;
+        private final Set<String> tripIds = new HashSet<>();
+        private final Set<String> stopIds = new HashSet<>();
+        private final Set<Integer> sequences = new HashSet<>();
+
+        private FeedQueryBuilder(String feedId) {
+            this.feedId = feedId;
+        }
+
+        private FeedQuery build() {
+            return new FeedQuery(feedId, tripIds, stopIds, sequences);
+        }
+    }
+
     private static Collection<FeedQuery> groupByFeed(Map<TripKey, StopSelection> selections) {
-        var byFeed = new HashMap<String, FeedQuery>();
+        var byFeed = new HashMap<String, FeedQueryBuilder>();
         selections.forEach((key, selection) -> {
-            var query = byFeed.computeIfAbsent(
-                    key.feedId(), feedId -> new FeedQuery(feedId, new HashSet<>(), new HashSet<>(), new HashSet<>()));
-            query.tripIds().add(key.tripId());
-            query.stopIds().addAll(selection.stopIds());
-            query.sequences().addAll(selection.sequences());
+            var query = byFeed.computeIfAbsent(key.feedId(), FeedQueryBuilder::new);
+            query.tripIds.add(key.tripId());
+            query.stopIds.addAll(selection.stopIds());
+            query.sequences.addAll(selection.sequences());
         });
-        return byFeed.values();
+        var queries = new ArrayList<FeedQuery>(byFeed.size());
+        for (var query : byFeed.values()) {
+            queries.add(query.build());
+        }
+        return queries;
     }
 
     private static void loadFeed(Connection connection, FeedQuery query, Map<TripKey, List<StaticStopTime>> stops)

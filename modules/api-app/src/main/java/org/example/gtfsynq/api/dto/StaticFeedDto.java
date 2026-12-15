@@ -20,4 +20,10 @@ public record StaticFeedDto(
         List<String> agencyNames,
         String kind,
         String pollStatus,
-        OffsetDateTime lastPolledAt) {}
+        OffsetDateTime lastPolledAt) {
+
+    /// Copies the agency names so a caller cannot change the row through its list.
+    public StaticFeedDto {
+        agencyNames = List.copyOf(agencyNames);
+    }
+}

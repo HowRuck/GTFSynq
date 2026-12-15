@@ -41,7 +41,13 @@ public final class MetricsViewModel {
         record Loading() implements PanelState {}
 
         /// The series to draw; at least one of them has a point.
-        record Loaded(List<MetricSource.Series> series) implements PanelState {}
+        record Loaded(List<MetricSource.Series> series) implements PanelState {
+
+            /// Copies the series so a caller cannot change the state through its list.
+            public Loaded {
+                series = List.copyOf(series);
+            }
+        }
 
         /// The query answered, but no series has a point: a gap in the data, not a failure.
         record Empty() implements PanelState {}

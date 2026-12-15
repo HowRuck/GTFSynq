@@ -10,4 +10,10 @@ import java.util.List;
 ///
 /// @param computedAt when the API computed the markers; the client's own clock when the reply does
 ///     not say, so an old-but-unmarked snapshot is not treated as stale
-public record MarkerSnapshot(List<TripPosition> trips, Instant computedAt) {}
+public record MarkerSnapshot(List<TripPosition> trips, Instant computedAt) {
+
+    /// Copies the trips so a caller cannot change the snapshot through its list.
+    public MarkerSnapshot {
+        trips = List.copyOf(trips);
+    }
+}

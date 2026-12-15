@@ -21,6 +21,14 @@ public record StaticValidationReport(boolean valid, Map<String, FileOutcome> fil
     /// Maximum retained violation details per file; further violations are counted only.
     public static final int MAX_VIOLATIONS_PER_FILE = 100;
 
+    /// Copies the files into a sorted, unmodifiable map so the report cannot be changed by either
+    /// side and always reads in the same order.
+    public StaticValidationReport {
+        // unmodifiableSortedMap rather than unmodifiableMap keeps the sorted contract visible to
+        // callers instead of leaving a plain Map that merely happens to be ordered.
+        files = Collections.unmodifiableSortedMap(new TreeMap<>(files));
+    }
+
     public record Violation(String file, long line, String field, String message) {}
 
     public record FileOutcome(
@@ -29,7 +37,13 @@ public record StaticValidationReport(boolean valid, Map<String, FileOutcome> fil
             long violations,
             long droppedViolations,
             List<Violation> samples,
-            boolean complete) {}
+            boolean complete) {
+
+        /// Copies the samples so a caller cannot change the outcome through its list.
+        public FileOutcome {
+            samples = List.copyOf(samples);
+        }
+    }
 
     static final class FileAccumulator {
         boolean present;
@@ -50,8 +64,7 @@ public record StaticValidationReport(boolean valid, Map<String, FileOutcome> fil
         }
 
         FileOutcome outcome() {
-            return new FileOutcome(
-                    present, rows, violations, violations - samples.size(), List.copyOf(samples), complete);
+            return new FileOutcome(present, rows, violations, violations - samples.size(), samples, complete);
         }
     }
 
@@ -63,9 +76,6 @@ public record StaticValidationReport(boolean valid, Map<String, FileOutcome> fil
             files.put(entry.getKey(), outcome);
             violations += outcome.violations();
         }
-        // unmodifiableSortedMap rather than unmodifiableMap keeps the sorted contract visible to
-        // callers instead of leaving a plain Map that merely happens to be ordered.
-        return new StaticValidationReport(
-                violations == 0, Collections.unmodifiableSortedMap(files), rowsChecked, violations);
+        return new StaticValidationReport(violations == 0, files, rowsChecked, violations);
     }
 }

@@ -69,12 +69,9 @@ public class TripUpdateBatchMapper {
             if (dto.tripDescriptor() != null) {
                 descriptors.add(dto.tripDescriptor());
             }
-            var rows = dto.stopTimeUpdates();
-            if (rows != null) {
-                for (var row : rows) {
-                    if (row.stopSequence() != null) {
-                        stopTimes.add(row);
-                    }
+            for (var row : dto.stopTimeUpdates()) {
+                if (row.stopSequence() != null) {
+                    stopTimes.add(row);
                 }
             }
         }
@@ -105,27 +102,39 @@ public class TripUpdateBatchMapper {
 
     /// The stop ids and sequences each needed trip refers to, merged over the batch's updates.
     private static Map<TripKey, StopSelection> selectionsFor(List<TripUpdateDto> batch, Set<TripKey> keys) {
-        var selections = new HashMap<TripKey, StopSelection>(keys.size() * 2 + 16);
+        var selections = new HashMap<TripKey, SelectionBuilder>(keys.size() * 2 + 16);
         for (var update : batch) {
             var descriptor = update.tripDescriptor();
-            if (descriptor == null || update.stopTimeUpdates() == null) {
+            if (descriptor == null) {
                 continue;
             }
             var key = new TripKey(descriptor.feedId(), descriptor.tripId());
             if (!keys.contains(key)) {
                 continue;
             }
-            var selection = selections.computeIfAbsent(key, k -> new StopSelection(new HashSet<>(), new HashSet<>()));
+            var selection = selections.computeIfAbsent(key, k -> new SelectionBuilder());
             for (var row : update.stopTimeUpdates()) {
                 if (row.stopId() != null) {
-                    selection.stopIds().add(row.stopId());
+                    selection.stopIds.add(row.stopId());
                 }
                 if (row.stopSequence() != null) {
-                    selection.sequences().add(row.stopSequence());
+                    selection.sequences.add(row.stopSequence());
                 }
             }
         }
-        return selections;
+        var built = new HashMap<TripKey, StopSelection>(selections.size() * 2 + 16);
+        selections.forEach((key, selection) -> built.put(key, selection.build()));
+        return built;
+    }
+
+    /// Accumulates one trip's selected stops before building an immutable {@link StopSelection}.
+    private static final class SelectionBuilder {
+        private final Set<String> stopIds = new HashSet<>();
+        private final Set<Integer> sequences = new HashSet<>();
+
+        private StopSelection build() {
+            return new StopSelection(stopIds, sequences);
+        }
     }
 
     /// Upper bound on the batch's stop-time row count, used to size the flatten list once so it never
@@ -134,10 +143,7 @@ public class TripUpdateBatchMapper {
     private static int stopTimeRowCount(List<TripUpdateDto> batch) {
         var count = 0;
         for (var dto : batch) {
-            var rows = dto.stopTimeUpdates();
-            if (rows != null) {
-                count += rows.size();
-            }
+            count += dto.stopTimeUpdates().size();
         }
         return count;
     }

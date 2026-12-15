@@ -12,6 +12,17 @@ import java.util.Objects;
 /// [int payloadLength][payload bytes][long type][long ts]
 public record BinaryFeedEntityWithMetadata(byte[] bytes, long type, long ts) {
 
+    /// Copies the payload on the way in, so a caller that keeps its array cannot change this record.
+    public BinaryFeedEntityWithMetadata {
+        bytes = bytes == null ? null : bytes.clone();
+    }
+
+    /// Copies the payload on the way out, so a caller cannot change this record through the array.
+    @Override
+    public byte[] bytes() {
+        return bytes == null ? null : bytes.clone();
+    }
+
     /// Encodes this record into a byte array.
     ///
     /// @return encoded payload

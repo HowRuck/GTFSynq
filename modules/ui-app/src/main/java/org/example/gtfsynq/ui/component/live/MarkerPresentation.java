@@ -22,7 +22,13 @@ public final class MarkerPresentation {
     ///
     /// @param routeTypeLabels GTFS route type to its translated label
     /// @param delayPattern MessageFormat pattern for the popup's delay text, with {0} for the seconds
-    public record MarkerTexts(Map<Integer, String> routeTypeLabels, String delayPattern) {}
+    public record MarkerTexts(Map<Integer, String> routeTypeLabels, String delayPattern) {
+
+        /// Copies the labels so a caller cannot change the texts through its map.
+        public MarkerTexts {
+            routeTypeLabels = Map.copyOf(routeTypeLabels);
+        }
+    }
 
     private MarkerPresentation() {}
 

@@ -28,6 +28,11 @@ public final class SessionLockMonitor {
     /// @param acquisitionStack where the thread acquired it, i.e. what it is doing
     public record Hold(Thread thread, Instant acquiredAt, Duration waited, List<StackTraceElement> acquisitionStack) {
 
+        /// Copies the stack so a caller cannot change the hold through its list.
+        public Hold {
+            acquisitionStack = List.copyOf(acquisitionStack);
+        }
+
         /// How long this hold has lasted by the given moment.
         public Duration heldFor(Instant now) {
             return Duration.between(acquiredAt, now);

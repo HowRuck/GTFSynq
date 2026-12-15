@@ -9,11 +9,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Optional;
 import java.util.function.Consumer;
 import org.example.gtfsynq.ui.data.MetricRange;
 import org.example.gtfsynq.ui.data.MetricWindow;
 import org.example.gtfsynq.ui.format.UiFormat;
+import org.jspecify.annotations.Nullable;
 
 /// The metrics range bar: a rolling preset to pick, and the two instants a custom range needs.
 ///
@@ -40,30 +40,27 @@ public class MetricsRangePicker extends HorizontalLayout {
 
         private final String labelKey;
 
-        private final Optional<Duration> span;
+        private final @Nullable Duration span;
 
         Choice(String labelKey, Duration span) {
-            this(labelKey, Optional.of(span));
-        }
-
-        Choice(String labelKey) {
-            this(labelKey, Optional.empty());
-        }
-
-        private Choice(String labelKey, Optional<Duration> span) {
             this.labelKey = labelKey;
             this.span = span;
         }
 
-        /// The rolling span this entry asks for; empty for the custom entry.
-        private Optional<Duration> span() {
+        Choice(String labelKey) {
+            this.labelKey = labelKey;
+            this.span = null;
+        }
+
+        /// The rolling span this entry asks for; {@code null} for the custom entry.
+        private @Nullable Duration span() {
             return span;
         }
 
         /// The entry for a rolling span, or the custom one when no preset has that length.
         private static Choice of(Duration span) {
             for (var choice : values()) {
-                if (choice.span.filter(span::equals).isPresent()) {
+                if (span.equals(choice.span)) {
                     return choice;
                 }
             }
@@ -175,9 +172,9 @@ public class MetricsRangePicker extends HorizontalLayout {
     /// window that is showing and reports what the two fields say.
     private void choose(Choice choice) {
         var span = choice.span();
-        if (span.isPresent()) {
+        if (span != null) {
             custom.setVisible(false);
-            report(MetricRange.last(span.get()));
+            report(MetricRange.last(span));
             return;
         }
 

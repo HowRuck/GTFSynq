@@ -31,6 +31,12 @@ public interface MetricSource {
     /// should show.
     record Series(Map<String, String> labels, List<Point> points) {
 
+        /// Copies the labels and points so a caller cannot change the series through them.
+        public Series {
+            labels = Map.copyOf(labels);
+            points = List.copyOf(points);
+        }
+
         private static final List<String> NAME_LABELS =
                 List.of("outcome", "result", "type", "op", "consumergroup", "application");
 

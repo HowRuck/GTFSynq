@@ -10,6 +10,11 @@ import java.util.List;
 /// @param tripDescriptor the trip descriptor
 /// @param stopTimeUpdates the stop time updates
 public record TripUpdateDto(TripDescriptorDto tripDescriptor, List<TripStopTimeUpdateDto> stopTimeUpdates) {
+    /// Keeps the stop time updates immutable and never {@code null}; an absent list is empty.
+    public TripUpdateDto {
+        stopTimeUpdates = stopTimeUpdates == null ? List.of() : List.copyOf(stopTimeUpdates);
+    }
+
     /// Converts a FeedEntity to a TripUpdateDto
     ///
     /// @param entity the feed entity

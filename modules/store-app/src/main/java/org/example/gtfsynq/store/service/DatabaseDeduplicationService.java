@@ -114,10 +114,11 @@ public class DatabaseDeduplicationService {
             return null;
         }
 
-        // Return a new TripUpdateDto, using null for unchanged components. The descriptor is kept
-        // even when unchanged: the batch mapper resolves missing stop sequences against the static
-        // schedule, and a trip id is what ties a stop update back to its trip.
-        return new TripUpdateDto(tripDescriptor, changedStopTimeUpdates.isEmpty() ? null : changedStopTimeUpdates);
+        // Return a new TripUpdateDto with the changed stop time updates, or an empty list when only
+        // the descriptor changed. The descriptor is kept even when unchanged: the batch mapper
+        // resolves missing stop sequences against the static schedule, and a trip id is what ties a
+        // stop update back to its trip.
+        return new TripUpdateDto(tripDescriptor, changedStopTimeUpdates);
     }
 
     /// Identity of one stop visit inside a trip: the published sequence when there is one, otherwise

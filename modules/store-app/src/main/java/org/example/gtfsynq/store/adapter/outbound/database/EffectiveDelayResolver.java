@@ -56,9 +56,6 @@ public class EffectiveDelayResolver {
                 continue;
             }
             var rows = update.stopTimeUpdates();
-            if (rows == null) {
-                continue;
-            }
             for (var row : rows) {
                 if (needsPlan(row)) {
                     keys.add(new TripKey(descriptor.feedId(), descriptor.tripId()));
@@ -82,7 +79,7 @@ public class EffectiveDelayResolver {
         for (var update : batch) {
             var descriptor = update.tripDescriptor();
             var rows = update.stopTimeUpdates();
-            if (descriptor == null || rows == null || rows.isEmpty()) {
+            if (descriptor == null || rows.isEmpty()) {
                 resolved.add(update);
                 continue;
             }
