@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.example.gtfsynq.shared.model.dto.TripDescriptorDto;
 import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
@@ -156,14 +155,14 @@ class StopSequenceResolverTest {
         return updates.stream()
                 .flatMap(update -> update.stopTimeUpdates().stream())
                 .map(TripStopTimeUpdateDto::stopId)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     private static List<Integer> sequences(List<TripUpdateDto> updates) {
         return updates.stream()
                 .flatMap(update -> update.stopTimeUpdates().stream())
                 .map(TripStopTimeUpdateDto::stopSequence)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     private static TripUpdateDto update(String tripId, TripStopTimeUpdateDto... rows) {

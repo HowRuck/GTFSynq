@@ -46,7 +46,7 @@ public class GtfsPollingService {
     private final ConcurrentMap<String, StaticFeedValidators> validators = new ConcurrentHashMap<>();
 
     public byte[] downloadToBytes(String feedUrl) {
-        var startTime = System.currentTimeMillis();
+        var startNanos = System.nanoTime();
         log.info("Downloading GTFS feed from {}", feedUrl);
 
         try {
@@ -59,7 +59,7 @@ public class GtfsPollingService {
             log.info(
                     "Downloaded GTFS feed of size {} in {} ms",
                     SizeFormat.humanBytes(safeBytes.length),
-                    System.currentTimeMillis() - startTime);
+                    (System.nanoTime() - startNanos) / 1_000_000);
 
             return safeBytes;
         } catch (IOException e) {
@@ -74,7 +74,7 @@ public class GtfsPollingService {
 
     @WithSpan
     public List<BinaryFeedEntityWithMetadata> pollStream(String feedId, String feedUrl) {
-        var startTime = System.currentTimeMillis();
+        var startNanos = System.nanoTime();
         log.debug("Polling GTFS feed stream for feed {} from {}", feedId, feedUrl);
 
         try {
@@ -122,7 +122,7 @@ public class GtfsPollingService {
                 publishState(feedId, feedUrl, PollStatus.POLL_STATUS_OK, feedBytes, received);
                 return entities;
             } finally {
-                log.debug("Processed {} in {} ms", feedId, System.currentTimeMillis() - startTime);
+                log.debug("Processed {} in {} ms", feedId, (System.nanoTime() - startNanos) / 1_000_000);
             }
         } catch (IOException e) {
             log.error("I/O error polling feed {}: {}", feedId, e.getMessage());

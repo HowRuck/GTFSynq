@@ -78,13 +78,13 @@ final class StopTimeCopyEncoder {
 
     private static void appendShort(StringBuilder out, String value) {
         if (value != null && !value.isBlank()) {
-            out.append(Short.parseShort(value.trim()));
+            out.append(Short.parseShort(value.strip()));
         }
     }
 
     private static void appendDouble(StringBuilder out, String value) {
         if (value != null && !value.isBlank()) {
-            out.append(Double.parseDouble(value.trim()));
+            out.append(Double.parseDouble(value.strip()));
         }
     }
 
@@ -92,7 +92,7 @@ final class StopTimeCopyEncoder {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(field + " is required");
         }
-        return Integer.parseInt(value.trim());
+        return Integer.parseInt(value.strip());
     }
 
     private static String quote(String value) {

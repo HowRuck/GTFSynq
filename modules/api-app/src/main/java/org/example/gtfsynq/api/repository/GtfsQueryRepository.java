@@ -624,8 +624,8 @@ public class GtfsQueryRepository {
             int page,
             int size,
             boolean includeTotal) {
-        var pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
-        var pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        var pageIndex = Math.clamp(page, 0, MAX_PAGE);
+        var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
         var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
 
         try (Connection connection = dataSource.getConnection()) {
@@ -1134,8 +1134,8 @@ public class GtfsQueryRepository {
             int size,
             RowMapper<T> mapper,
             boolean includeTotal) {
-        var pageIndex = Math.min(Math.max(page, 0), MAX_PAGE);
-        var pageSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        var pageIndex = Math.clamp(page, 0, MAX_PAGE);
+        var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
 
         try (Connection connection = dataSource.getConnection()) {
             long total = -1;
@@ -1179,7 +1179,7 @@ public class GtfsQueryRepository {
         if (search == null) {
             return null;
         }
-        var term = search.trim();
+        var term = search.strip();
         if (term.length() < MIN_SEARCH_LENGTH) {
             return null;
         }

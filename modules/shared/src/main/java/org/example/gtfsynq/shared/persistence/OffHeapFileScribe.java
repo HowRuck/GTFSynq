@@ -40,7 +40,7 @@ public class OffHeapFileScribe {
     ///
     /// @param table the table to dump
     public void dump(OffHeapLongTable table) {
-        var start = System.currentTimeMillis();
+        var start = System.nanoTime();
 
         // Snapshot segment and capacity together: capacity is derived from the
         // captured segment so the header always matches the dumped bytes even
@@ -86,7 +86,7 @@ public class OffHeapFileScribe {
             return;
         }
 
-        log.info("State of {} slots dumped to {} in {}ms", capacity, savePath, System.currentTimeMillis() - start);
+        log.info("State of {} slots dumped to {} in {}ms", capacity, savePath, (System.nanoTime() - start) / 1_000_000);
     }
 
     /// Loads the state of the given {@link OffHeapLongTable} from the save path
@@ -95,7 +95,7 @@ public class OffHeapFileScribe {
     public void load(OffHeapLongTable table) {
         if (!Files.exists(savePath)) return;
 
-        var start = System.currentTimeMillis();
+        var start = System.nanoTime();
         try (var channel = FileChannel.open(savePath, StandardOpenOption.READ)) {
             var header = ByteBuffer.allocate(HEADER_SIZE).order(ByteOrder.BIG_ENDIAN);
             if (!readFully(channel, header)) {
@@ -131,7 +131,10 @@ public class OffHeapFileScribe {
             }
 
             log.info(
-                    "State of {} slots loaded from {} in {}ms", capacity, savePath, System.currentTimeMillis() - start);
+                    "State of {} slots loaded from {} in {}ms",
+                    capacity,
+                    savePath,
+                    (System.nanoTime() - start) / 1_000_000);
         } catch (IOException e) {
             log.error("Failed to load state", e);
         }

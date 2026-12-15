@@ -196,7 +196,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
             var detail = cause.getMessage();
             if (detail != null && !detail.isBlank()) {
                 message.append(": ")
-                        .append(detail.lines().findFirst().orElse("").trim());
+                        .append(detail.lines().findFirst().orElse("").strip());
             }
         }
         return message.toString();

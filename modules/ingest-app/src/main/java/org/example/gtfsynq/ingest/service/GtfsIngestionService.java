@@ -39,7 +39,7 @@ public class GtfsIngestionService {
             return;
         }
 
-        var startTime = System.currentTimeMillis();
+        var startNanos = System.nanoTime();
 
         try {
             log.debug(
@@ -60,7 +60,7 @@ public class GtfsIngestionService {
 
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
 
-            log.info("Total processing time: {}ms", System.currentTimeMillis() - startTime);
+            log.info("Total processing time: {}ms", (System.nanoTime() - startNanos) / 1_000_000);
         } catch (Exception e) {
             log.error("Critical error during ingestion process", e);
         } finally {

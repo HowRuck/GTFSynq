@@ -231,7 +231,7 @@ public class GtfsStaticFeedDownloader {
         if (value == null || value.isBlank()) {
             return null;
         }
-        var trimmed = value.trim();
+        var trimmed = value.strip();
         try {
             return Duration.ofSeconds(Math.max(0, Long.parseLong(trimmed)));
         } catch (NumberFormatException _) {

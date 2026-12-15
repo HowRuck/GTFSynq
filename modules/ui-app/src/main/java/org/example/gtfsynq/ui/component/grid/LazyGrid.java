@@ -66,7 +66,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
 
     /// Applies a search term; shorter terms are ignored, matching the REST API.
     public void setSearch(String value) {
-        var term = value == null ? "" : value.trim();
+        var term = value == null ? "" : value.strip();
         var normalized = term.length() >= MIN_SEARCH_LENGTH ? term : null;
         if (Objects.equals(search, normalized)) {
             return;

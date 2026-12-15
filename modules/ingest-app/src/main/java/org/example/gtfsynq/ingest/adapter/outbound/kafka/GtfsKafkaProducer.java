@@ -58,7 +58,7 @@ public class GtfsKafkaProducer {
     /// @param entities the entities to send
     @WithSpan
     public void sendTripUpdates(String feedId, List<BinaryFeedEntityWithMetadata> entities) {
-        var startTime = System.currentTimeMillis();
+        var startNanos = System.nanoTime();
 
         if (entities == null || entities.isEmpty()) {
             return;
@@ -77,8 +77,8 @@ public class GtfsKafkaProducer {
             kafka.send(new ProducerRecord<>(topic, null, feedId, entity.encode(), headers));
         }
 
-        var endTime = System.currentTimeMillis();
-        log.debug("Sent {} trip updates to Kafka in {}ms", entities.size(), endTime - startTime);
+        log.debug(
+                "Sent {} trip updates to Kafka in {}ms", entities.size(), (System.nanoTime() - startNanos) / 1_000_000);
     }
 
     /// Send a GTFS trip update to Kafka

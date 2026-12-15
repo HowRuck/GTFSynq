@@ -97,7 +97,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
 
     /// Applies a search term over entity, trip and route ids; returns whether it changed.
     boolean setSearch(String value) {
-        var term = value == null ? "" : value.trim();
+        var term = value == null ? "" : value.strip();
         var normalized = term.length() >= 3 ? term : null;
         if (Objects.equals(search, normalized)) {
             return false;

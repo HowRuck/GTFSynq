@@ -33,7 +33,7 @@ class SessionLockMonitorTest {
     @Test
     void theWaitIsMeasuredFromTheRequest() throws InterruptedException {
         monitor.requested();
-        Thread.sleep(20);
+        Thread.sleep(Duration.ofMillis(20));
         var hold = monitor.acquired();
 
         assertTrue(

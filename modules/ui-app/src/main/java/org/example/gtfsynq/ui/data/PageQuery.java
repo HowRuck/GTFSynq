@@ -20,7 +20,7 @@ public record PageQuery(
 
     public PageQuery {
         feedId = feedId == null || feedId.isBlank() ? null : feedId;
-        search = search == null ? "" : search.trim();
+        search = search == null ? "" : search.strip();
         sort = sort == null ? "" : sort;
     }
 

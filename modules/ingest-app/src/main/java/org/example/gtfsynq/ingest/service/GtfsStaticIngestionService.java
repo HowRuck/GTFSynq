@@ -63,7 +63,6 @@ public class GtfsStaticIngestionService {
         }
 
         var startNanos = System.nanoTime();
-        var startedAtMillis = System.currentTimeMillis();
 
         try {
             var futures = gtfsConfig.sources().entrySet().stream()
@@ -84,7 +83,7 @@ public class GtfsStaticIngestionService {
 
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
 
-            log.info("Static ingestion finished in {}ms", System.currentTimeMillis() - startedAtMillis);
+            log.info("Static ingestion finished in {}ms", (System.nanoTime() - startNanos) / 1_000_000);
         } catch (Exception e) {
             log.error("Critical error during static ingestion", e);
         } finally {
