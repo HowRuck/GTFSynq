@@ -88,11 +88,15 @@ quarkus:
     name: gtfsynq-store-app
 
   # ---- Native image --------------------------------------------------------
+  # G1 is available only in Oracle GraalVM, not in Mandrel or GraalVM CE. The
+  # builder image is a thin derivative of Oracle's native-image:25 that adds the
+  # /project working directory Quarkus expects (docker/native-builder/Dockerfile).
   # OffHeapLongTable uses Arena.ofShared(); GraalVM disables shared arenas by
-  # default in native images. JDK 25 Mandrel removed the parallel GC, so the
-  # default serial GC is used (valid --gc values are epsilon and serial).
+  # default in native images. --gc=G1 is a build-time flag, so changing the GC
+  # requires rebuilding the native image.
   native:
-    additional-build-args: "-H:+UnlockExperimentalVMOptions,-H:+SharedArenaSupport"
+    builder-image: ghcr.io/howruck/gtfsynq-native-builder:25
+    additional-build-args: "--gc=G1,-H:+UnlockExperimentalVMOptions,-H:+SharedArenaSupport"
 
 # ---- Kafka consumer ------------------------------------------------------
 kafka:
