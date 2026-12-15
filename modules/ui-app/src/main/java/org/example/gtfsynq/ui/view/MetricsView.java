@@ -124,7 +124,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     /// A top-row summary card follows the same panel signal as its chart and shows the total of
     /// the latest point of every series.
     private void bindStat(MetricStatCard stat, PanelDefinition definition, Signal<PanelState> panel) {
-        Signal.effect(stat, () -> stat.show(statValue(definition, panel.get())));
+        stat.bindValue(panel.map(state -> statValue(definition, state)));
     }
 
     private static String statValue(PanelDefinition definition, PanelState state) {

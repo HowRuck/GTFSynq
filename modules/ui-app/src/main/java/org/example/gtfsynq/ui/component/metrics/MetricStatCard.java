@@ -3,6 +3,7 @@ package org.example.gtfsynq.ui.component.metrics;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.signals.Signal;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// A compact summary card above the metrics charts: the panel's title, its latest value and its
@@ -27,8 +28,8 @@ public class MetricStatCard extends Card {
         add(content);
     }
 
-    /// Shows the card's formatted value.
-    public void show(String text) {
-        value.setText(text);
+    /// Binds the card's formatted value; the span follows the signal while the card is attached.
+    public void bindValue(Signal<String> text) {
+        value.bindText(text);
     }
 }
