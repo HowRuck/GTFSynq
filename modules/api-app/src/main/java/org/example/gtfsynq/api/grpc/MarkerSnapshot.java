@@ -8,7 +8,6 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -51,7 +50,7 @@ public class MarkerSnapshot {
     private final Object refreshLock = new Object();
 
     /// Stream subscribers that receive the initial snapshot and every refreshed one.
-    private final CopyOnWriteArrayList<Consumer<TripMarkersReply>> watchers = new CopyOnWriteArrayList<>();
+    private final MarkerWatchers watchers = new MarkerWatchers();
 
     private volatile TripMarkersReply snapshot;
 
@@ -108,33 +107,7 @@ public class MarkerSnapshot {
     public AutoCloseable watch(Consumer<TripMarkersReply> watcher) {
         current();
         synchronized (refreshLock) {
-            watchers.add(watcher);
-            var latest = snapshot;
-            if (latest != null && !deliver(watcher, latest)) {
-                watchers.remove(watcher);
-            }
-        }
-        return () -> watchers.remove(watcher);
-    }
-
-    /// Delivers one snapshot to one watcher; a throwing watcher is removed from the list.
-    private boolean deliver(Consumer<TripMarkersReply> watcher, TripMarkersReply reply) {
-        try {
-            watcher.accept(reply);
-            return true;
-        } catch (RuntimeException e) {
-            log.debug("Dropping a failed marker snapshot watcher", e);
-            return false;
-        }
-    }
-
-    /// Pushes a refreshed snapshot to every watcher. Called under {@link #refreshLock}, which keeps
-    /// watchers ordered and prevents a subscribe from interleaving with a publish.
-    private void publish(TripMarkersReply reply) {
-        for (var watcher : watchers) {
-            if (!deliver(watcher, reply)) {
-                watchers.remove(watcher);
-            }
+            return watchers.watch(snapshot, watcher);
         }
     }
 
@@ -188,7 +161,7 @@ public class MarkerSnapshot {
                         .build();
                 snapshot = reply;
                 refreshedAt = System.nanoTime();
-                publish(reply);
+                watchers.publish(reply);
                 return reply;
             } catch (RuntimeException e) {
                 refreshedAt = System.nanoTime();
