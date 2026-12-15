@@ -11,6 +11,7 @@ import java.util.concurrent.Executors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsKafkaProducer;
+import org.example.gtfsynq.shared.util.GracefulShutdown;
 
 @Singleton
 @Slf4j
@@ -44,6 +45,6 @@ public class GtfsIngestionAsyncService {
     }
 
     void shutdown(@Observes ShutdownEvent event) {
-        executor.shutdown();
+        GracefulShutdown.shutdown(executor);
     }
 }

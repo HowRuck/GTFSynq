@@ -21,6 +21,7 @@ import lombok.Setter;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.TripRow;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 
 /// Live trip updates as a flat table.
 ///
@@ -147,14 +148,16 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
         if (ui == null) {
             return;
         }
-        CompletableFuture.runAsync(() -> {
-            try {
-                var items = loader.get();
-                ui.access(() -> target.setItems(items));
-            } catch (DataAccessException ignored) {
-                // The grid shows the gRPC failure; an empty selector is enough here.
-            }
-        });
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        var items = loader.get();
+                        ui.access(() -> target.setItems(items));
+                    } catch (DataAccessException ignored) {
+                        // The grid shows the gRPC failure; an empty selector is enough here.
+                    }
+                },
+                BackgroundLoads.executor());
     }
 
     /// Applies a search term over entity, trip and route ids.

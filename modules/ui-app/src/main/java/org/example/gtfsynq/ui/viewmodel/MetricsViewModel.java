@@ -7,12 +7,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.example.gtfsynq.ui.data.MetricRange;
 import org.example.gtfsynq.ui.data.MetricSource;
 import org.example.gtfsynq.ui.data.MetricWindow;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 
 /// The metrics screen's panels: what each chart is showing, and the load that is allowed to change it.
 ///
@@ -81,7 +81,7 @@ public final class MetricsViewModel {
     /// @param source the metrics backend, or a fake in a test
     /// @param queries one query per panel, in the order the view lays the panels out
     public MetricsViewModel(MetricSource source, List<String> queries) {
-        this(source, queries, CompletableFuture::runAsync);
+        this(source, queries, BackgroundLoads.executor());
     }
 
     /// @param executor where the queries run; a test passes one that runs them on the calling thread

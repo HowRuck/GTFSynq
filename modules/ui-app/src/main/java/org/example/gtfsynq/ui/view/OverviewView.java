@@ -29,6 +29,7 @@ import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 import org.example.gtfsynq.ui.support.Polling;
 
 /// Landing page: row counts, trip update freshness and one health tile per feed.
@@ -154,41 +155,43 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
     /// the Vaadin session lock until the backend answers. That delay also stalls the push handshake,
     /// which then trips Vert.x's blocked-thread checker.
     private void loadStats(UI ui) {
-        CompletableFuture.runAsync(() -> {
-            OverviewSnapshot loaded = null;
-            List<StaticFeed> feeds = null;
-            DataAccessException failure = null;
-            try {
-                loaded = client.overview();
-            } catch (DataAccessException e) {
-                failure = e;
-            }
-            try {
-                feeds = client.staticFeeds(0, TILE_LIMIT, true, null, null, null, "feedId", "asc")
-                        .items();
-            } catch (DataAccessException e) {
-                failure = e;
-            }
+        CompletableFuture.runAsync(
+                () -> {
+                    OverviewSnapshot loaded = null;
+                    List<StaticFeed> feeds = null;
+                    DataAccessException failure = null;
+                    try {
+                        loaded = client.overview();
+                    } catch (DataAccessException e) {
+                        failure = e;
+                    }
+                    try {
+                        feeds = client.staticFeeds(0, TILE_LIMIT, true, null, null, null, "feedId", "asc")
+                                .items();
+                    } catch (DataAccessException e) {
+                        failure = e;
+                    }
 
-            // Local signals are thread-safe: the cards' effects are queued to the UI thread. Only the
-            // tiles, which are components, are built inside ui.access.
-            if (loaded != null) {
-                snapshot.set(loaded);
-            }
-            var loadedFeeds = feeds;
-            var error = failure;
-            ui.access(() -> {
-                if (loadedFeeds != null) {
-                    showTiles(loadedFeeds);
-                }
-                if (error != null) {
-                    Notification.show(
-                            getTranslation("overview.error.load", error.getMessage()),
-                            5000,
-                            Notification.Position.BOTTOM_END);
-                }
-            });
-        });
+                    // Local signals are thread-safe: the cards' effects are queued to the UI thread. Only the
+                    // tiles, which are components, are built inside ui.access.
+                    if (loaded != null) {
+                        snapshot.set(loaded);
+                    }
+                    var loadedFeeds = feeds;
+                    var error = failure;
+                    ui.access(() -> {
+                        if (loadedFeeds != null) {
+                            showTiles(loadedFeeds);
+                        }
+                        if (error != null) {
+                            Notification.show(
+                                    getTranslation("overview.error.load", error.getMessage()),
+                                    5000,
+                                    Notification.Position.BOTTOM_END);
+                        }
+                    });
+                },
+                BackgroundLoads.executor());
     }
 
     /// "12 healthy · 1 warning · 0 error", with the feeds never polled appended when there are any.

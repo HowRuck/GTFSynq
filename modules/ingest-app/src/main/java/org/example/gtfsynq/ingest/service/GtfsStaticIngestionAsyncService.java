@@ -31,6 +31,7 @@ import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics.Outcome;
 import org.example.gtfsynq.shared.protocol.FeedKind;
 import org.example.gtfsynq.shared.protocol.PollStatus;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
+import org.example.gtfsynq.shared.util.GracefulShutdown;
 import org.example.gtfsynq.shared.util.SizeFormat;
 import software.amazon.awssdk.core.exception.SdkException;
 
@@ -184,7 +185,7 @@ public class GtfsStaticIngestionAsyncService {
     }
 
     void shutdown(@Observes ShutdownEvent event) {
-        executor.shutdown();
+        GracefulShutdown.shutdown(executor);
     }
 
     private boolean storeAndPublish(String feedId, String sourceUrl, DownloadedStaticFeed feed) {

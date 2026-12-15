@@ -1,18 +1,23 @@
 package org.example.gtfsynq.store.service;
 
+import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.scheduler.Scheduled;
+import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.model.FeedEntityWithMetadata;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
+import org.example.gtfsynq.shared.util.GracefulShutdown;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateBatchMapper;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
 import org.example.gtfsynq.store.service.metrics.GtfsSinkMetrics;
@@ -39,6 +44,8 @@ public class GtfsTripUpdateSink {
     private final List<TripUpdateDto> buffer = new ArrayList<>();
 
     private final ReentrantLock flushLock = new ReentrantLock();
+
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     /// Guards against queueing more than one background flush at a time.
     private final AtomicBoolean backgroundFlushRequested = new AtomicBoolean();
@@ -250,15 +257,21 @@ public class GtfsTripUpdateSink {
         if (!backgroundFlushRequested.compareAndSet(false, true)) {
             return;
         }
-        CompletableFuture.runAsync(() -> {
-            try {
-                flush();
-            } catch (RuntimeException e) {
-                log.warn("Background flush failed; the batch will be retried", e);
-            } finally {
-                backgroundFlushRequested.set(false);
-            }
-        });
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        flush();
+                    } catch (RuntimeException e) {
+                        log.warn("Background flush failed; the batch will be retried", e);
+                    } finally {
+                        backgroundFlushRequested.set(false);
+                    }
+                },
+                executor);
+    }
+
+    void shutdown(@Observes ShutdownEvent event) {
+        GracefulShutdown.shutdown(executor);
     }
 
     /// Swaps the buffer contents into a private batch under the buffer lock.

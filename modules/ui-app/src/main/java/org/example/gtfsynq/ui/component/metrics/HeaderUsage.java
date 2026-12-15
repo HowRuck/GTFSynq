@@ -28,6 +28,7 @@ import org.example.gtfsynq.ui.data.MetricSource.Point;
 import org.example.gtfsynq.ui.data.MetricSource.Series;
 import org.example.gtfsynq.ui.data.MetricWindow;
 import org.example.gtfsynq.ui.format.UiFormat;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 
 /// Compact CPU, memory and database usage behind a navbar button.
 ///
@@ -162,36 +163,38 @@ public class HeaderUsage extends Button {
             return;
         }
 
-        CompletableFuture.runAsync(() -> {
-            Map<String, Double> values = Map.of();
-            try {
-                values = latestValues(metrics.range(USAGE_QUERY, MetricWindow.last(LOOKBACK, Instant.now())));
-            } catch (RuntimeException ignored) {
-                // Keep the last good values; a monitoring blip must not disturb the console.
-            }
+        CompletableFuture.runAsync(
+                () -> {
+                    Map<String, Double> values = Map.of();
+                    try {
+                        values = latestValues(metrics.range(USAGE_QUERY, MetricWindow.last(LOOKBACK, Instant.now())));
+                    } catch (RuntimeException ignored) {
+                        // Keep the last good values; a monitoring blip must not disturb the console.
+                    }
 
-            var latest = values;
-            try {
-                ui.access(() -> {
-                    loading.set(false);
-                    if (!attached) {
-                        return;
+                    var latest = values;
+                    try {
+                        ui.access(() -> {
+                            loading.set(false);
+                            if (!attached) {
+                                return;
+                            }
+                            apply(appCpu, latest.get("app_cpu"), "%.0f%%");
+                            apply(appMemory, latest.get("app_memory"), null);
+                            apply(dbConnections, latest.get("db_connections"), "%.0f");
+                            apply(dbSize, latest.get("db_size"), null);
+                            apply(dbCpu, latest.get("db_cpu"), "%.0f%%");
+                            apply(dbMemory, latest.get("db_memory"), null);
+                            if (!latest.isEmpty()) {
+                                setVisible(true);
+                            }
+                        });
+                    } catch (RuntimeException e) {
+                        // The session closed between the query and the push; the next component starts clean.
+                        loading.set(false);
                     }
-                    apply(appCpu, latest.get("app_cpu"), "%.0f%%");
-                    apply(appMemory, latest.get("app_memory"), null);
-                    apply(dbConnections, latest.get("db_connections"), "%.0f");
-                    apply(dbSize, latest.get("db_size"), null);
-                    apply(dbCpu, latest.get("db_cpu"), "%.0f%%");
-                    apply(dbMemory, latest.get("db_memory"), null);
-                    if (!latest.isEmpty()) {
-                        setVisible(true);
-                    }
-                });
-            } catch (RuntimeException e) {
-                // The session closed between the query and the push; the next component starts clean.
-                loading.set(false);
-            }
-        });
+                },
+                BackgroundLoads.executor());
     }
 
     private static void apply(Span target, Double value, String format) {

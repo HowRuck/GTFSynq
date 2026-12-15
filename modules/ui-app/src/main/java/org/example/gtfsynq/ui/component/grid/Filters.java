@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 
 /// Reusable filter controls for the table views.
 ///
@@ -44,14 +45,16 @@ public final class Filters {
         if (ui == null) {
             return feed;
         }
-        CompletableFuture.runAsync(() -> {
-            try {
-                var ids = feedIds.get();
-                ui.access(() -> feed.setItems(ids));
-            } catch (DataAccessException ignored) {
-                // The table below shows the gRPC failure; an empty selector is enough here.
-            }
-        });
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        var ids = feedIds.get();
+                        ui.access(() -> feed.setItems(ids));
+                    } catch (DataAccessException ignored) {
+                        // The table below shows the gRPC failure; an empty selector is enough here.
+                    }
+                },
+                BackgroundLoads.executor());
         return feed;
     }
 
@@ -71,14 +74,16 @@ public final class Filters {
         if (ui == null) {
             return agency;
         }
-        CompletableFuture.runAsync(() -> {
-            try {
-                var names = agencyNames.get();
-                ui.access(() -> agency.setItems(names));
-            } catch (DataAccessException ignored) {
-                // The table shows the gRPC failure; an empty selector is enough here.
-            }
-        });
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        var names = agencyNames.get();
+                        ui.access(() -> agency.setItems(names));
+                    } catch (DataAccessException ignored) {
+                        // The table shows the gRPC failure; an empty selector is enough here.
+                    }
+                },
+                BackgroundLoads.executor());
         return agency;
     }
 

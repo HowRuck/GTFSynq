@@ -2,6 +2,7 @@ package org.example.gtfsynq.ui.support;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.example.gtfsynq.shared.util.GracefulShutdown;
 
 /// The thread pool a view hands its slow work to.
 ///
@@ -21,5 +22,10 @@ public final class BackgroundLoads {
     /// The console's executor for backend calls made on a view's behalf.
     public static ExecutorService executor() {
         return EXECUTOR;
+    }
+
+    /// Stops the console's executor on application shutdown, waiting briefly for in-flight calls.
+    static void shutdown() {
+        GracefulShutdown.shutdown(EXECUTOR);
     }
 }
