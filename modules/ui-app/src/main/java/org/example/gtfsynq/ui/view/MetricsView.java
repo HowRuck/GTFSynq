@@ -17,11 +17,15 @@ import com.vaadin.flow.signals.Signal;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.PageHeader;
+import org.example.gtfsynq.ui.component.metrics.MetricStatCard;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
 import org.example.gtfsynq.ui.component.metrics.MetricsRangePicker;
+import org.example.gtfsynq.ui.data.MetricSource;
+import org.example.gtfsynq.ui.format.UiFormat;
 import org.example.gtfsynq.ui.viewmodel.MetricsViewModel;
 import org.example.gtfsynq.ui.viewmodel.MetricsViewModel.PanelState;
 
@@ -79,11 +83,19 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
         var range = new MetricsRangePicker(MetricsViewModel.DEFAULT_RANGE, viewModel::showRange);
 
+        var stats = new Div();
+        stats.addClassName("metrics-stats");
+
         var grid = new Div();
         grid.addClassName("metrics-grid");
         for (var index = 0; index < PANELS.size(); index++) {
             var definition = PANELS.get(index);
             var panel = viewModel.panel(index);
+
+            var stat = new MetricStatCard(getTranslation(definition.titleKey()), getTranslation(definition.unitKey()));
+            bindStat(stat, definition, panel);
+            stats.add(stat);
+
             var chart = new MetricsChart();
             bind(chart, panel);
 
@@ -99,7 +111,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         }
 
         setSizeFull();
-        add(PageHeader.create(range, refresh), grid);
+        add(PageHeader.create(range, refresh), stats, grid);
         setFlexGrow(1, grid);
     }
 
@@ -107,6 +119,42 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     /// is inactive while the view is detached.
     private void bind(MetricsChart chart, Signal<PanelState> panel) {
         Signal.effect(chart, () -> render(chart, panel.get()));
+    }
+
+    /// A top-row summary card follows the same panel signal as its chart and shows the total of
+    /// the latest point of every series.
+    private void bindStat(MetricStatCard stat, PanelDefinition definition, Signal<PanelState> panel) {
+        Signal.effect(stat, () -> stat.show(statValue(definition, panel.get())));
+    }
+
+    private static String statValue(PanelDefinition definition, PanelState state) {
+        return switch (state) {
+            case PanelState.Loaded loaded -> formatSummary(definition.unitKey(), latestTotal(loaded.series()));
+            case PanelState.Loading _ -> "…";
+            case PanelState.Idle _, PanelState.Empty _, PanelState.Failed _, PanelState.Disabled _ ->
+                UiFormat.NOT_AVAILABLE;
+        };
+    }
+
+    /// The sum of the newest point of each series: a total across outcomes, apps or consumer groups.
+    private static double latestTotal(List<MetricSource.Series> series) {
+        double total = 0;
+        for (var entry : series) {
+            if (!entry.points().isEmpty()) {
+                total += entry.points().getLast().value();
+            }
+        }
+        return total;
+    }
+
+    private static String formatSummary(String unitKey, double value) {
+        if ("metrics.unit.bytes".equals(unitKey)) {
+            return UiFormat.bytes(Math.round(value));
+        }
+        if ("metrics.unit.messages".equals(unitKey)) {
+            return UiFormat.count(Math.round(value));
+        }
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     /// The expand icon in a card's header suffix; clicking it opens the panel's overlay dialog.

@@ -11,6 +11,7 @@ import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Div;
 import java.util.List;
 import org.example.gtfsynq.ui.client.MetricsClient;
+import org.example.gtfsynq.ui.component.metrics.MetricStatCard;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
 import org.example.gtfsynq.ui.component.metrics.MetricsRangePicker;
 import org.example.gtfsynq.ui.support.TestUi;
@@ -87,6 +88,30 @@ class MetricsViewTest {
 
             assertEquals(MetricsViewModel.DEFAULT_RANGE, picker.range(), "and opens on the hour the screen loads");
             assertFalse(picker.customVisible(), "the two instants of a custom range stay hidden until picked");
+        }
+    }
+
+    @Test
+    void everyPanelHasAStatCardInARowAboveTheCharts() {
+        try (var ui = new TestUi()) {
+            var view = ui.show(new MetricsView(new MetricsClient()));
+            var children = view.getChildren().toList();
+            var stats = children.stream()
+                    .filter(Div.class::isInstance)
+                    .map(Div.class::cast)
+                    .filter(div -> div.hasClassName("metrics-stats"))
+                    .findFirst()
+                    .orElseThrow();
+            var grid = children.stream()
+                    .filter(Div.class::isInstance)
+                    .map(Div.class::cast)
+                    .filter(div -> div.hasClassName("metrics-grid"))
+                    .findFirst()
+                    .orElseThrow();
+
+            assertTrue(children.indexOf(stats) < children.indexOf(grid), "the stats row comes before the charts");
+            assertEquals((long) cards(view).size(), stats.getChildren().count(), "one stat card per chart");
+            assertTrue(stats.getChildren().allMatch(MetricStatCard.class::isInstance));
         }
     }
 

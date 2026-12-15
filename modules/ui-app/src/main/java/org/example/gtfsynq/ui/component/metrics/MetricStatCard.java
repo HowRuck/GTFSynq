@@ -1,0 +1,34 @@
+package org.example.gtfsynq.ui.component.metrics;
+
+import com.vaadin.flow.component.card.Card;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import org.example.gtfsynq.ui.format.UiFormat;
+
+/// A compact summary card above the metrics charts: the panel's title, its latest value and its
+/// unit.
+///
+/// The look matches the overview's KPI cards through the shared `stat-*` styles, but the value is
+/// a single formatted text because metrics can be fractional rates as well as counts and bytes.
+public class MetricStatCard extends Card {
+
+    private final Span value = new Span(UiFormat.NOT_AVAILABLE);
+
+    public MetricStatCard(String label, String unit) {
+        var title = new Span(label);
+        title.addClassName("stat-label");
+        value.addClassName("stat-value");
+        var detail = new Span(unit);
+        detail.addClassName("stat-detail");
+
+        var content = new VerticalLayout(title, value, detail);
+        content.setPadding(false);
+        content.setSpacing(false);
+        add(content);
+    }
+
+    /// Shows the card's formatted value.
+    public void show(String text) {
+        value.setText(text);
+    }
+}

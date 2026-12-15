@@ -680,6 +680,14 @@ vaadin-grid::part(active-trip first-column-cell) {
  * narrow screens. The minimum keeps a time axis readable; the chart itself is
  * sized by the card and the ChartContainer's fixed height.
  */
+.metrics-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: var(--vaadin-gap-m);
+    width: 100%;
+    align-items: start;
+}
+
 .metrics-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
