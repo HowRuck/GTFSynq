@@ -11,6 +11,8 @@ final class TestMarkerSource implements MarkerSource {
 
     private final MarkerSnapshot snapshot;
 
+    private int calls;
+
     private TestMarkerSource(MarkerSnapshot snapshot) {
         this.snapshot = snapshot;
     }
@@ -27,10 +29,16 @@ final class TestMarkerSource implements MarkerSource {
 
     @Override
     public MarkerSnapshot tripMarkers() {
+        calls++;
         if (snapshot == null) {
             throw new IllegalStateException("api unreachable");
         }
         return snapshot;
+    }
+
+    /// How many times the panel queried this source, so a push test can assert it did not.
+    int calls() {
+        return calls;
     }
 
     @Override

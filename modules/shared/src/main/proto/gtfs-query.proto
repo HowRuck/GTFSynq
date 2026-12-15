@@ -46,6 +46,11 @@ service GtfsQueryService {
   // live set while the table pages.
   rpc ListTripMarkers(TripMarkersRequest) returns (TripMarkersReply);
 
+  // Server-streaming feed of the marker snapshot: the current snapshot immediately,
+  // then a fresh one whenever the API refreshes its cache. The console subscribes
+  // once and pushes changed markers to its sessions instead of polling.
+  rpc WatchTripMarkers(TripMarkersRequest) returns (stream TripMarkersReply);
+
   // The stop time updates of one trip update, ordered by stop sequence.
   rpc ListStopTimeUpdates(StopTimeUpdatesRequest) returns (StopTimeUpdatesReply);
 }

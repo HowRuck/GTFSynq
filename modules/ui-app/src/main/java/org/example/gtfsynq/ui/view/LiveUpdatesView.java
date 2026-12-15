@@ -28,17 +28,15 @@ import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
 import org.example.gtfsynq.ui.component.live.LiveMapPanel;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
 import org.example.gtfsynq.ui.data.DataAccessException;
+import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.support.BackgroundLoads;
-import org.example.gtfsynq.ui.support.Polling;
 import org.example.gtfsynq.ui.viewmodel.DetailViewModel;
 
 /// Live trip updates, refreshed while the view is attached.
 @Route(value = "live", layout = MainLayout.class)
 public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
-
-    private static final int POLL_INTERVAL_MS = 60_000;
 
     /// Viewports up to this width get the detail pane as a dialog overlay instead of a split pane.
     static final int NARROW_VIEWPORT_PX = 640;
@@ -66,6 +64,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     double transportOverlayOpacity;
 
     private Registration resizeRegistration;
+    private AutoCloseable markerSubscription;
     private double detailSplitPosition = 70;
 
     @Inject
@@ -127,14 +126,8 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         add(header, layout);
         setFlexGrow(1, layout);
 
-        // The map and an open trip follow the poll; the table keeps its cached total and recounts
-        // only on an explicit refresh. The marker load decides for itself whether the map shows
-        // progress, so a poll over good markers stays silent.
-        Polling.whileAttached(this, POLL_INTERVAL_MS, ui -> mapPanel.refresh(false), ui -> {
-            table.refresh();
-            mapPanel.refresh(false);
-            loadTripDetail(ui, false);
-        });
+        // The map, table and open trip follow the marker stream subscription set up on attach (see
+        // onAttach); the table keeps its cached total and recounts only on an explicit refresh.
     }
 
     /// Reloads the table, the markers and the open trip; shared by both refresh buttons.
@@ -327,6 +320,12 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
         var ui = attachEvent.getUI();
+        // The marker feed is server-streaming: each refreshed snapshot refreshes the table, pushes
+        // the map payload and reloads the open trip, and Vaadin's server push delivers the result to
+        // the browser without a client poll. The initial load covers the time until the stream's
+        // first snapshot arrives (cold start or a reconnect).
+        markerSubscription = client.watchTripMarkers(snapshot -> onMarkers(ui, snapshot));
+        mapPanel.refresh(false);
         transportOverlayUrl
                 .filter(url -> !url.isBlank())
                 .ifPresent(url -> mapPanel.setTransportOverlay(url, transportOverlayOpacity));
@@ -354,8 +353,31 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         });
     }
 
+    /// Applies a pushed marker snapshot to the live view on its UI thread.
+    ///
+    /// Runs on the marker-stream thread when the API refreshes the snapshot; a closed session or a
+    /// detached view is ignored.
+    private void onMarkers(UI ui, MarkerSnapshot snapshot) {
+        ui.access(() -> {
+            if (!isAttached()) {
+                return;
+            }
+            table.refresh();
+            mapPanel.show(snapshot);
+            loadTripDetail(ui, false);
+        });
+    }
+
     @Override
     protected void onDetach(DetachEvent detachEvent) {
+        if (markerSubscription != null) {
+            try {
+                markerSubscription.close();
+            } catch (Exception ignored) {
+                // Closing only unregisters this view's listener.
+            }
+            markerSubscription = null;
+        }
         if (resizeRegistration != null) {
             resizeRegistration.remove();
             resizeRegistration = null;

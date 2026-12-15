@@ -34,6 +34,32 @@ class GtfsQueryGrpcServiceTest {
     }
 
     @Test
+    void streamsTheCurrentSnapshotAndEachRefresh() {
+        var replies = new ArrayList<TripMarkersReply>();
+        service.watchTripMarkers(TripMarkersRequest.getDefaultInstance(), new StreamObserver<TripMarkersReply>() {
+            @Override
+            public void onNext(TripMarkersReply value) {
+                replies.add(value);
+            }
+
+            @Override
+            public void onError(Throwable failure) {
+                throw new AssertionError(failure);
+            }
+
+            @Override
+            public void onCompleted() {}
+        });
+
+        assertEquals(1, replies.size(), "a watcher receives the current snapshot on subscribe");
+        assertEquals(1, replies.getFirst().getItemsCount());
+
+        markers.refreshScheduled();
+
+        assertEquals(2, replies.size(), "each refreshed snapshot is streamed to the watcher");
+    }
+
+    @Test
     void servesOneTripUpdateById() {
         var replies = new ArrayList<TripUpdate>();
         service.getTripUpdate(

@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.MarkerSource;
@@ -30,8 +31,8 @@ import org.example.gtfsynq.ui.viewmodel.MapLock;
 /// the marker query through {@link MarkerSource}, so a view adds the panel and asks it to refresh,
 /// and a test renders it against a fixed snapshot with no backend.
 ///
-/// The panel never polls: a view decides the cadence, because the same tick usually refreshes more
-/// than the map (see `ui.support.Polling`).
+/// The panel never polls: a view decides when to refresh or pushes a snapshot it received from
+/// the marker stream, because the same event usually refreshes more than the map.
 public class LiveMapPanel extends Div {
 
     private final MarkerSource source;
@@ -114,7 +115,17 @@ public class LiveMapPanel extends Div {
     ///     screen; a manual refresh asks for it, a poll does not
     public void refresh(boolean showProgress) {
         // Before attach there is no session to push a payload to, so a refresh has nowhere to go.
-        getUI().ifPresent(ui -> load(ui, showProgress));
+        getUI().ifPresent(ui -> load(ui, showProgress, source::tripMarkers));
+    }
+
+    /// Shows a snapshot pushed by the marker stream, without querying the backend again.
+    ///
+    /// Called on the UI thread from the view's marker subscription; the fingerprint and JSON
+    /// build still run off the UI thread, on the same path as a polled refresh.
+    ///
+    /// @param snapshot the snapshot from the server stream
+    public void show(MarkerSnapshot snapshot) {
+        getUI().ifPresent(ui -> load(ui, false, () -> snapshot));
     }
 
     /// Loads every marker off the UI thread.
@@ -126,7 +137,7 @@ public class LiveMapPanel extends Div {
     /// reports a call that never reports back (a queued UI access, a lost worker). The ViewModel
     /// owns the state of the load; this method only fetches, builds the payload and pushes it to
     /// the map.
-    private void load(UI ui, boolean showProgress) {
+    private void load(UI ui, boolean showProgress, Supplier<MarkerSnapshot> fetch) {
         var request = viewModel.beginLoad(showProgress);
         if (request.isEmpty()) {
             return;
@@ -140,7 +151,7 @@ public class LiveMapPanel extends Div {
                         () -> {
                             MarkerSnapshot snapshot;
                             try {
-                                snapshot = source.tripMarkers();
+                                snapshot = fetch.get();
                             } catch (RuntimeException e) {
                                 var failure = message(e);
                                 ui.access(() -> viewModel.failed(token, failure).ifPresent(this::showError));

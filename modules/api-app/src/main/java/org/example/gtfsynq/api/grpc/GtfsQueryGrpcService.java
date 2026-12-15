@@ -2,6 +2,7 @@ package org.example.gtfsynq.api.grpc;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import io.quarkus.grpc.GrpcService;
 import io.smallrye.common.annotation.Blocking;
@@ -40,8 +41,8 @@ import org.example.gtfsynq.shared.protocol.query.TripsRequest;
 @Blocking
 public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceImplBase {
 
-    /// The map polls on a minute cadence but several sessions may poll together, and the marker reply
-    /// is large. The snapshot is therefore computed in the background and served from memory.
+    /// The marker reply is large and several console sessions watch it, so it is computed in the
+    /// background and served from memory to both unary readers and streaming watchers.
     private final MarkerSnapshot markers;
 
     private final GtfsQueryRepository repository;
@@ -164,6 +165,31 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     @Override
     public void listTripMarkers(TripMarkersRequest request, StreamObserver<TripMarkersReply> observer) {
         unary(observer, markers::current);
+    }
+
+    /// Keeps the stream open and forwards every refreshed marker snapshot, starting with the
+    /// current one, so the console can push map updates without polling.
+    @Override
+    public void watchTripMarkers(TripMarkersRequest request, StreamObserver<TripMarkersReply> observer) {
+        AutoCloseable subscription;
+        try {
+            subscription = markers.watch(observer::onNext);
+        } catch (RuntimeException e) {
+            observer.onError(
+                    Status.INTERNAL.withDescription(describe(e)).withCause(e).asRuntimeException());
+            return;
+        }
+        if (observer instanceof ServerCallStreamObserver<TripMarkersReply> server) {
+            server.setOnCancelHandler(() -> closeQuietly(subscription));
+        }
+    }
+
+    private static void closeQuietly(AutoCloseable subscription) {
+        try {
+            subscription.close();
+        } catch (Exception ignored) {
+            // The stream is already gone; closing only unregisters the watcher.
+        }
     }
 
     @Override

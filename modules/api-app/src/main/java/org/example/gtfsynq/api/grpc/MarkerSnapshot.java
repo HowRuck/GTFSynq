@@ -8,10 +8,12 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
@@ -28,6 +30,9 @@ import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 /// asks for a refresh when the snapshot is older than {@code gtfsynq.api.markers.refresh-interval}.
 /// A refresh keeps the previous snapshot on failure, and the very first call - before any snapshot
 /// exists - computes one on the calling thread so a cold start still answers.
+///
+/// Watchers subscribe to the refreshed snapshots, which backs the server-streaming
+/// {@code WatchTripMarkers} RPC used by the console's live view.
 @ApplicationScoped
 @Slf4j
 public class MarkerSnapshot {
@@ -44,6 +49,9 @@ public class MarkerSnapshot {
 
     /// Serialises the query itself; the flag above only avoids queueing redundant work.
     private final Object refreshLock = new Object();
+
+    /// Stream subscribers that receive the initial snapshot and every refreshed one.
+    private final CopyOnWriteArrayList<Consumer<TripMarkersReply>> watchers = new CopyOnWriteArrayList<>();
 
     private volatile TripMarkersReply snapshot;
 
@@ -86,6 +94,48 @@ public class MarkerSnapshot {
             return current;
         }
         return refresh();
+    }
+
+    /// Subscribes to every refreshed snapshot, starting with the current one.
+    ///
+    /// The first call ensures a snapshot exists (computing one on the calling thread on a cold
+    /// start), then delivers the latest snapshot before returning, so a streaming caller does not
+    /// wait for the next timer tick to draw the map. A watcher that fails while being delivered is
+    /// dropped, as its stream is gone.
+    ///
+    /// @param watcher receives the initial and each refreshed snapshot
+    /// @return a handle that removes the watcher when closed
+    public AutoCloseable watch(Consumer<TripMarkersReply> watcher) {
+        current();
+        synchronized (refreshLock) {
+            watchers.add(watcher);
+            var latest = snapshot;
+            if (latest != null && !deliver(watcher, latest)) {
+                watchers.remove(watcher);
+            }
+        }
+        return () -> watchers.remove(watcher);
+    }
+
+    /// Delivers one snapshot to one watcher; a throwing watcher is removed from the list.
+    private boolean deliver(Consumer<TripMarkersReply> watcher, TripMarkersReply reply) {
+        try {
+            watcher.accept(reply);
+            return true;
+        } catch (RuntimeException e) {
+            log.debug("Dropping a failed marker snapshot watcher", e);
+            return false;
+        }
+    }
+
+    /// Pushes a refreshed snapshot to every watcher. Called under {@link #refreshLock}, which keeps
+    /// watchers ordered and prevents a subscribe from interleaving with a publish.
+    private void publish(TripMarkersReply reply) {
+        for (var watcher : watchers) {
+            if (!deliver(watcher, reply)) {
+                watchers.remove(watcher);
+            }
+        }
     }
 
     private void refreshInBackground() {
@@ -138,6 +188,7 @@ public class MarkerSnapshot {
                         .build();
                 snapshot = reply;
                 refreshedAt = System.nanoTime();
+                publish(reply);
                 return reply;
             } catch (RuntimeException e) {
                 refreshedAt = System.nanoTime();

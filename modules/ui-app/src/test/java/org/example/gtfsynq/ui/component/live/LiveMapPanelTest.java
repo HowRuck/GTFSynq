@@ -73,6 +73,17 @@ class LiveMapPanelTest {
         });
     }
 
+    @Test
+    void showsAPushedSnapshotWithoutQueryingTheSource() {
+        var source = TestMarkerSource.replying(snapshot());
+        withPanel(source, panel -> {
+            panel.show(snapshot());
+
+            assertTrue(markers(panel).startsWith("[["), "the streamed snapshot reaches the map element");
+            assertEquals(0, source.calls(), "a pushed snapshot does not trigger another backend query");
+        });
+    }
+
     /// A panel attached to a UI that is current and holds its session lock, as in a request: a signal
     /// write only reaches an attached component under those conditions.
     private static void withPanel(MarkerSource source, Consumer<LiveMapPanel> assertions) {

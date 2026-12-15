@@ -92,9 +92,9 @@ quarkus:
 
 # ---- Live map snapshot ----------------------------------------------------
 # The marker query is the console's heaviest read: every positioned trip in one unpaged reply,
-# with per-trip work on the hot table. It runs in the background and requests read the snapshot
-# from memory, so a poll never waits for the query. Staleness is bounded by this interval, and a
-# failed refresh keeps the previous snapshot.
+# with per-trip work on the hot table. It runs in the background and both unary readers and the
+# WatchTripMarkers server stream read the snapshot from memory, so a client never waits for the
+# query. Staleness is bounded by this interval, and a failed refresh keeps the previous snapshot.
 gtfsynq:
   api:
     markers:

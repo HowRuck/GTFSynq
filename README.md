@@ -265,15 +265,19 @@ Behaviour shared by the tables:
   any remaining width.
 - Routes, stops and trips offer a feed selector and a search box (three or more
   characters, matching the API).
-- The live view polls every minute through server push, keeps the open trip detail
-  pane in sync across refreshes, and has a manual refresh button. A vertical split
+- The live view subscribes to the API's server-streaming `WatchTripMarkers`
+  feed and pushes each refreshed snapshot to the browser through Vaadin server
+  push, with no client polling; the same event keeps the table fresh and the open
+  trip detail pane in sync, and there is a manual refresh button. A vertical split
   between the map and the table can be dragged to resize them. The overview map
   plots one marker per live trip at the most advanced stop the trip has actually
   reached (a stop whose predicted time is not in the future), independently of the
-  table's filters and paging: it loads its own unpaged `ListTripMarkers` result,
-  which the API computes in the background every `gtfsynq.api.markers.refresh-interval`
-  (30 s) and serves from memory, so a poll never waits for the query; a failed
-  refresh keeps the previous snapshot, and only a cold start waits once. A trip is
+  table's filters and paging: the API computes one unpaged `TripMarkersReply` in the
+  background every `gtfsynq.api.markers.refresh-interval` (30 s) and serves it from
+  memory to both streaming watchers and unary readers, so neither ever waits for the
+  query; a failed refresh keeps the previous snapshot, and only a cold start waits
+  once. The console keeps one stream per ui-app instance and reconnects with bounded
+  backoff (`gtfsynq.ui.map.stream-retry`) if it drops. A trip is
   removed once it has reached its final static stop and that stop's predicted (or
   planned) time is older than `gtfsynq.api.markers.ended-grace` (5 min), rather than
   staying on the map until the hot row is pruned an hour later. Which stop counts as
@@ -407,7 +411,7 @@ The Vaadin Flow web console (see [Web Console](#web-console)):
   search
 - a flat live trip table whose rows open a resizable detail pane, split off from
   the overview, with a stop timeline, a per-trip path map and the trip's current
-  position, refreshed every minute through server push
+  position, refreshed from the API's marker stream through server push
 - a live trip overview map that loads every positioned trip independently of the
   table's paging, so the overview stays complete while the table stays lazy
 - English, German and French translations via Vaadin I18N, Aura theme with the

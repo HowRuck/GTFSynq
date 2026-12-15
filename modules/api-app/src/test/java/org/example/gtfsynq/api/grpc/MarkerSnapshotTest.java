@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.junit.jupiter.api.Test;
 
 /// Covers the map's snapshot: one query per interval, a failed refresh keeps the previous snapshot,
@@ -53,5 +55,41 @@ class MarkerSnapshotTest {
         repository.failing = true;
 
         assertThrows(IllegalStateException.class, snapshot::refresh);
+    }
+
+    @Test
+    void aWatcherReceivesTheCurrentSnapshotAndEachRefresh() throws Exception {
+        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var seen = new ArrayList<TripMarkersReply>();
+
+        try (var subscription = snapshot.watch(seen::add)) {
+            assertEquals(1, seen.size(), "a new watcher gets the current snapshot immediately");
+            assertEquals(1, repository.calls);
+
+            snapshot.refreshScheduled();
+
+            assertEquals(2, seen.size(), "a refresh is pushed to the watcher");
+            assertEquals(2, repository.calls);
+        }
+
+        snapshot.refreshScheduled();
+        assertEquals(2, seen.size(), "a closed watcher receives no further snapshots");
+    }
+
+    @Test
+    void dropsAWatcherWhoseStreamFails() {
+        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var live = new ArrayList<TripMarkersReply>();
+        snapshot.watch(reply -> {
+            throw new IllegalStateException("stream closed");
+        });
+        snapshot.watch(live::add);
+
+        snapshot.refreshScheduled();
+
+        assertEquals(
+                2,
+                live.size(),
+                "a failed watcher does not prevent the others from getting the initial and refreshed snapshots");
     }
 }

@@ -10,10 +10,10 @@ import com.vaadin.flow.theme.aura.Aura;
 
 /// Host page for the console.
 ///
-/// Server push backs the live view's polling. It streams over Server-Sent Events instead of a
-/// WebSocket so it survives proxies and firewalls that block WebSocket connections; the transport
-/// is experimental and needs the {@code ssePushTransport} feature flag, enabled in {@code
-/// vaadin-featureflags.properties}. Aura is loaded explicitly because Vaadin 25 applies no theme
+/// Server push delivers the live view's streamed marker updates. It streams over Server-Sent
+/// Events instead of a WebSocket so it survives proxies and firewalls that block WebSocket
+/// connections; the transport is experimental and needs the {@code ssePushTransport} feature flag,
+/// enabled in {@code vaadin-featureflags.properties}. Aura is loaded explicitly because Vaadin 25 applies no theme
 /// without an annotation. The color scheme follows the operating system so Aura's light-dark()
 /// tokens and the console's dark palette are both live; see {@code aura-theme.css}.
 ///
