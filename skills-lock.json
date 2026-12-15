@@ -224,6 +224,14 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "modern-java": {
+      "commit": "277fba713cbf9590aed2be0d7825f9d4952b5e7a",
+      "computedHash": "10d31ea93b1ce290a24a6a600a8e5c1338ed2dd1290f380d4943a880acb8cb24",
+      "ref": "main",
+      "skillPath": "agent-plugins/modern-java-development/skills/modern-java/SKILL.md",
+      "source": "brunoborges/javaevolved",
+      "sourceType": "github"
+    },
     "opentelemetry": {
       "commit": "8fb72a527961f05e708f53d2a0500709e12d7970",
       "computedHash": "e4302d3369cb60e2cfc300624b8f686537251f13a6dc3f0c86d1b16e3c7d0b22",
