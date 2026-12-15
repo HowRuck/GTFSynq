@@ -42,7 +42,7 @@ public class MetricsRangePicker extends HorizontalLayout {
 
         private final @Nullable Duration span;
 
-        Choice(String labelKey, Duration span) {
+        Choice(String labelKey, @Nullable Duration span) {
             this.labelKey = labelKey;
             this.span = span;
         }

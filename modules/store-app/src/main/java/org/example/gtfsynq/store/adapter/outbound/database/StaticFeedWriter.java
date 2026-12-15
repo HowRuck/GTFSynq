@@ -1064,6 +1064,9 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         } catch (RuntimeException e) {
             throw malformed(field, value, e);
         }
+        if (date == null) {
+            throw new WriteFailed("missing required " + field + " in validated feed " + feedId);
+        }
         ps.setDate(index, Date.valueOf(date));
     }
 

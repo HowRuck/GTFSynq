@@ -234,7 +234,7 @@ public class StopSequenceResolver {
 
     private static TripKey keyOf(TripUpdateDto update) {
         var descriptor = update.tripDescriptor();
-        if (descriptor == null || descriptor.feedId() == null || descriptor.tripId() == null) {
+        if (descriptor == null || descriptor.tripId() == null) {
             return null;
         }
         return new TripKey(descriptor.feedId(), descriptor.tripId());

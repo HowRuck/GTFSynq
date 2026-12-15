@@ -19,6 +19,7 @@ import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver.StaticStopTime;
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver.TripKey;
+import org.jspecify.annotations.Nullable;
 
 /// Derives the effective delay and event times of a stop-time update from the static schedule at
 /// write time.
@@ -145,8 +146,8 @@ public class EffectiveDelayResolver {
                 || row.departureDelay() == null;
     }
 
-    private static boolean hasTripIdentity(TripDescriptorDto descriptor) {
-        return descriptor != null && descriptor.feedId() != null && descriptor.tripId() != null;
+    private static boolean hasTripIdentity(@Nullable TripDescriptorDto descriptor) {
+        return descriptor != null && descriptor.tripId() != null;
     }
 
     private static boolean isSkippedOrNoData(TripStopTimeUpdateDto row) {

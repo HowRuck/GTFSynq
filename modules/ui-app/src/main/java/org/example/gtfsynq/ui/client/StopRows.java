@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.StopRow.StopEvent;
+import org.jspecify.annotations.Nullable;
 
 /// Translates the query API's stop time updates into the console's own stop rows.
 ///
@@ -38,21 +39,21 @@ final class StopRows {
                 number(message.hasStopLon(), message.getStopLon()));
     }
 
-    private static String text(boolean present, String value) {
+    private static @Nullable String text(boolean present, String value) {
         return present ? value : null;
     }
 
-    private static Instant instant(boolean present, Timestamp value) {
+    private static @Nullable Instant instant(boolean present, Timestamp value) {
         return present && !(value.getSeconds() == 0 && value.getNanos() == 0)
                 ? Instant.ofEpochSecond(value.getSeconds(), value.getNanos())
                 : null;
     }
 
-    private static Integer number(boolean present, int value) {
+    private static @Nullable Integer number(boolean present, int value) {
         return present ? value : null;
     }
 
-    private static Double number(boolean present, double value) {
+    private static @Nullable Double number(boolean present, double value) {
         return present ? value : null;
     }
 }

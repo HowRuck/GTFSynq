@@ -166,7 +166,17 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
                 : order.getDirection() == SortDirection.DESCENDING;
 
         return new PageQuery(
-                feedId, search, agency, route, routeType, null, null, (int) (offset / size), size, sort, descending);
+                feedId,
+                search == null ? "" : search,
+                agency,
+                route,
+                routeType,
+                null,
+                null,
+                (int) (offset / size),
+                size,
+                sort,
+                descending);
     }
 
     private CountKey countKey(Query<TripRow, Void> query) {

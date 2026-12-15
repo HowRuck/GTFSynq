@@ -4,6 +4,7 @@ import com.google.protobuf.Timestamp;
 import java.time.Instant;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.ui.data.TripRow;
+import org.jspecify.annotations.Nullable;
 
 /// Translates the query API's live trip messages into the console's own row.
 ///
@@ -32,11 +33,11 @@ final class TripRows {
                 instant(message.hasLastStopAt(), message.getLastStopAt()));
     }
 
-    private static String text(boolean present, String value) {
+    private static @Nullable String text(boolean present, String value) {
         return present ? value : null;
     }
 
-    private static Instant instant(boolean present, Timestamp value) {
+    private static @Nullable Instant instant(boolean present, Timestamp value) {
         return present && !(value.getSeconds() == 0 && value.getNanos() == 0)
                 ? Instant.ofEpochSecond(value.getSeconds(), value.getNanos())
                 : null;

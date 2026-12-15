@@ -233,9 +233,10 @@ public class TripDetailPanel extends VerticalLayout {
             // the stop's own values plus its progress state.
             fingerprint = 31 * fingerprint + stop.hashCode() + state.ordinal();
 
-            if (stop.hasPosition()) {
-                mapStops.add(
-                        new TripMap.Stop(stop.latitude(), stop.longitude(), Columns.stopName(stop), mapState(state)));
+            var latitude = stop.latitude();
+            var longitude = stop.longitude();
+            if (latitude != null && longitude != null) {
+                mapStops.add(new TripMap.Stop(latitude, longitude, Columns.stopName(stop), mapState(state)));
             }
         }
 

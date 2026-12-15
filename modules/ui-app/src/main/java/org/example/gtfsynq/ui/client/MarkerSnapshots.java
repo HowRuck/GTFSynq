@@ -6,6 +6,7 @@ import org.example.gtfsynq.shared.protocol.query.TripMarker;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.TripPosition;
+import org.jspecify.annotations.Nullable;
 
 /// Translates the marker reply into the console's own snapshot.
 ///
@@ -42,15 +43,15 @@ final class MarkerSnapshots {
                 marker.getTripUpdateId());
     }
 
-    private static String text(boolean present, String value) {
+    private static @Nullable String text(boolean present, String value) {
         return present ? value : null;
     }
 
-    private static Integer number(boolean present, int value) {
+    private static @Nullable Integer number(boolean present, int value) {
         return present ? value : null;
     }
 
-    private static Instant instant(boolean present, Timestamp value) {
+    private static @Nullable Instant instant(boolean present, Timestamp value) {
         return present && !(value.getSeconds() == 0 && value.getNanos() == 0)
                 ? Instant.ofEpochSecond(value.getSeconds(), value.getNanos())
                 : null;

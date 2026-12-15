@@ -48,6 +48,9 @@ public class DatabaseDeduplicationService {
     /// resolve stop sequences a feed may not publish.
     public TripUpdateDto cleanState(TripUpdateDto feedEntity) {
         var tripDescriptor = feedEntity.tripDescriptor();
+        if (tripDescriptor == null) {
+            return feedEntity;
+        }
         var tripKey = tripDescriptor.id();
 
         var tripHash = stateStore.get(tripKey);

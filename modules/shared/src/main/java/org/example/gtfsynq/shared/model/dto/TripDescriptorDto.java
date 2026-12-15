@@ -34,10 +34,8 @@ public record TripDescriptorDto(
         @Nullable Short startTimeOverflowDays,
         long hash) {
     /// Creates a TripDescriptorDto from a TripDescriptor entity
-    public static @Nullable TripDescriptorDto fromEntity(
-            @Nullable TripDescriptor tripDescriptor, String feedId, String entityId, Instant feedTs) {
-        if (tripDescriptor == null) return null;
-
+    public static TripDescriptorDto fromEntity(
+            TripDescriptor tripDescriptor, String feedId, String entityId, Instant feedTs) {
         var hash = FeedHashing.hashBytes(tripDescriptor.toByteArray());
 
         var tripId = GtfsFeedFormatter.nullableString(tripDescriptor.hasTripId(), tripDescriptor.getTripId());
@@ -51,8 +49,8 @@ public record TripDescriptorDto(
         var directionId =
                 GtfsFeedFormatter.nullableInteger(tripDescriptor.hasDirectionId(), tripDescriptor.getDirectionId());
         var tripKeyBytes = GtfsFeedFormatter.buildKey(
-                        feedId == null ? "" : feedId,
-                        entityId == null ? "" : entityId,
+                        feedId,
+                        entityId,
                         routeId == null ? "" : routeId,
                         startDate == null ? "" : startDate.toString(),
                         startTime == null ? "" : startTime.toString())

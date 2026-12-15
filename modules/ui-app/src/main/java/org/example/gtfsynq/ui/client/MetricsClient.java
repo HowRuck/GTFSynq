@@ -38,11 +38,11 @@ public class MetricsClient implements MetricSource {
             HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
 
     @ConfigProperty(name = "gtfsynq.ui.metrics.victoriametrics-url", defaultValue = "")
-    String baseUrl;
+    String baseUrl = "";
 
     /// Whether a VictoriaMetrics URL is configured; a blank URL turns the metrics view off.
     public boolean enabled() {
-        return baseUrl != null && !baseUrl.isBlank();
+        return !baseUrl.isBlank();
     }
 
     /// Runs a range query and returns one entry per resulting series.

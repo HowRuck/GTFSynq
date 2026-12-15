@@ -120,7 +120,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         try {
             var items = loader.load(new PageQuery(
                             feedId,
-                            search,
+                            search == null ? "" : search,
                             null,
                             null,
                             routeType,

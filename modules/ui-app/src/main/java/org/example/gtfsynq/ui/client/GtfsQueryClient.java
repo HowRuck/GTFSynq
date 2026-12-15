@@ -39,6 +39,7 @@ import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.i18n.UiI18nProvider;
+import org.jspecify.annotations.Nullable;
 
 /// The console's only data source.
 ///
@@ -77,7 +78,7 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource {
     }
 
     /// Agency names, optionally limited to one feed.
-    public List<String> agencyNames(String feedId) {
+    public List<String> agencyNames(@Nullable String feedId) {
         var request = AgencyNamesRequest.newBuilder();
         if (feedId != null && !feedId.isBlank()) {
             request.setFeedId(feedId);
@@ -97,11 +98,11 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource {
             int page,
             int size,
             boolean includeRealtime,
-            String feedId,
-            String search,
-            String kind,
-            String sort,
-            String direction) {
+            @Nullable String feedId,
+            @Nullable String search,
+            @Nullable String kind,
+            @Nullable String sort,
+            @Nullable String direction) {
         var request = StaticFeedsRequest.newBuilder()
                 .setPage(page)
                 .setSize(size)

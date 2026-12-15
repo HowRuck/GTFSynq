@@ -11,9 +11,9 @@ import org.jspecify.annotations.Nullable;
 /// @param tripDescriptor the trip descriptor
 /// @param stopTimeUpdates the stop time updates
 public record TripUpdateDto(@Nullable TripDescriptorDto tripDescriptor, List<TripStopTimeUpdateDto> stopTimeUpdates) {
-    /// Keeps the stop time updates immutable and never {@code null}; an absent list is empty.
+    /// Keeps the stop time updates immutable and never {@code null}.
     public TripUpdateDto {
-        stopTimeUpdates = stopTimeUpdates == null ? List.of() : List.copyOf(stopTimeUpdates);
+        stopTimeUpdates = List.copyOf(stopTimeUpdates);
     }
 
     /// Converts a FeedEntity to a TripUpdateDto
