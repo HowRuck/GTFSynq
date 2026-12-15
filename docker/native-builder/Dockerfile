@@ -5,7 +5,7 @@
 # Quarkus mounts the build project at /project and resolves relative paths from
 # that working directory, but the upstream image uses /app and does not create
 # /project (which Quarkus also probes before mounting it).
-FROM container-registry.oracle.com/graalvm/native-image:25i6
+FROM container-registry.oracle.com/graalvm/native-image:25
 
 RUN mkdir -p /project
 WORKDIR /project
