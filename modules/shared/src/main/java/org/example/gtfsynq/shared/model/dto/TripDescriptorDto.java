@@ -1,6 +1,7 @@
 package org.example.gtfsynq.shared.model.dto;
 
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -48,15 +49,14 @@ public record TripDescriptorDto(
 
         var directionId =
                 GtfsFeedFormatter.nullableInteger(tripDescriptor.hasDirectionId(), tripDescriptor.getDirectionId());
-        var tripKeyBytes = GtfsFeedFormatter.buildKey(
-                        feedId,
-                        entityId,
-                        routeId == null ? "" : routeId,
-                        startDate == null ? "" : startDate.toString(),
-                        startTime == null ? "" : startTime.toString())
-                .getBytes();
 
-        var tripKeyBytesHash = FeedHashing.hashBytes(tripKeyBytes);
+        // Match ingest's stable identity: a feed that renumbers its FeedEntity ids must still map
+        // the same trip to one off-heap key, and trip ids are only unique per feed. A feed without
+        // trip_id (HSL) falls back to its entity id, exactly as the ingest change-detection key does.
+        var tripKey = tripId != null
+                ? GtfsFeedFormatter.buildKey("trip", feedId, tripId, startDate == null ? "" : startDate.toString())
+                : GtfsFeedFormatter.buildKey("entity", feedId, entityId);
+        var tripKeyBytesHash = FeedHashing.hashBytes(tripKey.getBytes(StandardCharsets.UTF_8));
 
         return new TripDescriptorDto(
                 tripKeyBytesHash,

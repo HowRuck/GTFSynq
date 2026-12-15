@@ -4,12 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.google.transit.realtime.GtfsRealtime.FeedEntity;
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
+import com.google.transit.realtime.GtfsRealtime.TripUpdate;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeEvent;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.example.gtfsynq.shared.model.dto.TripDescriptorDto;
 import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
@@ -78,6 +81,18 @@ class DatabaseDeduplicationServiceTest {
     }
 
     @Test
+    void treatsATripAsUnchangedWhenTheFeedRenumbersItsEntityId() {
+        var first = updateWithTripId("entity-1");
+        var second = updateWithTripId("entity-2");
+
+        assertEquals(first.tripDescriptor().id(), second.tripDescriptor().id());
+        assertNotNull(service.cleanState(first));
+        assertNull(
+                service.cleanState(second),
+                "the stable trip key must keep deduplicating when a feed renumbers entity ids");
+    }
+
+    @Test
     void rewritesAFeedsStopsOnceAfterItsStaticRevisionChanges() {
         var epochs = new StaticRevisionEpochs(feedId -> null);
         service = new DatabaseDeduplicationService(store, epochs);
@@ -115,6 +130,25 @@ class DatabaseDeduplicationServiceTest {
         // A different revision in the database does rewrite the stop.
         service = new DatabaseDeduplicationService(store, new StaticRevisionEpochs(feedId -> "digest-2"));
         assertNotNull(service.cleanState(update(PREDICTION, null)));
+    }
+
+    private static TripUpdateDto updateWithTripId(String entityId) {
+        var tripUpdate = TripUpdate.newBuilder()
+                .setTrip(TripDescriptor.newBuilder()
+                        .setTripId("trip-1")
+                        .setStartDate("20261101")
+                        .setRouteId("route-1")
+                        .setStartTime("12:00:00"))
+                .addStopTimeUpdate(StopTimeUpdate.newBuilder()
+                        .setStopSequence(1)
+                        .setStopId("2413601")
+                        .setArrival(StopTimeEvent.newBuilder().setDelay(120)))
+                .build();
+        var entity = FeedEntity.newBuilder()
+                .setId(entityId)
+                .setTripUpdate(tripUpdate)
+                .build();
+        return Objects.requireNonNull(TripUpdateDto.fromEntity(entity, FEED, FEED_TS));
     }
 
     private static TripUpdateDto update(Instant arrival, Integer delay) {

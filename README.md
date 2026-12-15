@@ -618,6 +618,10 @@ realtime feed is never blocked by a static revision that is missing or late.
    schedule relationship) changed, or when its arrival or departure delay moved by more than
    sixty seconds. A feed that publishes a `time` and no `delay` for an event (HSL) has that time
    compared instead, bucketed to the minute, so its prediction changes still reach the database.
+   The deduplication key scopes a trip to its feed and uses the same stable identity as ingest:
+   `trip_id` plus `start_date` when `trip_id` is present, falling back to the `FeedEntity` id
+   otherwise. A feed that renumbers its entity ids therefore keeps one off-heap key per trip
+   instead of creating a new entry on every poll.
 4. Kept updates enter an in-memory buffer that flushes every `gtfsynq.sink.flush-interval` (10s),
    and early when the buffer reaches `gtfsynq.sink.max-buffer-size` (20,000) updates or
    `gtfsynq.sink.max-buffer-stop-rows` (200,000) stop-time rows. Those limits are hard caps: a
