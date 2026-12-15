@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -30,10 +31,11 @@ import org.example.gtfsynq.store.service.metrics.GtfsSinkMetrics;
 /// data. On flush, the drained batch is shaped into per-table rows by {@link TripUpdateBatchMapper}
 /// and handed to {@link TripUpdateRepository} for persistence.
 ///
-/// Locking discipline: {@code bufferLock} guards only the buffer swap and is
-/// never held during database I/O, so Kafka consumer threads keep buffering
-/// while a flush is in flight. Concurrent flushes (scheduled vs. early) are
-/// serialized by {@code flushLock} instead.
+/// Locking discipline: {@code bufferLock} guards the buffer, its stop-row count
+/// and the space-available condition, and is never held during database I/O. When
+/// the buffer is at its cap the accepting consumer waits on that condition for a
+/// flush to free space instead of growing the buffer. Concurrent flushes
+/// (scheduled vs. early) are serialized by {@code flushLock} instead.
 @Singleton
 @Slf4j
 public class GtfsTripUpdateSink {
@@ -42,14 +44,22 @@ public class GtfsTripUpdateSink {
     private final TripUpdateBatchMapper batchMapper;
 
     private final ReentrantLock bufferLock = new ReentrantLock();
+    private final Condition spaceAvailable = bufferLock.newCondition();
     private final List<TripUpdateDto> buffer = new ArrayList<>();
+
+    /// Stop-time rows currently held in {@link #buffer}. Guarded by {@code bufferLock}.
+    private long bufferedStopRows;
 
     private final ReentrantLock flushLock = new ReentrantLock();
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    /// Guards against queueing more than one background flush at a time.
+    /// Set when a background flush has been requested. The background worker drains
+    /// this flag in a loop so a request made while a flush is finishing is not lost.
     private final AtomicBoolean backgroundFlushRequested = new AtomicBoolean();
+
+    /// Guards against running more than one background flush worker at a time.
+    private final AtomicBoolean backgroundFlushRunning = new AtomicBoolean();
 
     /// Set while the buffer is above its limit, so the overflow is logged once per episode.
     private final AtomicBoolean limitExceededReported = new AtomicBoolean();
@@ -59,9 +69,13 @@ public class GtfsTripUpdateSink {
 
     private final boolean enabled;
 
-    /// Hard cap on buffered updates. When the buffer reaches this size the
-    /// overflow triggers an early flush
+    /// Hard cap on buffered updates. Reaching it triggers an early flush; an
+    /// accepting consumer waits for space rather than exceeding it.
     private final int maxBufferSize;
+
+    /// Hard cap on buffered stop-time rows. Reaching it triggers an early flush;
+    /// an accepting consumer waits for space rather than exceeding it.
+    private final int maxBufferStopRows;
 
     /// Maximum updates mapped and written in one chunk of a flush.
     private final int flushChunkMaxUpdates;
@@ -77,6 +91,7 @@ public class GtfsTripUpdateSink {
             GtfsSinkMetrics metrics,
             @ConfigProperty(name = "gtfsynq.sink.enabled", defaultValue = "true") boolean enabled,
             @ConfigProperty(name = "gtfsynq.sink.max-buffer-size", defaultValue = "20000") int maxBufferSize,
+            @ConfigProperty(name = "gtfsynq.sink.max-buffer-stop-rows", defaultValue = "200000") int maxBufferStopRows,
             @ConfigProperty(name = "gtfsynq.sink.flush-chunk-max-updates", defaultValue = "2000")
                     int flushChunkMaxUpdates,
             @ConfigProperty(name = "gtfsynq.sink.flush-chunk-max-stop-rows", defaultValue = "100000")
@@ -86,7 +101,8 @@ public class GtfsTripUpdateSink {
         this.deduplicationService = deduplicationService;
         this.metrics = metrics;
         this.enabled = enabled;
-        this.maxBufferSize = maxBufferSize;
+        this.maxBufferSize = Math.max(1, maxBufferSize);
+        this.maxBufferStopRows = Math.max(1, maxBufferStopRows);
         this.flushChunkMaxUpdates = Math.max(1, flushChunkMaxUpdates);
         this.flushChunkMaxStopRows = Math.max(1, flushChunkMaxStopRows);
     }
@@ -95,7 +111,8 @@ public class GtfsTripUpdateSink {
     ///
     /// The Kafka record is acknowledged as soon as this method returns; the buffer is in-memory
     /// only. Deferred acknowledgement was removed because a stuck acknowledgement killed the
-    /// consumer channel.
+    /// consumer channel. When the buffer is at its hard cap, this method waits for a background
+    /// flush to free space, applying backpressure to the consumer rather than growing the heap.
     ///
     /// @param feedId feed identifier from Kafka key
     /// @param entityWithMeta decoded GTFS-RT feed entity with metadata
@@ -117,33 +134,54 @@ public class GtfsTripUpdateSink {
             return;
         }
 
+        var stopRows = cleanedUpdate.stopTimeUpdates().size();
         var bufferedSize = 0;
+        var bufferedRows = 0L;
         var overLimit = false;
         bufferLock.lock();
         try {
+            while (!buffer.isEmpty()
+                    && (buffer.size() >= maxBufferSize || bufferedStopRows + stopRows > maxBufferStopRows)) {
+                requestBackgroundFlush();
+                try {
+                    spaceAvailable.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while waiting for sink buffer space", e);
+                }
+            }
             buffer.add(cleanedUpdate);
+            bufferedStopRows += stopRows;
             bufferedSize = buffer.size();
-            overLimit = bufferedSize >= maxBufferSize;
+            bufferedRows = bufferedStopRows;
+            overLimit = bufferedSize >= maxBufferSize || bufferedRows >= maxBufferStopRows;
         } finally {
             bufferLock.unlock();
         }
 
         log.debug(
-                "Buffered TripUpdate entity={} feed={} bufferSize={}",
+                "Buffered TripUpdate entity={} feed={} bufferSize={} bufferedStopRows={}",
                 cleanedUpdate.tripDescriptor() != null
                         ? cleanedUpdate.tripDescriptor().entityId()
                         : null,
                 feedId,
-                bufferedSize);
+                bufferedSize,
+                bufferedRows);
 
-        // Backpressure: drain the buffer when it grows past the limit. The flush runs in the
-        // background, never on the Kafka consumer thread: an 18-second flush there delayed the
-        // batch acknowledgement past the connector's 60-second threshold and killed the channel.
-        // The log line reports the episode, not each record: while the buffer stays above the limit
-        // every record would otherwise write one line.
+        // Backpressure: drain the buffer when it reaches either hard cap. The flush runs in the
+        // background rather than on the consumer thread: an 18-second flush there delayed the batch
+        // acknowledgement past the connector's 60-second threshold and killed the channel. The
+        // consumer blocks in accept() only while the buffer is full, waiting for this background
+        // flush to free space. The log line reports the episode, not each record: while the buffer
+        // stays at its cap every record would otherwise write one line.
         if (overLimit) {
             if (limitExceededReported.compareAndSet(false, true)) {
-                log.info("Buffer reached {} buffered updates, flushing early", bufferedSize);
+                log.info(
+                        "Buffer reached {} buffered updates and {} stop-time rows (limits {}/{}), flushing early",
+                        bufferedSize,
+                        bufferedRows,
+                        maxBufferSize,
+                        maxBufferStopRows);
             }
             requestBackgroundFlush();
         }
@@ -174,16 +212,15 @@ public class GtfsTripUpdateSink {
     /// matching the previous behavior where the buffer was only cleared after
     /// a successful write.
     ///
-    /// Each flush writes through its own pooled connection, so a failed batch leaves the rows it
+    /// Each chunk writes through its own pooled connection, so a failed batch leaves the rows it
     /// already wrote committed (the upserts are idempotent) and the remainder is retried next tick.
     ///
     /// {@code flushLock} is taken before the drain so that a drain and its
     /// write stay atomic with respect to other flushes. This preserves
     /// write ordering: without it, a slow flush could lose the race and write an
     /// older drained batch after a newer one, letting stale rows win the
-    /// upsert on the hot/meta tables. Producers are unaffected because they only
-    /// contend on {@code bufferLock}, which is released as soon as the drain
-    /// swaps the buffer.
+    /// upsert on the hot/meta tables. Producers contend on {@code bufferLock}
+    /// only to add to the buffer or to wait for space when it is at its cap.
     private void flush() {
         flushLock.lock();
         try {
@@ -197,6 +234,7 @@ public class GtfsTripUpdateSink {
             } catch (RuntimeException e) {
                 handleFailure(batch, e);
             }
+            signalSpaceAvailable();
         } finally {
             flushLock.unlock();
         }
@@ -265,22 +303,44 @@ public class GtfsTripUpdateSink {
                 && (sqlState.startsWith("22") || sqlState.startsWith("23") || sqlState.startsWith("21"));
     }
 
-    /// Runs one flush off the consumer thread, coalescing concurrent requests.
+    /// Runs flushes off the consumer thread, coalescing concurrent requests.
     private void requestBackgroundFlush() {
-        if (!backgroundFlushRequested.compareAndSet(false, true)) {
+        backgroundFlushRequested.set(true);
+        startBackgroundFlushIfIdle();
+    }
+
+    private void startBackgroundFlushIfIdle() {
+        if (!backgroundFlushRunning.compareAndSet(false, true)) {
             return;
         }
         CompletableFuture.runAsync(
                 () -> {
                     try {
-                        flush();
-                    } catch (RuntimeException e) {
-                        log.warn("Background flush failed; the batch will be retried", e);
+                        while (backgroundFlushRequested.getAndSet(false)) {
+                            try {
+                                flush();
+                            } catch (RuntimeException e) {
+                                log.warn("Background flush failed; the batch will be retried", e);
+                            }
+                        }
                     } finally {
-                        backgroundFlushRequested.set(false);
+                        backgroundFlushRunning.set(false);
+                        if (backgroundFlushRequested.get()) {
+                            startBackgroundFlushIfIdle();
+                        }
                     }
                 },
                 executor);
+    }
+
+    /// Wakes consumers waiting for space in {@code accept()} after a flush freed it.
+    private void signalSpaceAvailable() {
+        bufferLock.lock();
+        try {
+            spaceAvailable.signalAll();
+        } finally {
+            bufferLock.unlock();
+        }
     }
 
     void shutdown(@Observes ShutdownEvent event) {
@@ -297,6 +357,7 @@ public class GtfsTripUpdateSink {
             }
             var batch = new ArrayList<>(buffer);
             buffer.clear();
+            bufferedStopRows = 0;
             limitExceededReported.set(false);
             return batch;
         } finally {
@@ -308,6 +369,9 @@ public class GtfsTripUpdateSink {
         bufferLock.lock();
         try {
             buffer.addAll(0, batch);
+            for (var update : batch) {
+                bufferedStopRows += update.stopTimeUpdates().size();
+            }
         } finally {
             bufferLock.unlock();
         }

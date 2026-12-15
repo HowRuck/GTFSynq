@@ -38,6 +38,7 @@ class GtfsKafkaConsumerTest {
             new GtfsSinkMetrics(new SimpleMeterRegistry()),
             true,
             20_000,
+            200_000,
             2_000,
             100_000);
 

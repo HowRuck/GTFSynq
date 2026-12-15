@@ -1,17 +1,21 @@
 package org.example.gtfsynq.store.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.transit.realtime.GtfsRealtime;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.example.gtfsynq.shared.model.FeedEntityWithMetadata;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
 import org.example.gtfsynq.store.adapter.outbound.database.EffectiveDelayResolver;
@@ -36,19 +40,22 @@ class GtfsTripUpdateSinkTest {
             new GtfsSinkMetrics(new SimpleMeterRegistry()),
             true,
             20_000,
+            200_000,
             2_000,
             100_000);
 
-    private GtfsTripUpdateSink sinkWithChunkLimits(int maxUpdates, int maxStopRows) {
+    private GtfsTripUpdateSink newSink(
+            int maxBufferSize, int maxBufferStopRows, int chunkMaxUpdates, int chunkMaxStopRows) {
         return new GtfsTripUpdateSink(
                 repository,
                 new TripUpdateBatchMapper(new StopSequenceResolver(), new EffectiveDelayResolver(), keys -> Map.of()),
                 new PassthroughDeduplication(),
                 new GtfsSinkMetrics(new SimpleMeterRegistry()),
                 true,
-                20_000,
-                maxUpdates,
-                maxStopRows);
+                maxBufferSize,
+                maxBufferStopRows,
+                chunkMaxUpdates,
+                chunkMaxStopRows);
     }
 
     @Test
@@ -79,7 +86,7 @@ class GtfsTripUpdateSinkTest {
 
     @Test
     void splitsAFlushByUpdateCountWhileKeepingOneTripInOneChunk() {
-        var chunked = sinkWithChunkLimits(2, 100_000);
+        var chunked = newSink(20_000, 200_000, 2, 100_000);
 
         chunked.accept("feed", entity(1, 1, 1_700_000_001L));
         chunked.accept("feed", entity(2, 1, 1_700_000_002L));
@@ -96,7 +103,7 @@ class GtfsTripUpdateSinkTest {
 
     @Test
     void splitsAFlushByStopRowCount() {
-        var chunked = sinkWithChunkLimits(100, 3);
+        var chunked = newSink(20_000, 200_000, 100, 3);
 
         chunked.accept("feed", entity(1, 2));
         chunked.accept("feed", entity(2, 2));
@@ -109,6 +116,69 @@ class GtfsTripUpdateSinkTest {
                 repository.stopTimeChunks,
                 "two stop rows per update exceed a three-row chunk limit once a second update is added");
         assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+    }
+
+    @Test
+    void waitsForSpaceWhenTheUpdateBufferIsFull() throws Exception {
+        var bounded = newSink(1, 100_000, 2_000, 100_000);
+        var writeEntered = new CountDownLatch(1);
+        var allowWrite = new CountDownLatch(1);
+        repository.writeEntered = writeEntered;
+        repository.allowWrite = allowWrite;
+
+        bounded.accept("feed", entity(1));
+        assertTrue(writeEntered.await(5, TimeUnit.SECONDS), "hitting the update cap starts a background flush");
+        bounded.accept("feed", entity(2));
+
+        var started = new CountDownLatch(1);
+        var completed = new CountDownLatch(1);
+        Thread.ofVirtual().start(() -> {
+            started.countDown();
+            bounded.accept("feed", entity(3));
+            completed.countDown();
+        });
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        assertFalse(
+                completed.await(200, TimeUnit.MILLISECONDS),
+                "the accepting consumer must wait while the update buffer is at its cap");
+
+        allowWrite.countDown();
+        assertTrue(completed.await(5, TimeUnit.SECONDS), "the waiting accept resumes after a flush frees space");
+        bounded.flushNow();
+        assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+    }
+
+    @Test
+    void waitsForSpaceWhenTheStopRowBufferIsFull() throws Exception {
+        var bounded = newSink(100, 2, 2_000, 100_000);
+        var writeEntered = new CountDownLatch(1);
+        var allowWrite = new CountDownLatch(1);
+        repository.writeEntered = writeEntered;
+        repository.allowWrite = allowWrite;
+
+        bounded.accept("feed", entity(1));
+        bounded.accept("feed", entity(2));
+        assertTrue(writeEntered.await(5, TimeUnit.SECONDS), "hitting the stop-row cap starts a background flush");
+
+        bounded.accept("feed", entity(3));
+        bounded.accept("feed", entity(4));
+
+        var started = new CountDownLatch(1);
+        var completed = new CountDownLatch(1);
+        Thread.ofVirtual().start(() -> {
+            started.countDown();
+            bounded.accept("feed", entity(5));
+            completed.countDown();
+        });
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        assertFalse(
+                completed.await(200, TimeUnit.MILLISECONDS),
+                "the accepting consumer must wait while the stop-row buffer is at its cap");
+
+        allowWrite.countDown();
+        assertTrue(completed.await(5, TimeUnit.SECONDS), "the waiting accept resumes after a flush frees space");
+        bounded.flushNow();
+        assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4", "trip-5"), repository.written);
     }
 
     private static FeedEntityWithMetadata entity(long id) {
@@ -144,11 +214,15 @@ class GtfsTripUpdateSinkTest {
 
         private boolean transientFailure;
 
-        private final Set<String> written = new LinkedHashSet<>();
+        private final Set<String> written = ConcurrentHashMap.newKeySet();
 
         private final List<Integer> descriptorChunks = new ArrayList<>();
 
         private final List<Integer> stopTimeChunks = new ArrayList<>();
+
+        private volatile CountDownLatch writeEntered;
+
+        private volatile CountDownLatch allowWrite;
 
         private FakeRepository() {
             super(null);
@@ -163,6 +237,22 @@ class GtfsTripUpdateSinkTest {
                     rows.descriptors().stream().anyMatch(descriptor -> rejectedFeeds.contains(descriptor.feedId()));
             if (containsRejectedFeed) {
                 throw new PersistenceException(new SQLException("invalid input value for enum feed_id_enum", "22P02"));
+            }
+            var entered = writeEntered;
+            if (entered != null) {
+                writeEntered = null;
+                entered.countDown();
+            }
+            var gate = allowWrite;
+            if (gate != null) {
+                try {
+                    if (!gate.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timed out waiting for the test to release the fake write");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted waiting to release the fake write", e);
+                }
             }
             descriptorChunks.add(rows.descriptors().size());
             stopTimeChunks.add(rows.historyStopTimes().size());

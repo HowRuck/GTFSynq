@@ -107,12 +107,14 @@ mp:
         topic: gtfs-trip-updates
         # Consume in batches: a single record waiting for its 10s flush would cap throughput at one
         # record per flush. The batch is acknowledged as soon as it has been parsed and buffered; the
-        # sink writes it to the database in the background, so database latency never holds up the
-        # poll loop (an unacknowledged record used to kill the channel via the throttled commit).
+        # sink writes it to the database in the background and, once its buffer caps are reached,
+        # applies backpressure by waiting for a flush in accept(). A 2,000-record poll bounds the raw
+        # payloads held while parsing (an unacknowledged record used to kill the channel via the
+        # throttled commit).
         batch: true
         max:
           poll:
-            records: 10000
+            records: 2000
         group:
           id: gtfsynq-store
         auto:
@@ -122,9 +124,9 @@ mp:
           deserializer: org.apache.kafka.common.serialization.StringDeserializer
         value:
           deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
-        # Records are acknowledged per batch, so this is only headroom for a poll larger than the
-        # sink's buffer; keep it at or above gtfsynq.sink.max-buffer-size.
-        max-inflight-messages: 20000
+        # Records are acknowledged per batch as soon as they are buffered, so this is headroom above
+        # one poll; the buffer caps bound what the app retains in memory.
+        max-inflight-messages: 4000
       # Static feed revisions are validated before they are written; the group is separate from the
       # realtime consumer so a rebalance in one path cannot stall the other.
       gtfs-static-feeds:
@@ -183,8 +185,11 @@ gtfsynq:
   sink:
     enabled: true
     flush-interval: 10s
-    # Reaching this many buffered updates triggers an early flush.
+    # Reaching this many buffered updates or buffered stop-time rows triggers an
+    # early flush, and the consumer waits for space rather than exceeding either
+    # hard cap.
     max-buffer-size: 20000
+    max-buffer-stop-rows: 200000
     # A flushed batch is mapped and written in bounded chunks so the row
     # structures of the whole batch are never held in memory at once. A
     # single trip's updates always stay together in one chunk.
