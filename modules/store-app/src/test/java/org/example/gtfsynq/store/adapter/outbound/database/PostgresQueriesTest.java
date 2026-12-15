@@ -220,6 +220,52 @@ class PostgresQueriesTest {
     }
 
     @Test
+    void skipsALatestStopWhoseParentIsLockedForPruningInsteadOfLockingChildFirst() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var now = Instant.now();
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-t1")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-cursor-lock",
+                FEED_TS);
+        var reached = stopTimeUpdate(descriptor.id(), 1, "pgtest-a", now.minusSeconds(300));
+        var upcoming = stopTimeUpdate(descriptor.id(), 2, "pgtest-b", now.plusSeconds(3600));
+        repository.write(new TripUpdateRows(
+                List.of(descriptor),
+                List.of(reached, upcoming),
+                List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
+                List.of(reached, upcoming)));
+        execute(
+                "UPDATE rt_stop_time_updates_hot SET arrival_time = now() - interval '5 seconds'"
+                        + " WHERE trip_update_id = " + descriptor.id() + " AND stop_sequence = 2",
+                "UPDATE rt_trip_latest_stop SET next_stop_time = now() - interval '1 second'"
+                        + " WHERE trip_update_id = " + descriptor.id());
+
+        try (Connection cleanup = dataSource.getConnection()) {
+            cleanup.setAutoCommit(false);
+            try (var statement = cleanup.createStatement();
+                    var rs = statement.executeQuery("SELECT 1 FROM rt_trip_updates_hot WHERE trip_update_id = "
+                            + descriptor.id() + " FOR UPDATE")) {
+                assertTrue(rs.next(), "the parent row exists to lock");
+            }
+
+            repository.advanceDueLatestStops(100);
+
+            assertEquals(
+                    "1|pgtest-a",
+                    latestStop(descriptor.id()),
+                    "a row whose parent is locked by retention is skipped rather than locked child-first");
+            cleanup.rollback();
+        }
+
+        assertTrue(repository.advanceDueLatestStops(100) >= 1, "the row is advanced after the parent lock is released");
+        assertEquals("2|pgtest-b", latestStop(descriptor.id()), "the marker moves once pruning releases the parent");
+    }
+
+    @Test
     void materializesAFutureOnlyTripCursorAndAdvancesItWhenTheFirstStopIsReached() throws SQLException {
         var repository = new TripUpdateRepository(dataSource);
         var now = Instant.now();

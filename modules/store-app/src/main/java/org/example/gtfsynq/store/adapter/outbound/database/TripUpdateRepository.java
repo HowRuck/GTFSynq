@@ -243,9 +243,11 @@ public class TripUpdateRepository {
             updated_at = NOW()
         """.replace("${stop_time}", STOP_EVENT_TIME);
 
-    /// Selects the latest-stop rows whose next stop time has come due, locking them against another
-    /// advancer instance. {@code next_stop_time < 'infinity'} also matches the partial index on the
-    /// cursor column, so finished trips never enter the scan.
+    /// Selects the latest-stop rows whose next stop time has come due. The rows are locked only
+    /// after their parents in {@link #LOCK_DUE_TRIP_PARENTS_SQL}: the retention job deletes
+    /// {@code rt_trip_updates_hot} first and its cascade then locks the latest-stop rows, so
+    /// locking the child first here deadlocks with it. {@code next_stop_time < 'infinity'} also
+    /// matches the partial index on the cursor column, so finished trips never enter the scan.
     private static final String SELECT_DUE_LATEST_STOPS_SQL = """
         SELECT trip_update_id
         FROM rt_trip_latest_stop
@@ -253,7 +255,46 @@ public class TripUpdateRepository {
           AND next_stop_time < 'infinity'::timestamptz
         ORDER BY next_stop_time
         LIMIT ?
+        """;
+
+    /// Locks the parents of due latest-stop rows in ascending id order before any child row is
+    /// touched. {@code SKIP LOCKED} leaves a row being pruned (or updated by a concurrent writer)
+    /// for the next run instead of waiting for it while already holding a child lock.
+    private static final String LOCK_DUE_TRIP_PARENTS_SQL = """
+        SELECT trip_update_id
+        FROM rt_trip_updates_hot
+        WHERE trip_update_id = ANY(?::bigint[])
+        ORDER BY trip_update_id
+        FOR KEY SHARE SKIP LOCKED
+        """;
+
+    /// Locks the due child rows after their parents are held, matching the parent-then-child lock
+    /// order of the cascade delete and keeping concurrent advancer instances off the same rows.
+    private static final String LOCK_DUE_LATEST_STOPS_SQL = """
+        SELECT trip_update_id
+        FROM rt_trip_latest_stop
+        WHERE trip_update_id = ANY(?::bigint[])
+          AND next_stop_time <= now()
+          AND next_stop_time < 'infinity'::timestamptz
+        ORDER BY trip_update_id
         FOR UPDATE SKIP LOCKED
+        """;
+
+    /// Locks one bounded chunk of expired parents in id order, skipping rows another transaction
+    /// holds, so the retention delete cannot cycle with a writer that locks parents in a
+    /// different index order.
+    private static final String SELECT_EXPIRED_TRIP_UPDATES_SQL = """
+        SELECT trip_update_id
+        FROM rt_trip_updates_hot
+        WHERE last_seen_at < ?
+        ORDER BY trip_update_id
+        LIMIT ?
+        FOR UPDATE SKIP LOCKED
+        """;
+
+    private static final String DELETE_TRIP_UPDATES_BY_IDS_SQL = """
+        DELETE FROM rt_trip_updates_hot
+        WHERE trip_update_id = ANY(?::bigint[])
         """;
 
     private final DataSource dataSource;
@@ -334,8 +375,10 @@ public class TripUpdateRepository {
     /// when the clock crosses the event time of its next stop. Deduplication drops unchanged feed
     /// updates before they reach the database, so no write would otherwise rebuild the row and the
     /// marker would stay frozen on the stop the trip had reached when it was last written. This
-    /// method advances the due cursors in one transaction; the row locks with {@code SKIP LOCKED}
-    /// keep concurrent store instances from rebuilding the same batch twice.
+    /// method advances the due cursors in one transaction. It locks the parent rows before the
+    /// latest-stop rows, the same order the retention cascade delete takes, so the two jobs cannot
+    /// deadlock; {@code SKIP LOCKED} keeps concurrent advancer instances off the same rows and
+    /// leaves rows being pruned for the next run.
     ///
     /// @param limit the maximum number of due rows to rebuild in this call
     /// @return how many rows were advanced
@@ -358,9 +401,21 @@ public class TripUpdateRepository {
                     return 0;
                 }
 
-                rebuildLatestStops(connection, due.toArray(Long[]::new));
+                var parentIds = queryIds(connection, LOCK_DUE_TRIP_PARENTS_SQL, due.toArray(Long[]::new));
+                if (parentIds.length == 0) {
+                    connection.commit();
+                    return 0;
+                }
+
+                var lockedIds = queryIds(connection, LOCK_DUE_LATEST_STOPS_SQL, parentIds);
+                if (lockedIds.length == 0) {
+                    connection.commit();
+                    return 0;
+                }
+
+                rebuildLatestStops(connection, lockedIds);
                 connection.commit();
-                return due.size();
+                return lockedIds.length;
             } catch (SQLException e) {
                 connection.rollback();
                 throw e;
@@ -369,6 +424,23 @@ public class TripUpdateRepository {
             }
         } catch (SQLException e) {
             throw new PersistenceException(SqlLogSanitizer.sanitize(e));
+        }
+    }
+
+    /// Runs an id-returning locking query, binding the id array as parameter 1.
+    private Long[] queryIds(Connection connection, String sql, Long[] ids) throws SQLException {
+        var array = connection.createArrayOf("bigint", ids);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setArray(1, array);
+            try (var resultSet = statement.executeQuery()) {
+                var result = new ArrayList<Long>();
+                while (resultSet.next()) {
+                    result.add(resultSet.getLong(1));
+                }
+                return result.toArray(Long[]::new);
+            }
+        } finally {
+            array.free();
         }
     }
 
@@ -414,18 +486,49 @@ public class TripUpdateRepository {
         }
     }
 
+    /// Deletes expired hot rows in bounded, ordered chunks. Locking the parents in id order with
+    /// {@code SKIP LOCKED} before the cascade touches their children avoids both long locks on
+    /// the hot table and lock-order cycles with the batch writer and latest-stop advancer.
     public int deleteAllByLastSeenAtBefore(LocalDateTime lastSeenAt) {
-        var sql = """
-            DELETE FROM rt_trip_updates_hot
-            WHERE last_seen_at < ?
-            """;
+        var total = 0;
+        try (Connection connection = dataSource.getConnection()) {
+            var previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                while (true) {
+                    var ids = new ArrayList<Long>();
+                    try (PreparedStatement select = connection.prepareStatement(SELECT_EXPIRED_TRIP_UPDATES_SQL)) {
+                        select.setObject(1, lastSeenAt);
+                        select.setInt(2, BATCH_SIZE);
+                        try (var resultSet = select.executeQuery()) {
+                            while (resultSet.next()) {
+                                ids.add(resultSet.getLong(1));
+                            }
+                        }
+                    }
+                    if (ids.isEmpty()) {
+                        connection.commit();
+                        break;
+                    }
 
-        try (Connection connection = dataSource.getConnection();
-                var preparedStatement = connection.prepareStatement(sql)) {
-            preparedStatement.setObject(1, lastSeenAt);
-            return preparedStatement.executeUpdate();
+                    var array = connection.createArrayOf("bigint", ids.toArray(Long[]::new));
+                    try (PreparedStatement delete = connection.prepareStatement(DELETE_TRIP_UPDATES_BY_IDS_SQL)) {
+                        delete.setArray(1, array);
+                        total += delete.executeUpdate();
+                    } finally {
+                        array.free();
+                    }
+                    connection.commit();
+                }
+                return total;
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
         } catch (SQLException e) {
-            throw new PersistenceException(e);
+            throw new PersistenceException(SqlLogSanitizer.sanitize(e));
         }
     }
 
