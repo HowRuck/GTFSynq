@@ -107,11 +107,20 @@ above for an example).
 
 ## lathe
 
-**Use** for every Java edit, a rename included — lookup before, verify after; the sequence and its
-completion checks are [Every Java edit](lathe.md#every-java-edit). `workspace_summary` orients you
-in an unfamiliar project, `run_test` replays one test.
+**Use for all Java code intelligence and every Java edit**, a rename included — not only as a
+post-edit formatter/compiler:
 
-The server needs the generated `.lathe/` directory; setup, sync and result-note handling are in
+- Orient with `workspace_summary`; read a file's structure with `outline`; locate and understand a
+  type, member or call with `search_symbols`, `get_definition` and `describe_symbol`.
+- Scope a change before making it with `analyze_change`, `find_references`,
+  `find_implementations` and `call_hierarchy`; use `rename_symbol` for renames so declarations,
+  overrides and call sites move together.
+- Close the loop after every edit with `fix_imports` (new types), `format_file` on each touched
+  file, `verify_change` with no arguments, `get_diagnostics` for compiler warnings/errors and
+  `run_test` for the tests covering the edit.
+
+The sequence and its completion checks are [Every Java edit](lathe.md#every-java-edit). The server
+needs the generated `.lathe/` directory; setup, sync and result-note handling are in
 [Lathe setup](lathe.md).
 
 **Fallback:** `rg` and `./gradlew spotlessApply` plus the module's compile and test tasks, only when

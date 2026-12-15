@@ -225,8 +225,13 @@ the umbrella `postgres` reference), then the broader one for context.
 
 ### Java edits
 
-- **Every Java edit goes through `lathe`**, a one-line change in one file included: lookup, edit,
-  verify, per [Every Java edit](lathe.md#every-java-edit).
+- **Every Java edit and Java code-intelligence question goes through `lathe`**, a one-line change
+  in one file included: lookup, scope, edit, verify, per
+  [Every Java edit](lathe.md#every-java-edit). Use `outline`, `search_symbols`, `get_definition`,
+  `describe_symbol`, `find_references`, `find_implementations`, `call_hierarchy` and
+  `analyze_change` for symbols and impact, `rename_symbol` for renames, and `fix_imports`,
+  `format_file`, `verify_change`, `get_diagnostics`, `run_test` to close the loop — not `grep` or a
+  full Gradle build for those questions.
 - `format_file` runs the project's own `spotlessApply` on the edited file, so it is what makes the
   change pass `spotlessCheck`; the module's tests still run separately.
 - Compilation runs with `-Xlint:unchecked,deprecation` for every module and its tests, so javac
@@ -607,8 +612,10 @@ all` after a Quarkus bump, and delete this paragraph once the warning is gone.
 ### Definition of done
 
 - [ ] The matching skill was loaded and its output rules were followed.
-- [ ] Every Java edit was looked up and verified through `lathe` (`format_file`, `verify_change`,
-  `rename_symbol` for a rename).
+- [ ] Every Java edit and symbol/impact question used `lathe` (`outline`, `search_symbols`,
+  `get_definition`, `describe_symbol`, `find_references`, `find_implementations`,
+  `call_hierarchy`, `analyze_change`, `rename_symbol`) and closed the loop (`fix_imports`,
+  `format_file`, `verify_change`, `get_diagnostics`, `run_test`).
 - [ ] The change is the smallest one that solves the problem; no unrelated refactors.
 - [ ] User-facing text exists in English, German and French.
 - [ ] Aura tokens and theme variants are used; no Lumo utilities, no hardcoded colours.

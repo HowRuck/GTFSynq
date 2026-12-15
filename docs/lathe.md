@@ -87,7 +87,11 @@ version.
 
 Lathe has no write tool: the edit itself is still made with the editor, and Lathe is the layer that
 decides where the edit belongs and proves it landed. **Every Java edit is bracketed by Lathe**,
-including a one-line change in a single file — not only renames.
+including a one-line change in a single file — not only renames. Use Lathe for all of its
+functionality, not only the post-edit check: every Java symbol/structure question and scoping
+decision goes to `outline`, `search_symbols`, `get_definition`, `describe_symbol`,
+`find_references`, `find_implementations`, `call_hierarchy` and `analyze_change` instead of text
+search or guessing.
 
 1. **Locate before editing.** `outline` the file, or `search_symbols` then `get_definition`, so the
    edit lands on the real declaration rather than a same-named one.
@@ -97,10 +101,11 @@ including a one-line change in a single file — not only renames.
 3. **Edit.** A rename goes through `rename_symbol`, which rewrites the declaration, every override
    and every call site across modules.
 4. **Close the loop.** `fix_imports` when the edit uses new types, `format_file` on every file
-   touched, then `verify_change` with no arguments. It compiles the changed files and their callers
-   in every module, and leads with errors.
+   touched, `verify_change` with no arguments (it compiles the changed files and their callers in
+   every module, and leads with errors), and `get_diagnostics` on a file for compiler
+   warnings/errors.
 5. **Test what the edit touches.** `run_test` replays a test class or method without a reactor
-   build.
+   build. Capture test launches with `.lathe/lathe-sync.sh --tests` when `run_test` reports none.
 
 `grep` answers non-Java questions — a resource string, a file to open. A Java symbol question goes
 to Lathe, which resolves overloads and same-named methods across modules, where text search cannot.

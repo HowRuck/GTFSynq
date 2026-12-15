@@ -20,9 +20,20 @@ its first calls, prerequisites, fallback, tool-name forms and per-client mapping
 - A build, task, dependency, or JDK/Gradle source question → the `gradle` server plus the
   `using-gradle` skill for the workflow; `authoring-gradle-builds` when build files change and
   `advanced-gradle-dependencies` when resolution is the problem.
-- **Every Java edit → `lathe`**, a rename included: look the symbol up before touching it and
-  verify it afterwards. [Every Java edit](docs/lathe.md#every-java-edit) is the sequence; a fresh
-  clone needs `./gradlew latheSync -Plathe.capture.only=true --continue` first.
+- **All Java code intelligence and every Java edit → `lathe`**, a rename included. Do not use
+  `grep` or guess at overloads for Java symbol questions:
+  - orient with `workspace_summary`; inspect structure or locate a symbol with `outline`,
+    `search_symbols`, `get_definition` and `describe_symbol` before editing;
+  - scope a signature, field, override or shared-behaviour change with `analyze_change`,
+    `find_references`, `find_implementations` and `call_hierarchy`;
+  - rename only with `rename_symbol`, which rewrites declarations, overrides and call sites;
+  - after every edit, even a one-line change, run `format_file` on each touched file,
+    `verify_change` with no arguments, and `run_test` on the tests that cover it; use
+    `fix_imports` for newly referenced types and `get_diagnostics` for compiler warnings/errors.
+  [Every Java edit](docs/lathe.md#every-java-edit) is the sequence; a fresh clone needs
+  `./gradlew latheSync -Plathe.capture.only=true --continue` first. If the server cannot start,
+  run the sync; only when `.lathe/` cannot be produced fall back to text search and Gradle, and
+  report the change as unverified by Lathe.
 - A Quarkus app's lifecycle, Dev MCP tools, docs or extension patterns → `quarkus-agent`.
 - A dashboard, panel query, datasource or PromQL check against local Grafana → `grafana`.
 - Container, image, network or volume state → `podman`.
