@@ -60,7 +60,9 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
             new PanelDefinition(
                     "metrics.panel.heap",
                     "metrics.unit.bytes",
-                    "sum by (application) (jvm.memory.used{area=\"heap\"})"));
+                    "sum by (application) (jvm.memory.used{area=\"heap\"})"),
+            new PanelDefinition(
+                    "metrics.panel.rss", "metrics.unit.bytes", "sum by (application) (process.memory.rss)"));
 
     private final MetricsViewModel viewModel;
 
