@@ -2,9 +2,9 @@ package org.example.gtfsynq.ui.component.live;
 
 /// Minimal JSON writing shared by the map elements.
 ///
-/// The UI deliberately keeps a serialiser out of its dependencies: the pushed payloads are a few
-/// arrays of numbers and strings, so quoting them by hand is cheaper than pulling Jackson into the
-/// browser-facing module.
+/// The pushed payloads are a few arrays of numbers and strings, so quoting and rounding them by hand
+/// keeps them compact and avoids building a Jackson tree for tens of thousands of markers. The UI
+/// module does use Jackson for the metrics chart, but this hot path stays allocation-light.
 final class JsonText {
 
     private JsonText() {}

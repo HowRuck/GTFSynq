@@ -1,6 +1,7 @@
 package org.example.gtfsynq.ui.data;
 
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 
 /// One live trip as the console shows it: a table row, and the header of the detail pane that opens
 /// from it.
@@ -12,19 +13,19 @@ import java.time.Instant;
 public record TripRow(
         long tripUpdateId,
         String feedId,
-        String tripId,
-        String tripShortName,
-        String routeId,
-        String routeShortName,
-        String routeLongName,
-        String agencyName,
-        Integer routeType,
-        String startDate,
-        String startTime,
-        Integer currentDelay,
-        Instant lastSeenAt,
-        Instant scheduledStartAt,
-        Instant lastStopAt) {
+        @Nullable String tripId,
+        @Nullable String tripShortName,
+        @Nullable String routeId,
+        @Nullable String routeShortName,
+        @Nullable String routeLongName,
+        @Nullable String agencyName,
+        @Nullable Integer routeType,
+        @Nullable String startDate,
+        @Nullable String startTime,
+        @Nullable Integer currentDelay,
+        @Nullable Instant lastSeenAt,
+        @Nullable Instant scheduledStartAt,
+        @Nullable Instant lastStopAt) {
 
     public TripRow {
         feedId = feedId == null ? "" : feedId;
@@ -38,14 +39,14 @@ public record TripRow(
 
     /// The trip label: the static short name when the feed publishes one, so most feeds fall back to
     /// the id.
-    public String tripName() {
+    public @Nullable String tripName() {
         return tripShortName == null || tripShortName.isBlank() ? tripId : tripShortName;
     }
 
     /// The route label: the static long name, then its short name, then the id. GTFS requires one of
     /// the two names, but a feed may publish only one, and a live trip whose static trip is unknown
     /// has neither.
-    public String routeName() {
+    public @Nullable String routeName() {
         if (routeLongName != null && !routeLongName.isBlank()) {
             return routeLongName;
         }
@@ -59,7 +60,7 @@ public record TripRow(
     ///
     /// The page query returns the trip-level delay, which lags the stop predictions; the detail pane
     /// overlays the newest one so its header and the table agree.
-    public TripRow withCurrentDelay(Integer seconds) {
+    public TripRow withCurrentDelay(@Nullable Integer seconds) {
         return new TripRow(
                 tripUpdateId,
                 feedId,

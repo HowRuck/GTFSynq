@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /// Utility class for formatting GTFS feed data
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -16,7 +17,7 @@ public class GtfsFeedFormatter {
     ///
     /// @param date the date string
     /// @return the parsed LocalDate, or null if the input is null or blank
-    public static LocalDate parseDate(String date) {
+    public static @Nullable LocalDate parseDate(@Nullable String date) {
         if (date == null || date.isBlank()) {
             return null;
         }
@@ -32,7 +33,7 @@ public class GtfsFeedFormatter {
     ///
     /// @param time the time string
     /// @return the parsed LocalTime, or null if the input is null or blank
-    public static Pair<LocalTime, Short> parseTime(String time) {
+    public static @Nullable Pair<LocalTime, Short> parseTime(@Nullable String time) {
         if (time == null || time.isBlank()) {
             return null;
         }
@@ -57,7 +58,7 @@ public class GtfsFeedFormatter {
     ///
     /// @param dateTime the date/time string
     /// @return the parsed Instant, or null if the input is null
-    public static Instant parseDateTime(Long dateTime) {
+    public static @Nullable Instant parseDateTime(@Nullable Long dateTime) {
         return (dateTime == null) ? null : Instant.ofEpochSecond(dateTime);
     }
 
@@ -66,7 +67,7 @@ public class GtfsFeedFormatter {
     /// @param present whether the value is present
     /// @param value   the value to return if present
     /// @return the input string if present, or null if not present
-    public static String nullableString(boolean present, String value) {
+    public static @Nullable String nullableString(boolean present, String value) {
         return present ? value : null;
     }
 
@@ -75,7 +76,7 @@ public class GtfsFeedFormatter {
     /// @param present whether the value is present
     /// @param value   the value to return if present
     /// @return the input integer if present, or null if not present
-    public static Integer nullableInteger(boolean present, int value) {
+    public static @Nullable Integer nullableInteger(boolean present, int value) {
         return present ? value : null;
     }
 
@@ -84,7 +85,7 @@ public class GtfsFeedFormatter {
     /// @param present whether the value is present
     /// @param value   the value to return if present
     /// @return the input LocalDate if present, or null if not present
-    public static LocalDate nullableDate(boolean present, String value) {
+    public static @Nullable LocalDate nullableDate(boolean present, @Nullable String value) {
         return present ? parseDate(value) : null;
     }
 
@@ -93,7 +94,7 @@ public class GtfsFeedFormatter {
     /// @param present whether the value is present
     /// @param value   the value to return if present
     /// @return the input LocalTime if present, or null if not present
-    public static Pair<LocalTime, Short> nullableTime(boolean present, String value) {
+    public static @Nullable Pair<LocalTime, Short> nullableTime(boolean present, @Nullable String value) {
         return present ? parseTime(value) : null;
     }
 
@@ -102,7 +103,7 @@ public class GtfsFeedFormatter {
     /// @param present whether the value is present
     /// @param value   the value to return if present
     /// @return the input Instant if present, or null if not present
-    public static Instant nullableInstant(boolean present, Long value) {
+    public static @Nullable Instant nullableInstant(boolean present, @Nullable Long value) {
         return present ? parseDateTime(value) : null;
     }
 

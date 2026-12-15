@@ -1,6 +1,7 @@
 package org.example.gtfsynq.ui.data;
 
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 
 /// One stop of a trip's schedule with the feed's prediction layered on it.
 ///
@@ -11,19 +12,19 @@ import java.time.Instant;
 /// "the feed did not say".
 public record StopRow(
         int sequence,
-        String stopId,
-        String assignedStopId,
-        String stopName,
+        @Nullable String stopId,
+        @Nullable String assignedStopId,
+        @Nullable String stopName,
         StopEvent arrival,
         StopEvent departure,
         boolean realtime,
         boolean skipped,
-        Double latitude,
-        Double longitude) {
+        @Nullable Double latitude,
+        @Nullable Double longitude) {
 
     /// The id that identifies the stop: the one from the static schedule, or the one the realtime
     /// feed assigned to a stop it added.
-    public String id() {
+    public @Nullable String id() {
         return stopId != null ? stopId : assignedStopId;
     }
 
@@ -33,7 +34,7 @@ public record StopRow(
     }
 
     /// The delay this stop reports, preferring the arrival over the departure.
-    public Integer delay() {
+    public @Nullable Integer delay() {
         return arrival.delay() != null ? arrival.delay() : departure.delay();
     }
 
@@ -43,7 +44,7 @@ public record StopRow(
     ///
     /// The timeline decides which stop the trip has reached from this, and a feed that publishes
     /// only delays still gets a usable order.
-    public Instant bestTime() {
+    public @Nullable Instant bestTime() {
         var predicted = first(arrival.predicted(), departure.predicted());
         if (predicted != null) {
             return predicted;
@@ -55,7 +56,7 @@ public record StopRow(
         return first(arrival.scheduled(), departure.scheduled());
     }
 
-    private static Instant first(Instant before, Instant after) {
+    private static @Nullable Instant first(@Nullable Instant before, @Nullable Instant after) {
         return before != null ? before : after;
     }
 
@@ -63,15 +64,18 @@ public record StopRow(
     ///
     /// Feeds differ in what they publish: some send a predicted instant, some only a delay against
     /// the schedule, some neither, and the row shows whichever of the three it has.
-    public record StopEvent(Instant predicted, Instant scheduled, Integer delay) {
+    public record StopEvent(
+            @Nullable Instant predicted,
+            @Nullable Instant scheduled,
+            @Nullable Integer delay) {
 
         /// The scheduled time moved by the reported delay, or null when one of the two is missing.
-        public Instant shifted() {
+        public @Nullable Instant shifted() {
             return scheduled != null && delay != null ? scheduled.plusSeconds(delay) : null;
         }
 
         /// The time to show for this event: the prediction, the shifted schedule, or the schedule.
-        public Instant time() {
+        public @Nullable Instant time() {
             if (predicted != null) {
                 return predicted;
             }

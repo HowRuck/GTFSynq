@@ -3,9 +3,11 @@ package org.example.gtfsynq.shared.util;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import net.openhft.hashing.LongHashFunction;
+import org.jspecify.annotations.Nullable;
 
 /// Hashing utilities for GTFS FeedEntity objects using XXH3.
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -51,7 +53,7 @@ public final class FeedHashing {
             return this;
         }
 
-        public Encoder putInteger(Integer value) {
+        public Encoder putInteger(@Nullable Integer value) {
             if (value == null) {
                 ensureCapacity(2);
                 buffer[position++] = (byte) 'N';
@@ -64,7 +66,7 @@ public final class FeedHashing {
             return this;
         }
 
-        public Encoder putLongObject(Long value) {
+        public Encoder putLongObject(@Nullable Long value) {
             if (value == null) {
                 ensureCapacity(2);
                 buffer[position++] = (byte) 'N';
@@ -77,7 +79,7 @@ public final class FeedHashing {
             return this;
         }
 
-        public Encoder putString(String value) {
+        public Encoder putString(@Nullable String value) {
             if (value == null) {
                 ensureCapacity(2);
                 buffer[position++] = (byte) 'N';
@@ -95,7 +97,7 @@ public final class FeedHashing {
             return this;
         }
 
-        public Encoder putInstant(java.time.Instant value) {
+        public Encoder putInstant(@Nullable Instant value) {
             if (value == null) {
                 ensureCapacity(2);
                 buffer[position++] = (byte) 'N';

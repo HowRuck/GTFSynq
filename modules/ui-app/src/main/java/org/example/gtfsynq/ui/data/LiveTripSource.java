@@ -1,6 +1,7 @@
 package org.example.gtfsynq.ui.data;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /// What the live trip table needs from the backend: its filter options, its pages, and one trip by
 /// id for the detail pane.
@@ -14,7 +15,7 @@ public interface LiveTripSource {
     List<String> feedIds();
 
     /// The agency names, either every agency or the ones of one feed.
-    List<String> agencyNames(String feedId);
+    List<String> agencyNames(@Nullable String feedId);
 
     /// One page of live trips.
     ///

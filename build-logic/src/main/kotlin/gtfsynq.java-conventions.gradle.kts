@@ -16,6 +16,8 @@ version = "0.0.1-SNAPSHOT"
 dependencies {
     compileOnly(catalog.findLibrary("lombok").get())
     annotationProcessor(catalog.findLibrary("lombok").get())
+    // JSpecify nullness annotations are compile-time only and are not packaged.
+    compileOnly(catalog.findLibrary("jspecify").get())
 }
 
 java {

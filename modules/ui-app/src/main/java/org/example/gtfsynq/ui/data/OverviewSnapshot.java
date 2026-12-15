@@ -3,6 +3,7 @@ package org.example.gtfsynq.ui.data;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /// The landing page's numbers, one value per poll.
 ///
@@ -21,12 +22,33 @@ public record OverviewSnapshot(
         long liveStopTimeUpdates,
         FeedHealth staticHealth,
         FeedHealth realtimeHealth,
-        Instant lastTripUpdateAt,
+        @Nullable Instant lastTripUpdateAt,
         Instant polledAt) {
 
-    public OverviewSnapshot {
-        staticHealth = staticHealth == null ? FeedHealth.NONE : staticHealth;
-        realtimeHealth = realtimeHealth == null ? FeedHealth.NONE : realtimeHealth;
+    /// Accepts absent health buckets and normalises them to {@link FeedHealth#NONE}.
+    public OverviewSnapshot(
+            long staticFeeds,
+            long realtimeFeeds,
+            long routes,
+            long stops,
+            long trips,
+            long liveTripUpdates,
+            long liveStopTimeUpdates,
+            @Nullable FeedHealth staticHealth,
+            @Nullable FeedHealth realtimeHealth,
+            @Nullable Instant lastTripUpdateAt,
+            Instant polledAt) {
+        this.staticFeeds = staticFeeds;
+        this.realtimeFeeds = realtimeFeeds;
+        this.routes = routes;
+        this.stops = stops;
+        this.trips = trips;
+        this.liveTripUpdates = liveTripUpdates;
+        this.liveStopTimeUpdates = liveStopTimeUpdates;
+        this.staticHealth = staticHealth == null ? FeedHealth.NONE : staticHealth;
+        this.realtimeHealth = realtimeHealth == null ? FeedHealth.NONE : realtimeHealth;
+        this.lastTripUpdateAt = lastTripUpdateAt;
+        this.polledAt = polledAt;
     }
 
     /// How long ago the newest trip update arrived, or empty when the backend has never held one.

@@ -1,6 +1,7 @@
 package org.example.gtfsynq.ui.data;
 
 import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 
 /// One live trip at the last stop it has reached, with the labels the map's marker shows.
 ///
@@ -17,12 +18,12 @@ import java.time.Instant;
 public record TripPosition(
         double latitude,
         double longitude,
-        String routeId,
-        String routeShortName,
-        Integer routeType,
-        String tripId,
-        String tripShortName,
-        String stopName,
-        Integer delaySeconds,
-        Instant reachedAt,
+        @Nullable String routeId,
+        @Nullable String routeShortName,
+        @Nullable Integer routeType,
+        @Nullable String tripId,
+        @Nullable String tripShortName,
+        @Nullable String stopName,
+        @Nullable Integer delaySeconds,
+        @Nullable Instant reachedAt,
         long tripUpdateId) {}

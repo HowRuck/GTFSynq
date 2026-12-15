@@ -24,8 +24,6 @@ dependencies {
     compileOnly(libs.microprofile.config.api)
     compileOnly(libs.slf4j.api)
 
-    compileOnly(libs.jspecify)
-
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)

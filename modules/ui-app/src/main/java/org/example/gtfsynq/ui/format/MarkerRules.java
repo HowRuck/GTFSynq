@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.example.gtfsynq.ui.data.TripPosition;
+import org.jspecify.annotations.Nullable;
 
 /// Rules over the live-trip snapshot: how long a snapshot stays trustworthy, and a content
 /// fingerprint that lets an unchanged reply skip the whole marker payload build.
@@ -15,7 +16,7 @@ public final class MarkerRules {
     private MarkerRules() {}
 
     /// Whether markers computed at {@code computedAt} are too old to show at {@code now}.
-    public static boolean isStale(Instant computedAt, Instant now) {
+    public static boolean isStale(@Nullable Instant computedAt, Instant now) {
         return computedAt != null && Duration.between(computedAt, now).compareTo(MAX_MARKER_AGE) > 0;
     }
 

@@ -7,7 +7,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import org.example.gtfsynq.shared.util.FeedHashing;
 import org.example.gtfsynq.shared.util.GtfsFeedFormatter;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /// DTO for a GTFS trip stop time update, including its hash for deduplication.
@@ -33,8 +32,8 @@ import org.jspecify.annotations.Nullable;
 /// @param hash the hash of this stop time update for deduplication
 public record TripStopTimeUpdateDto(
         long tripKey,
-        @NonNull String feedId,
-        @NonNull Instant feedTs,
+        String feedId,
+        Instant feedTs,
         @Nullable Integer stopSequence,
         @Nullable String stopId,
         @Nullable Instant arrivalTime,
@@ -57,8 +56,8 @@ public record TripStopTimeUpdateDto(
     /// that only need the source row, such as existing tests, can use this constructor.
     public TripStopTimeUpdateDto(
             long tripKey,
-            @NonNull String feedId,
-            @NonNull Instant feedTs,
+            String feedId,
+            Instant feedTs,
             @Nullable Integer stopSequence,
             @Nullable String stopId,
             @Nullable Instant arrivalTime,
@@ -178,7 +177,7 @@ public record TripStopTimeUpdateDto(
     ///
     /// @param sequence the sequence to store
     /// @return this instance when the sequence already matches, otherwise a resolved copy
-    public TripStopTimeUpdateDto withStopSequence(@NonNull Integer sequence) {
+    public TripStopTimeUpdateDto withStopSequence(Integer sequence) {
         if (sequence.equals(stopSequence)) {
             return this;
         }
@@ -224,7 +223,7 @@ public record TripStopTimeUpdateDto(
     ///
     /// @param stopId the stop id to store
     /// @return this instance when the stop id already matches, otherwise a resolved copy
-    public TripStopTimeUpdateDto withStopId(@NonNull String stopId) {
+    public TripStopTimeUpdateDto withStopId(String stopId) {
         if (stopId.equals(this.stopId)) {
             return this;
         }
@@ -324,16 +323,16 @@ public record TripStopTimeUpdateDto(
     /// @return The hash
     private static long hashMetaFields(
             String feedId,
-            Integer stopSequence,
-            String stopId,
-            Instant arrivalTime,
-            Integer arrivalDelay,
-            Instant scheduledArrivalTime,
-            Instant departureTime,
-            Integer departureDelay,
-            Instant scheduledDepartureTime,
-            ScheduleRelationship scheduleRelationship,
-            String assignedStopId) {
+            @Nullable Integer stopSequence,
+            @Nullable String stopId,
+            @Nullable Instant arrivalTime,
+            @Nullable Integer arrivalDelay,
+            @Nullable Instant scheduledArrivalTime,
+            @Nullable Instant departureTime,
+            @Nullable Integer departureDelay,
+            @Nullable Instant scheduledDepartureTime,
+            @Nullable ScheduleRelationship scheduleRelationship,
+            @Nullable String assignedStopId) {
         return FeedHashing.encoder()
                 .putInteger(feedId.hashCode())
                 .putInteger(stopSequence)
@@ -360,7 +359,7 @@ public record TripStopTimeUpdateDto(
     /// @param time the predicted arrival or departure time, {@code null} when not published
     /// @param delay the delay for the same event, {@code null} when not published
     /// @return the minute bucket, or {@code null} when the time must not take part in the hash
-    private static Instant timeBucket(Instant time, Integer delay) {
+    private static @Nullable Instant timeBucket(@Nullable Instant time, @Nullable Integer delay) {
         return delay != null || time == null ? null : time.truncatedTo(ChronoUnit.MINUTES);
     }
 }

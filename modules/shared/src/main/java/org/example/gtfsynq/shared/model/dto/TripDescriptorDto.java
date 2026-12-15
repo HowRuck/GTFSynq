@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import org.example.gtfsynq.shared.util.FeedHashing;
 import org.example.gtfsynq.shared.util.GtfsFeedFormatter;
+import org.jspecify.annotations.Nullable;
 
 /// DTO for a GTFS trip descriptor, including its hash for deduplication.
 ///
@@ -25,16 +26,16 @@ public record TripDescriptorDto(
         String entityId,
         String feedId,
         Instant feedTs,
-        String tripId,
-        String routeId,
-        Integer directionId,
-        LocalDate startDate,
-        LocalTime startTime,
-        Short startTimeOverflowDays,
+        @Nullable String tripId,
+        @Nullable String routeId,
+        @Nullable Integer directionId,
+        @Nullable LocalDate startDate,
+        @Nullable LocalTime startTime,
+        @Nullable Short startTimeOverflowDays,
         long hash) {
     /// Creates a TripDescriptorDto from a TripDescriptor entity
-    public static TripDescriptorDto fromEntity(
-            TripDescriptor tripDescriptor, String feedId, String entityId, Instant feedTs) {
+    public static @Nullable TripDescriptorDto fromEntity(
+            @Nullable TripDescriptor tripDescriptor, String feedId, String entityId, Instant feedTs) {
         if (tripDescriptor == null) return null;
 
         var hash = FeedHashing.hashBytes(tripDescriptor.toByteArray());

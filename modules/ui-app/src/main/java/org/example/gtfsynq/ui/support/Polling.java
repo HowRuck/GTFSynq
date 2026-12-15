@@ -5,6 +5,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.function.SerializableConsumer;
 import com.vaadin.flow.shared.Registration;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 
 /// Keeps a view refreshed while it is attached.
 ///
@@ -41,7 +42,7 @@ public final class Polling {
             Component owner, int intervalMillis, SerializableConsumer<UI> onAttach, SerializableConsumer<UI> onPoll) {
         // The registration belongs to the UI, which outlives the owner: it is made on attach and
         // dropped on detach, so each round trip through the layout starts from a clean UI.
-        var pollListener = new AtomicReference<Registration>();
+        var pollListener = new AtomicReference<@Nullable Registration>();
         owner.addAttachListener(event -> {
             var ui = event.getUI();
             ui.setPollInterval(intervalMillis);

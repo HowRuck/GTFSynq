@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import org.example.gtfsynq.ui.data.StopRow.StopEvent;
+import org.jspecify.annotations.Nullable;
 
 /// Presentation helpers shared by the table columns and the stat cards.
 public final class UiFormat {
@@ -52,7 +53,7 @@ public final class UiFormat {
         return details.getZoneId();
     }
 
-    public static String dateTime(Timestamp value) {
+    public static String dateTime(@Nullable Timestamp value) {
         if (!isSet(value)) {
             return NOT_AVAILABLE;
         }
@@ -61,7 +62,7 @@ public final class UiFormat {
 
     /// Date and time for an instant the console already holds as a value, in the display zone; a
     /// missing instant reads as "n/a".
-    public static String dateTime(Instant value) {
+    public static String dateTime(@Nullable Instant value) {
         if (value == null) {
             return NOT_AVAILABLE;
         }
@@ -69,7 +70,7 @@ public final class UiFormat {
     }
 
     /// Time of day for an instant; stop times share the service date and do not repeat it.
-    public static String time(Instant value) {
+    public static String time(@Nullable Instant value) {
         if (value == null) {
             return NOT_AVAILABLE;
         }
@@ -88,7 +89,7 @@ public final class UiFormat {
     }
 
     /// Delay formatted as {@code +minutes:seconds}; the sign shows early and late events.
-    public static String delay(Integer seconds) {
+    public static String delay(@Nullable Integer seconds) {
         if (seconds == null) {
             return NOT_AVAILABLE;
         }
@@ -96,7 +97,7 @@ public final class UiFormat {
         return String.format(Locale.ROOT, "%s%d:%02d", seconds < 0 ? "-" : "+", absolute / 60, absolute % 60);
     }
 
-    private static boolean isSet(Timestamp value) {
+    private static boolean isSet(@Nullable Timestamp value) {
         return value != null && !(value.getSeconds() == 0 && value.getNanos() == 0);
     }
 
@@ -104,12 +105,12 @@ public final class UiFormat {
         return Instant.ofEpochSecond(value.getSeconds(), value.getNanos());
     }
 
-    public static String text(String value) {
+    public static String text(@Nullable String value) {
         return value == null || value.isBlank() ? NOT_AVAILABLE : value;
     }
 
     /// GTFS times may exceed 24:00:00, so only the first 8 characters are shown.
-    public static String time(String value) {
+    public static String time(@Nullable String value) {
         if (value == null || value.isBlank()) {
             return NOT_AVAILABLE;
         }
@@ -127,7 +128,7 @@ public final class UiFormat {
                 + BYTE_UNITS[unit];
     }
 
-    public static String shortHash(String value) {
+    public static String shortHash(@Nullable String value) {
         return value == null || value.isBlank()
                 ? NOT_AVAILABLE
                 : value.substring(0, Math.min(12, value.length())) + "…";
@@ -135,7 +136,7 @@ public final class UiFormat {
 
     /// Shortens an identifier to {@link #MAX_ID_LENGTH} characters so one long id cannot widen its
     /// column, marking the cut with an ellipsis. Callers keep the full value in the cell tooltip.
-    public static String elideId(String value) {
+    public static String elideId(@Nullable String value) {
         return elide(value, MAX_ID_LENGTH);
     }
 
@@ -144,7 +145,7 @@ public final class UiFormat {
     /// @param value text to shorten
     /// @param maxLength longest acceptable value, at least 2
     /// @return the value unchanged when short enough, otherwise its head plus {@code …}
-    public static String elide(String value, int maxLength) {
+    public static String elide(@Nullable String value, int maxLength) {
         if (value == null || value.isBlank()) {
             return NOT_AVAILABLE;
         }

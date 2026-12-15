@@ -202,12 +202,13 @@ the umbrella `postgres` reference), then the broader one for context.
   `TripRows`, `StopRows` and `MarkerSnapshots`, which are the only places that read protobuf
   presence flags, so a schema change stops there and no test needs a protobuf builder. `ui.data`
   must stay plain: no Vaadin, no gRPC, no `..shared.protocol..`.
-- `ui.viewmodel` is annotated `@NullMarked` (jspecify, `compileOnly`, so nothing is packaged): a
-  nullable return or parameter there is annotated `@Nullable`, and reading a signal's value is
-  then a use of a present value. That is what lets `mapLock.map(MapLock::locked)` and
-  `states.get(index)` be written without a null guard — Vaadin's
-  `Signal<T extends @Nullable Object>` leaves the nullness of `get()` to the caller, so in an
-  unannotated package the analyser has to assume the value may be absent.
+- `ui.viewmodel`, `ui.data`, `ui.format`, `ui.support`, and the shared `model.dto` and `util`
+  packages are annotated `@NullMarked` (jspecify, `compileOnly` via the Java conventions, so
+  nothing is packaged): a nullable return, parameter or field there is annotated `@Nullable`, and
+  reading a signal's value is then a use of a present value. That is what lets
+  `mapLock.map(MapLock::locked)` and `states.get(index)` be written without a null guard —
+  Vaadin's `Signal<T extends @Nullable Object>` leaves the nullness of `get()` to the caller, so
+  in an unannotated package the analyser has to assume the value may be absent.
 - A view that refreshes on a timer says so with `ui.support.Polling.whileAttached`: it sets the
   UI's poll interval on attach, runs the view's task on attach and at every poll, and clears the
   interval and the listener on detach. A poll interval belongs to the UI, so a view that sets one

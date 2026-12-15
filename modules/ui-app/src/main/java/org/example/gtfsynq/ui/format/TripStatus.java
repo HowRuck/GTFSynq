@@ -3,6 +3,7 @@ package org.example.gtfsynq.ui.format;
 import java.time.Duration;
 import java.time.Instant;
 import org.example.gtfsynq.ui.data.TripRow;
+import org.jspecify.annotations.Nullable;
 
 /// Where a live trip is in its run, derived from the scheduled start, the scheduled final stop and
 /// the time the feed last reported it.
@@ -21,9 +22,9 @@ public enum TripStatus {
     public static final Duration STALE_AFTER = Duration.ofMinutes(5);
 
     private final String labelKey;
-    private final String titleKey;
+    private final @Nullable String titleKey;
 
-    TripStatus(String labelKey, String titleKey) {
+    TripStatus(String labelKey, @Nullable String titleKey) {
         this.labelKey = labelKey;
         this.titleKey = titleKey;
     }
@@ -34,7 +35,7 @@ public enum TripStatus {
     }
 
     /// Translation key of the explanation shown on hover, or {@code null} when none is needed.
-    public String titleKey() {
+    public @Nullable String titleKey() {
         return titleKey;
     }
 
