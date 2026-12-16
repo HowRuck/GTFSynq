@@ -50,6 +50,10 @@ public class TripUpdateRepository {
             feed_ts = EXCLUDED.feed_ts
         """;
 
+    /// History append. The NOT EXISTS pre-filter keeps re-delivered or unchanged stop-time rows
+    /// out of the WAL entirely: a plain INSERT ... ON CONFLICT DO NOTHING still WAL-logs the tuple
+    /// speculatively before the conflict is detected, and this hypertable is the largest WAL
+    /// contributor. ON CONFLICT stays as a backstop against concurrent writers.
     private static final String APPEND_STOP_TIME_UPDATES_SQL = """
         INSERT INTO rt_stop_time_updates_ht (
             trip_update_id,
@@ -70,7 +74,12 @@ public class TripUpdateRepository {
             effective_departure_time,
             effective_arrival_delay,
             effective_departure_delay
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (
+            SELECT 1 FROM rt_stop_time_updates_ht
+            WHERE trip_update_id = ? AND feed_ts = ? AND stop_sequence = ?
+        )
         ON CONFLICT (trip_update_id, feed_ts, stop_sequence) DO NOTHING
         """;
 
@@ -322,7 +331,7 @@ public class TripUpdateRepository {
                     connection,
                     APPEND_STOP_TIME_UPDATES_SQL,
                     rows.historyStopTimes(),
-                    this::bindStopTimeUpdateParameters);
+                    this::bindHistoryStopTimeUpdateParameters);
             var stopTimesNanos = System.nanoTime() - start;
 
             start = System.nanoTime();
@@ -584,6 +593,16 @@ public class TripUpdateRepository {
                 16, update.effectiveDepartureTime() == null ? null : Timestamp.from(update.effectiveDepartureTime()));
         setNullableInteger(preparedStatement, 17, update.effectiveArrivalDelay());
         setNullableInteger(preparedStatement, 18, update.effectiveDepartureDelay());
+    }
+
+    /// Binder for {@link #APPEND_STOP_TIME_UPDATES_SQL}: the 18 insert values, then the three
+    /// probe values of the NOT EXISTS filter against the history hypertable.
+    private void bindHistoryStopTimeUpdateParameters(PreparedStatement preparedStatement, TripStopTimeUpdateDto update)
+            throws SQLException {
+        bindStopTimeUpdateParameters(preparedStatement, update);
+        preparedStatement.setLong(19, update.tripKey());
+        preparedStatement.setTimestamp(20, Timestamp.from(update.feedTs()));
+        setNullableInteger(preparedStatement, 21, update.stopSequence());
     }
 
     private void setNullableInteger(PreparedStatement ps, int index, Integer value) throws SQLException {
