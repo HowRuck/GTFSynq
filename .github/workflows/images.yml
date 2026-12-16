@@ -10,7 +10,6 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - "gradle/**"
-      - "docker/native-builder/**"
       - ".github/workflows/images.yml"
   workflow_dispatch:
 
@@ -55,7 +54,6 @@ jobs:
               - 'settings.gradle.kts'
               - 'gradle.properties'
               - 'gradle/**'
-              - 'docker/native-builder/**'
             ingest-app:
               - 'modules/ingest-app/**'
               - 'modules/shared/**'
@@ -64,7 +62,6 @@ jobs:
               - 'settings.gradle.kts'
               - 'gradle.properties'
               - 'gradle/**'
-              - 'docker/native-builder/**'
             store-app:
               - 'modules/store-app/**'
               - 'modules/shared/**'
@@ -73,7 +70,6 @@ jobs:
               - 'settings.gradle.kts'
               - 'gradle.properties'
               - 'gradle/**'
-              - 'docker/native-builder/**'
             ui-app:
               - 'modules/ui-app/**'
               - 'modules/shared/**'
@@ -82,38 +78,15 @@ jobs:
               - 'settings.gradle.kts'
               - 'gradle.properties'
               - 'gradle/**'
-              - 'docker/native-builder/**'
 
       - name: select-all-apps
         id: select-all-apps
         if: github.event_name == 'workflow_dispatch'
         run: echo 'apps=["api-app","ingest-app","store-app","ui-app"]' >> "$GITHUB_OUTPUT"
 
-  build-native-builder-image:
-    name: build-native-builder-image
-    runs-on: avrea-ubuntu-26.04-4-vcpu-8gb
-    steps:
-      - name: checkout
-        uses: actions/checkout@v7
-
-      - name: log-in-to-github-container-registry
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: build-and-push-native-builder-image
-        # Thin Oracle GraalVM derivative with Quarkus's /project working directory.
-        run: |
-          docker build --pull -f docker/native-builder/Dockerfile -t ghcr.io/howruck/gtfsynq-native-builder:25 .
-          docker push ghcr.io/howruck/gtfsynq-native-builder:25
-
   build-push:
     name: build-push
-    needs:
-      - detect-changes
-      - build-native-builder-image
+    needs: detect-changes
     # An empty matrix is an error, so skip the job when nothing matched.
     if: needs.detect-changes.outputs.apps != '[]'
     runs-on: avrea-ubuntu-26.04-4-vcpu-8gb
@@ -171,16 +144,14 @@ jobs:
         run: ./gradlew :${{ matrix.app }}:imageBuild -Dquarkus.container-image.push=true
 
       - name: build-and-push-native-image
-        # Native compilation happens in the Oracle GraalVM builder container
-        # configured in the app's application.yaml (G1 GC), then Jib packages
-        # the executable without a daemon. quarkus.package.jar.enabled=false is
-        # mandatory: the Gradle plugin cannot emit a JAR and a native binary in
-        # the same build.
+        # Native compilation happens in the GraalVM builder container (Docker is
+        # available on the runner), then Jib packages the executable without a
+        # daemon. quarkus.package.jar.enabled=false is mandatory: the Gradle
+        # plugin cannot emit a JAR and a native binary in the same build.
         run: >
           ./gradlew :${{ matrix.app }}:imageBuild
           -Dquarkus.container-image.push=true
           -Dquarkus.container-image.name=gtfsynq-${{ matrix.app }}-native
           -Dquarkus.native.enabled=true
           -Dquarkus.native.container-build=true
-          -Dquarkus.native.builder-image.pull=always
           -Dquarkus.package.jar.enabled=false

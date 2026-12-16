@@ -48,7 +48,7 @@ It is built with **Gradle**, runs on **Java 25**, and is designed to work with *
 | Serialization | Protobuf 4 | GTFS-RT message encoding |
 | Monitoring | SmallRye Health + OpenTelemetry (OTLP) | Health, metrics, logs and traces |
 | Images | Quarkus container-image Jib | Container image build (no Dockerfile) |
-| Native image | Oracle GraalVM 25 (G1 GC) | Ahead-of-time compiled native executables |
+| Native image | GraalVM / Mandrel 25 | Ahead-of-time compiled native executables |
 
 ## Prerequisites
 
@@ -842,41 +842,8 @@ in each app's `application.yaml` and can be overridden on the command line, e.g.
 
 ### GraalVM native images
 
-Quarkus builds native executables out of the box. Native builds use **Oracle
-GraalVM 25** with the G1 garbage collector, configured per app in
-`application.yaml`:
-
-```yaml
-quarkus:
-  native:
-    builder-image: ghcr.io/howruck/gtfsynq-native-builder:25
-    additional-build-args: "--gc=G1"
-```
-
-G1 is only available in Oracle GraalVM, not in Mandrel or GraalVM Community
-Edition, and `--gc=G1` is a build-time flag: changing the GC requires rebuilding
-the native executables. Quarkus's default builder image is Mandrel, so the
-container build uses `docker/native-builder/Dockerfile`, a thin derivative of
-Oracle's `native-image:25i6` image that adds the `/project` working directory
-Quarkus expects. The `25i6` train is required because Oracle GraalVM 25.0.x
-lacks the public bootstrap API Quarkus 4 uses
-(quarkusio/quarkus#58350). The image is published to
-`ghcr.io/howruck/gtfsynq-native-builder:25` by the `images` workflow and
-`scripts/build-and-push-images.sh`. Local builds reuse the locally built or
-previously pulled image (`quarkus.native.builder-image.pull=missing` in
-`gradle.properties`); the workflow always pulls the freshly pushed image. To
-build it locally before pushing changes to the image:
-
-```bash
-docker build -f docker/native-builder/Dockerfile \
-  -t ghcr.io/howruck/gtfsynq-native-builder:25 .
-```
-
-Oracle GraalVM is distributed under the GraalVM Free Terms and Conditions,
-unlike Mandrel/CE.
-
-For a local (non-container) binary you need Oracle GraalVM 25 on `PATH` (a
-version with the public bootstrap API, not Oracle GraalVM 25.0.x):
+Quarkus builds native executables out of the box. For a local (non-container)
+binary you need GraalVM (or Mandrel) 25 on `PATH`:
 
 ```bash
 ./gradlew :api-app:build -Dnative
@@ -893,17 +860,15 @@ required, ~8 GB RAM recommended, first build takes 5-15 min per service):
 `quarkus.package.jar.enabled=false` is required: the Quarkus Gradle plugin cannot
 emit a JAR and a native binary in the same build.
 
-`ingest-app` and `store-app` also pass the shared-arena flag their off-heap
-state store requires via `quarkus.native.additional-build-args` in
-`application.yaml`:
-`--gc=G1,-H:+UnlockExperimentalVMOptions,-H:+SharedArenaSupport`
+`ingest-app` and `store-app` pass the shared-arena flag their off-heap state store
+requires via `quarkus.native.additional-build-args` in `application.yaml`:
+`-H:+UnlockExperimentalVMOptions -H:+SharedArenaSupport`
 (`OffHeapLongTable` uses `Arena.ofShared()`, which GraalVM disables by default).
 
 The Vaadin console (`ui-app`) is native-capable too: Vaadin's Quarkus extension
 ships the native-image build steps (Atmosphere/websocket patches, reflection and
 resource registrations) and embeds the production frontend bundle, so it needs no
-extra native-image flags beyond the shared G1 setting. The build renders the PWA icon
-set into
+extra flags or GraalVM configuration. The build renders the PWA icon set into
 `META-INF/VAADIN/webapp/pwa-icons` (`TaskGeneratePWAIcons`), so a native image
 serves those PNGs instead of running the AWT-based icon generator at startup.
 
