@@ -272,6 +272,21 @@ services:
             POSTGRES_DB: ${POSTGRES_DB:-gtfsynq}
         volumes:
             - timescaledb-data:/var/lib/postgresql
+        # Checkpoint tuning: the realtime sink appends to the history hypertable at a sustained
+        # ~2 MB/s of WAL, which under default settings (checkpoint_timeout=5min, max_wal_size=1GB)
+        # fired a WAL-triggered checkpoint every ~3 minutes, each writing 500+ MB and saturating
+        # the disk for 1-4 minutes. Larger WAL headroom plus a longer timeout spreads the same
+        # flush work over more time; wal_compression shrinks the full-page images that dominate
+        # WAL right after each checkpoint.
+        command:
+            - -c
+            - max_wal_size=4GB
+            - -c
+            - checkpoint_timeout=15min
+            - -c
+            - checkpoint_completion_target=0.9
+            - -c
+            - wal_compression=on
         # /dev/shm defaults to 64 MB in a container, and one parallel query fills it:
         # max_parallel_workers_per_gather (4) x work_mem (~15 MB) is ~62 MB of hash table held in
         # POSIX shared memory, so the query fails with "could not resize shared memory segment ...
