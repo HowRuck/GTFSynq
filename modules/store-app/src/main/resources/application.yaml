@@ -137,6 +137,13 @@ mp:
         # Records are acknowledged per batch as soon as they are buffered, so this is headroom above
         # one poll; the buffer caps bound what the app retains in memory.
         max-inflight-messages: 4000
+        # Stall detector for this channel: a record stuck in processing (e.g. accept() blocked on a
+        # full buffer because the DB flush is hung) fails the channel instead of blocking it forever
+        # with nothing logged. 5 minutes is far above normal per-record processing, which is just a
+        # parse and a buffer add.
+        throttled:
+          unprocessed-record-max-age:
+            ms: 300000
       # Static feed revisions are validated before they are written; the group is separate from the
       # realtime consumer so a rebalance in one path cannot stall the other.
       gtfs-static-feeds:
