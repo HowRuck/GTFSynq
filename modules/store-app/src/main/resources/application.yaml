@@ -27,6 +27,16 @@ quarkus:
     # Connection pool metrics (agroal_*) for the Grafana dashboards.
     metrics:
       enabled: true
+    # Separate tiny pool for feed poll state upserts, so a long-running static-feed
+    # transaction (multi-minute COPY on the main pool) can never starve the poll-state
+    # writes that the Feeds view's last_polled_at depends on.
+    "feed-poll-state":
+      db-kind: postgresql
+      username: postgres
+      password: ${QUARKUS_DATASOURCE_PASSWORD}
+      jdbc:
+        url: jdbc:postgresql://localhost:5432/gtfsynq
+        max-size: 2
 
   # ---- Object storage ------------------------------------------------------
   # Path-style access is required by local S3-compatible services (see ingest-app).
@@ -153,6 +163,8 @@ mp:
           unprocessed-record-max-age:
             ms: 1800000
       # Poll outcomes of GTFS-RT feeds (validators and status), shown beside the static feeds.
+      # The watchdog fails a genuinely stuck record (e.g. a DB stall) instead of letting the
+      # channel block forever, which used to freeze last_polled_at for every feed at once.
       gtfs-feed-polls:
         connector: smallrye-kafka
         topic: gtfs-feed-polls
@@ -165,6 +177,9 @@ mp:
           deserializer: org.apache.kafka.common.serialization.StringDeserializer
         value:
           deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+        throttled:
+          unprocessed-record-max-age:
+            ms: 300000
 
 gtfsynq:
   # ---- Static archive storage (read path) ----------------------------------

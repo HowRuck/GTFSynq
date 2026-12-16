@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import javax.sql.DataSource;
-import lombok.RequiredArgsConstructor;
 import org.example.gtfsynq.shared.protocol.FeedPolled;
 import org.example.gtfsynq.shared.protocol.PollStatus;
 
@@ -15,7 +14,6 @@ import org.example.gtfsynq.shared.protocol.PollStatus;
 /// keeps the last known ones and only moves the status and poll time. An older event never
 /// overwrites a newer row.
 @ApplicationScoped
-@RequiredArgsConstructor
 public class FeedPollStateRepository {
 
     private static final String UPSERT_SQL = """
@@ -36,6 +34,12 @@ public class FeedPollStateRepository {
         """;
 
     private final DataSource dataSource;
+
+    /// Uses the dedicated small "feed-poll-state" pool so a long-running static-feed transaction
+    /// on the main pool cannot starve the poll-state upserts.
+    public FeedPollStateRepository(@io.quarkus.agroal.DataSource("feed-poll-state") DataSource dataSource) {
+        this.dataSource = dataSource;
+    }
 
     /// Records the outcome of a poll.
     ///
