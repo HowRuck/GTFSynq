@@ -15,15 +15,19 @@ quarkus:
     db-kind: postgresql
     username: postgres
     jdbc:
-      url: jdbc:postgresql://localhost:5432/gtfsynq?reWriteBatchedInserts=true
+      # socketTimeout bounds a read on a dead connection (PG default is infinite, which let a
+      # hung flush hold the sink's flushLock forever); statement_timeout bounds any single statement
+      # server-side. A flush that hits either fails and is retried on the next tick instead of
+      # wedging the channel.
+      url: jdbc:postgresql://localhost:5432/gtfsynq?reWriteBatchedInserts=true&socketTimeout=30&tcpKeepAlive=true
       max-size: 10
       # Flyway runs a whole migration script inside one transaction, so a heavy
       # CREATE INDEX can outlive the server's idle-in-transaction timeout and be
       # killed mid-build (every statement then rolls back). Lift that guard for
       # this app's sessions and give index builds room to sort in memory instead
-      # of spilling to disk.
+      # of spilling to disk. statement_timeout caps any single statement at 60s.
       additional-jdbc-properties:
-        options: "-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB"
+        options: "-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB -c statement_timeout=60000"
     # Connection pool metrics (agroal_*) for the Grafana dashboards.
     metrics:
       enabled: true
@@ -35,7 +39,7 @@ quarkus:
       username: postgres
       password: ${QUARKUS_DATASOURCE_PASSWORD}
       jdbc:
-        url: jdbc:postgresql://localhost:5432/gtfsynq
+        url: jdbc:postgresql://localhost:5432/gtfsynq?socketTimeout=30&tcpKeepAlive=true
         max-size: 2
 
   # ---- Object storage ------------------------------------------------------
