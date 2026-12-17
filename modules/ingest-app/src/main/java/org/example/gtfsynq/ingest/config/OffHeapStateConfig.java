@@ -16,9 +16,10 @@ import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
 /// actually use the store pay for it, and so the shared module stays framework-free.
 ///
 /// The store is constructed eagerly, bound to the Micrometer registry when one is present,
-/// and then initialised. The five scheduled tasks that refresh the cached minute, auto-tune
-/// the table, print the load percentage, purge retired arenas and write the state dump all
-/// live here because the shared classes carry no scheduling annotations of their own.
+/// and then initialised. The minute maintenance task that refreshes the cached minute,
+/// auto-tunes the table, purges retired arenas and writes the state dump lives here because
+/// the shared classes carry no scheduling annotations of their own. The load ratio is
+/// exported as the {@code offheap.store.load.ratio} gauge, so nothing is printed.
 @Singleton
 public class OffHeapStateConfig {
 
@@ -28,7 +29,7 @@ public class OffHeapStateConfig {
 
     @Inject
     public OffHeapStateConfig(
-            @ConfigProperty(name = "state.save.path", defaultValue = "state_dump.bin") String path,
+            @ConfigProperty(name = "gtfsynq.state.save-path", defaultValue = "state_dump.bin") String path,
             Instance<MeterRegistry> registry) {
         this.scribe = new OffHeapFileScribe(path);
         this.table = new OffHeapLongTable(scribe);
@@ -59,33 +60,13 @@ public class OffHeapStateConfig {
         return store;
     }
 
-    /// Refreshes the cached current minute.
+    /// Minute maintenance: refresh the cached minute, run the resize scan, free arenas retired
+    /// at least a minute ago and write the periodic state dump through the scribe.
     @Scheduled(every = "60s")
-    public void tickMinute() {
+    public void minuteMaintenance() {
         store.tickMinute();
-    }
-
-    /// Runs the periodic maintenance resize scan.
-    @Scheduled(every = "60s")
-    public void autoTune() {
         store.autoTune();
-    }
-
-    /// Logs the current store load percentage.
-    @Scheduled(every = "60s")
-    public void printLoadPercentage() {
-        store.printLoadPercentage();
-    }
-
-    /// Frees arenas that were retired at least a minute ago.
-    @Scheduled(every = "60s")
-    public void purgeRetiredArenas() {
         table.purgeRetiredArenas();
-    }
-
-    /// Writes the periodic state dump through the scribe.
-    @Scheduled(every = "60s")
-    public void backup() {
         table.backup();
     }
 }

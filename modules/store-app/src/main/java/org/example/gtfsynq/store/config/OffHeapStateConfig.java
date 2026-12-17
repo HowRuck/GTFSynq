@@ -24,7 +24,7 @@ public class OffHeapStateConfig {
 
     @Inject
     public OffHeapStateConfig(
-            @ConfigProperty(name = "state.save.path", defaultValue = "state_dump.bin") String path,
+            @ConfigProperty(name = "gtfsynq.state.save-path", defaultValue = "state_dump.bin") String path,
             Instance<MeterRegistry> registry) {
         this.offHeapFileScribe = new OffHeapFileScribe(path);
         this.offHeapLongTable = new OffHeapLongTable(offHeapFileScribe);
@@ -62,28 +62,14 @@ public class OffHeapStateConfig {
         table.close();
     }
 
+    /// Minute maintenance of the off-heap dedup store: refresh the cached minute, auto-tune the
+    /// table, purge retired arenas and write the state dump. The load ratio is already exported
+    /// as the {@code offheap.store.load.ratio} gauge, so nothing is printed here.
     @Scheduled(every = "60s")
-    void tickMinute() {
+    void minuteMaintenance() {
         offHeapHashStore.tickMinute();
-    }
-
-    @Scheduled(every = "60s")
-    void autoTune() {
         offHeapHashStore.autoTune();
-    }
-
-    @Scheduled(every = "60s")
-    void printLoadPercentage() {
-        offHeapHashStore.printLoadPercentage();
-    }
-
-    @Scheduled(every = "60s")
-    void purgeRetiredArenas() {
         offHeapLongTable.purgeRetiredArenas();
-    }
-
-    @Scheduled(every = "60s")
-    void backup() {
         offHeapLongTable.backup();
     }
 }

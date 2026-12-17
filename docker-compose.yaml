@@ -99,7 +99,7 @@ services:
         environment:
             QUARKUS_HTTP_PORT: 8081
             KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-            STATE_SAVE_PATH: /app/data/state_dump.bin
+            GTFSYNQ_STATE_SAVE_PATH: /app/data/state_dump.bin
             GTFSYNQ_STORAGE_S3_ENDPOINT: http://s3:7070
             GTFSYNQ_STORAGE_S3_REGION: ${S3_REGION:-us-east-1}
             GTFSYNQ_STORAGE_S3_BUCKET: ${GTFSYNQ_STORAGE_S3_BUCKET:-gtfsynq-static}
@@ -149,7 +149,7 @@ services:
             QUARKUS_DATASOURCE_FEED_POLL_STATE_JDBC_URL: jdbc:postgresql://timescaledb:5432/gtfsynq
             QUARKUS_DATASOURCE_FEED_POLL_STATE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.template)}
             KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-            STATE_SAVE_PATH: /app/data/state_dump.bin
+            GTFSYNQ_STATE_SAVE_PATH: /app/data/state_dump.bin
             # Reads stored static archives back for validation (same contract as ingest-app).
             GTFSYNQ_STORAGE_S3_ENDPOINT: http://s3:7070
             GTFSYNQ_STORAGE_S3_REGION: ${S3_REGION:-us-east-1}

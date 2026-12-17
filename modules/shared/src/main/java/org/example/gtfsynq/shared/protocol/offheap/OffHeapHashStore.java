@@ -307,11 +307,4 @@ public class OffHeapHashStore implements AutoCloseable {
     public void tickMinute() {
         currentMinute = (int) (System.currentTimeMillis() / 60000);
     }
-
-    public void printLoadPercentage() {
-        var occupied = size.get();
-        var capacity = binTable.capacity();
-        var loadPercentage = ((double) occupied / capacity) * 100;
-        log.info("[OffHeapHashStore] Load: {}% ({}/{})", "%.2f".formatted(loadPercentage), occupied, capacity);
-    }
 }
