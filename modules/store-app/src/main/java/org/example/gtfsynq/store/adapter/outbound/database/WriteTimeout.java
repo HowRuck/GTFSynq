@@ -25,6 +25,9 @@ final class WriteTimeout implements AutoCloseable {
 
     private static final Executor DIRECT = Runnable::run;
 
+    /// PostgreSQL SQL state for a statement cancelled at its query timeout (query_canceled).
+    private static final String QUERY_CANCELED_SQL_STATE = "57014";
+
     /// A budget that applies no bounds, for repository methods outside the sink write path.
     static final WriteTimeout UNBOUNDED = new WriteTimeout();
 
@@ -73,7 +76,7 @@ final class WriteTimeout implements AutoCloseable {
         }
         var remaining = remainingMillis();
         if (remaining <= 0) {
-            throw new SQLTimeoutException("Realtime database write exceeded its time budget", "57014");
+            throw new SQLTimeoutException("Realtime database write exceeded its time budget", QUERY_CANCELED_SQL_STATE);
         }
         connection.setNetworkTimeout(DIRECT, clampToInt(remaining));
         statement.setQueryTimeout(clampToInt((remaining + 999) / 1000));

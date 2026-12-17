@@ -44,6 +44,9 @@ public class GtfsTripUpdateSink {
 
     private static final Duration RETRY_BACKOFF = Duration.ofSeconds(1);
 
+    /// PostgreSQL SQL state for a statement cancelled at its query timeout (query_canceled).
+    private static final String QUERY_CANCELED_SQL_STATE = "57014";
+
     private final TripUpdateRepository tripUpdateRepository;
     private final TripUpdateBatchMapper batchMapper;
 
@@ -265,7 +268,7 @@ public class GtfsTripUpdateSink {
     /// alone exceeds the budget falls through to the requeue path above.
     private void handleFailure(List<TripUpdateDto> batch, RuntimeException failure) {
         if (isTimeout(failure) && batch.size() > 1) {
-            retryHalves(batch, failure);
+            retryHalves(batch);
             return;
         }
         if (!isRejectedByDatabase(failure)) {
@@ -303,7 +306,7 @@ public class GtfsTripUpdateSink {
     /// the next flush. Nothing is rethrown from here - the updates that could be written are
     /// written, and whatever could not sits requeued at the head of the buffer for the next
     /// flush instead of failing this one.
-    private void retryHalves(List<TripUpdateDto> batch, RuntimeException failure) {
+    private void retryHalves(List<TripUpdateDto> batch) {
         var mid = batch.size() / 2;
         var halves = List.of(batch.subList(0, mid), batch.subList(mid, batch.size()));
         RuntimeException firstFailure = null;
@@ -316,8 +319,9 @@ public class GtfsTripUpdateSink {
                 }
                 try {
                     handleFailure(half, e);
-                } catch (RuntimeException _) {
+                } catch (RuntimeException requeued) {
                     // Requeued for the next flush; the other half still gets its chance.
+                    log.debug("A half of a timed-out write was requeued for the next flush", requeued);
                 }
             }
         }
@@ -326,7 +330,7 @@ public class GtfsTripUpdateSink {
                 "Write of {} updates exceeded its time budget; retried as halves of {} and {} updates",
                 batch.size(),
                 halves.getFirst().size(),
-                halves.get(1).size(),
+                halves.getLast().size(),
                 firstFailure);
     }
 
@@ -348,15 +352,18 @@ public class GtfsTripUpdateSink {
     }
 
     /// Whether the failure is the write exceeding its time budget: the driver cancelling a
-    /// running statement at the query timeout (SQL state 57014) or the budget expiring before
-    /// a statement could start ({@link SQLTimeoutException}).
+    /// running statement at the query timeout ({@link #QUERY_CANCELED_SQL_STATE}) or the budget
+    /// expiring before a statement could start ({@link SQLTimeoutException}), walked through
+    /// cause and next-exception chains like {@link #isRejectedByDatabase} does.
     private static boolean isTimeout(Throwable failure) {
         for (var cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLTimeoutException) {
-                return true;
-            }
-            if (cause instanceof SQLException sql && "57014".equals(sql.getSQLState())) {
-                return true;
+            if (cause instanceof SQLException sql) {
+                for (var current = sql; current != null; current = current.getNextException()) {
+                    if (current instanceof SQLTimeoutException
+                            || QUERY_CANCELED_SQL_STATE.equals(current.getSQLState())) {
+                        return true;
+                    }
+                }
             }
             if (cause.getCause() == cause) {
                 break;

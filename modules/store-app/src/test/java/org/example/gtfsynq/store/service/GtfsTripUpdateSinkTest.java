@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.transit.realtime.GtfsRealtime;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.BatchUpdateException;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -100,6 +101,24 @@ class GtfsTripUpdateSinkTest {
                 List.of(4, 2, 2),
                 repository.writeAttempts,
                 "the four-update write exceeds its budget, then each two-update half fits a fresh one");
+    }
+
+    @Test
+    void aTimeoutDeliveredAsANextExceptionStillSplitsTheBatch() {
+        repository.timeoutAboveUpdates = 2;
+        repository.timeoutAsNextException = true;
+
+        sink.accept("feed", entity(1));
+        sink.accept("feed", entity(2));
+        sink.accept("feed", entity(3));
+        sink.accept("feed", entity(4));
+        sink.flushNow();
+
+        assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4"), repository.written);
+        assertEquals(
+                List.of(4, 2, 2),
+                repository.writeAttempts,
+                "a query cancel reached only through getNextException must still be recognized as a timeout");
     }
 
     @Test
@@ -303,6 +322,9 @@ class GtfsTripUpdateSinkTest {
         /// Writes carrying more descriptors than this fail with a query-timeout cancel; 0 disables.
         private int timeoutAboveUpdates;
 
+        /// Delivers the query-timeout cancel as a batch next-exception instead of a direct cause.
+        private boolean timeoutAsNextException;
+
         /// Writes carrying one of these trip ids fail with a query-timeout cancel.
         private final Set<String> timeoutTrips = ConcurrentHashMap.newKeySet();
 
@@ -337,6 +359,11 @@ class GtfsTripUpdateSinkTest {
             var timesOut = (timeoutAboveUpdates > 0 && rows.descriptors().size() > timeoutAboveUpdates)
                     || rows.descriptors().stream().anyMatch(descriptor -> timeoutTrips.contains(descriptor.tripId()));
             if (timesOut) {
+                if (timeoutAsNextException) {
+                    var batch = new BatchUpdateException("batch entry aborted", new int[0]);
+                    batch.setNextException(new SQLException("canceling statement due to user request", "57014"));
+                    throw new PersistenceException(batch);
+                }
                 throw new PersistenceException(new SQLException("canceling statement due to user request", "57014"));
             }
             var containsRejectedFeed =
