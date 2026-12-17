@@ -137,13 +137,15 @@ mp:
         # Records are acknowledged per batch as soon as they are buffered, so this is headroom above
         # one poll; the buffer caps bound what the app retains in memory.
         max-inflight-messages: 4000
-        # Stall detector for this channel: a record stuck in processing (e.g. accept() blocked on a
-        # full buffer because the DB flush is hung) fails the channel instead of blocking it forever
-        # with nothing logged. 5 minutes is far above normal per-record processing, which is just a
-        # parse and a buffer add.
+        # No throttled-commit watchdog on this channel: its stall detector treats a record as
+        # failed when accept() waits on a full buffer, and its failure closes the Kafka client
+        # for good. Backpressure is deliberate during a DB outage; consumption pauses at the
+        # buffer cap and resumes once a flush succeeds. Each sink write is bounded by
+        # gtfsynq.sink.write-timeout and retried, so a hung statement fails instead of holding
+        # the flush lock forever. 0 disables the monitor.
         throttled:
           unprocessed-record-max-age:
-            ms: 300000
+            ms: 0
       # Static feed revisions are validated before they are written; the group is separate from the
       # realtime consumer so a rebalance in one path cannot stall the other.
       gtfs-static-feeds:
@@ -217,6 +219,11 @@ gtfsynq:
     # single trip's updates always stay together in one chunk.
     flush-chunk-max-updates: 2000
     flush-chunk-max-stop-rows: 100000
+    # Wall-clock bound on one realtime write to PostgreSQL, covering all statements
+    # and batch executions of a chunk through both a driver query timeout and the
+    # connection's socket timeout. Applied only to the sink write path, so static
+    # feed COPY loads and Flyway migrations stay unbounded.
+    write-timeout: 120s
 
   # ---- Map marker cursor ---------------------------------------------------
   # rt_trip_latest_stop stores the event time of each live trip's next stop; a job rebuilds the

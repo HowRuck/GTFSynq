@@ -65,9 +65,8 @@ public class GtfsKafkaConsumer {
     /// Consumes a polled batch of raw Kafka records.
     ///
     /// Records are acknowledged as soon as they are buffered, so no database latency is in the ack
-    /// window and the throttled-commit watchdog cannot close the channel. The batch has to be
-    /// acknowledged explicitly: the connector does not do it for a batch message, and a batch left
-    /// unacknowledged stalls every later offset until the watchdog fails the channel.
+    /// window. The batch has to be acknowledged explicitly: the connector does not do it for a
+    /// batch message, and a batch left unacknowledged stalls every later offset.
     ///
     /// A batch is itself a message, so the framework accepts only an asynchronous return type
     /// here.
@@ -82,9 +81,8 @@ public class GtfsKafkaConsumer {
             consumeRecord(record.getKey(), record.getPayload());
         }
         // The connector does not acknowledge a batch by itself: without this call every record stays
-        // unacknowledged, no offset is ever committed, and the throttled-commit watchdog closes the
-        // channel about a minute later. The records are buffered at this point, so the ack is
-        // immediate.
+        // unacknowledged, no offset is ever committed, and the throttled-commit watchdog would close
+        // the channel. The records are buffered at this point, so the ack is immediate.
         batch.ack().whenComplete((ignored, failure) -> {
             if (failure != null) {
                 log.error(

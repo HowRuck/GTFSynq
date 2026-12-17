@@ -6,6 +6,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +40,8 @@ import org.example.gtfsynq.store.service.metrics.GtfsSinkMetrics;
 @Singleton
 @Slf4j
 public class GtfsTripUpdateSink {
+
+    private static final Duration RETRY_BACKOFF = Duration.ofSeconds(1);
 
     private final TripUpdateRepository tripUpdateRepository;
     private final TripUpdateBatchMapper batchMapper;
@@ -113,6 +116,8 @@ public class GtfsTripUpdateSink {
     /// only. Deferred acknowledgement was removed because a stuck acknowledgement killed the
     /// consumer channel. When the buffer is at its hard cap, this method waits for a background
     /// flush to free space, applying backpressure to the consumer rather than growing the heap.
+    /// A failed write requeues its batch and wakes this wait, so it retries until a write
+    /// succeeds instead of sleeping forever.
     ///
     /// @param feedId feed identifier from Kafka key
     /// @param entityWithMeta decoded GTFS-RT feed entity with metadata
@@ -234,9 +239,11 @@ public class GtfsTripUpdateSink {
             } catch (RuntimeException e) {
                 handleFailure(batch, e);
             }
-            signalSpaceAvailable();
         } finally {
             flushLock.unlock();
+            // Also wake waiters after a failed flush: they re-request a flush and surface the
+            // failure to the next retry instead of sleeping forever with a full buffer.
+            signalSpaceAvailable();
         }
     }
 
@@ -321,6 +328,9 @@ public class GtfsTripUpdateSink {
                                 flush();
                             } catch (RuntimeException e) {
                                 log.warn("Background flush failed; the batch will be retried", e);
+                                if (!pauseBeforeRetry()) {
+                                    return;
+                                }
                             }
                         }
                     } finally {
@@ -331,6 +341,17 @@ public class GtfsTripUpdateSink {
                     }
                 },
                 executor);
+    }
+
+    /// Spaces retries after a failed background flush so a fast connection error does not spin.
+    private static boolean pauseBeforeRetry() {
+        try {
+            Thread.sleep(RETRY_BACKOFF);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     /// Wakes consumers waiting for space in {@code accept()} after a flush freed it.

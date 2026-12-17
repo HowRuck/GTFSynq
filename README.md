@@ -630,8 +630,11 @@ realtime feed is never blocked by a static revision that is missing or late.
    and early when the buffer reaches `gtfsynq.sink.max-buffer-size` (20,000) updates or
    `gtfsynq.sink.max-buffer-stop-rows` (200,000) stop-time rows. Those limits are hard caps: a
    consumer that tries to add past either one waits for a background flush to free space instead
-   of growing the in-memory buffer. A flush maps and writes its drained batch in chunks of at most
-   `gtfsynq.sink.flush-chunk-max-updates` (2,000) updates or
+   of growing the in-memory buffer. Each flush's database write is bounded by
+   `gtfsynq.sink.write-timeout` (120s); a timed-out write is requeued and retried, and the
+   channel's throttled-commit watchdog is disabled so a database outage pauses consumption at the
+   buffer cap instead of closing the Kafka client permanently. A flush maps and writes its drained
+   batch in chunks of at most `gtfsynq.sink.flush-chunk-max-updates` (2,000) updates or
    `gtfsynq.sink.flush-chunk-max-stop-rows` (100,000) stop-time rows, whichever comes first, so
    the mapper never holds the row structures of the whole batch at once. All updates of one trip
    stay in the same chunk, preserving latest-wins collapsing across its updates; a single trip
@@ -721,6 +724,7 @@ tables; history aggregates are only valid from the migration's deploy time onwar
 | `gtfsynq.sink.max-buffer-stop-rows` | `200000` | Buffered stop-time rows that trigger an early flush and hard-cap the buffer |
 | `gtfsynq.sink.flush-chunk-max-updates` | `2000` | Updates mapped and written per chunk of a flush |
 | `gtfsynq.sink.flush-chunk-max-stop-rows` | `100000` | Stop-time rows mapped and written per chunk of a flush |
+| `gtfsynq.sink.write-timeout` | `120s` | Wall-clock bound on one sink write, covering its query and socket timeouts |
 | `gtfsynq.markers.advance-interval` | `10s` | How often the latest-stop cursor advancer runs |
 | `gtfsynq.markers.advance-batch-size` | `5000` | Due latest-stop rows rebuilt per advancer run |
 | `gtfsynq.retention.hours` | `1h` | Age after which a hot row is pruned |

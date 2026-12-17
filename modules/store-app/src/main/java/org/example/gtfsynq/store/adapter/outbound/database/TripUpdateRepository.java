@@ -1,6 +1,7 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -8,12 +9,13 @@ import java.sql.SQLException;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import javax.sql.DataSource;
-import lombok.RequiredArgsConstructor;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.model.dto.TripDescriptorDto;
 import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 
@@ -22,10 +24,11 @@ import org.example.gtfsynq.shared.model.dto.TripStopTimeUpdateDto;
 /// This class executes pre-shaped batches and does no row-shaping of its own; the "latest wins"
 /// collapsing required by the batch rewrite is applied upstream by {@link TripUpdateBatchMapper}.
 @ApplicationScoped
-@RequiredArgsConstructor
 public class TripUpdateRepository {
 
     private static final int BATCH_SIZE = 5000;
+
+    private static final Duration DEFAULT_WRITE_TIMEOUT = Duration.ofSeconds(120);
 
     private static final String UPSERT_TRIP_DESCRIPTORS_SQL = """
         INSERT INTO rt_trip_updates_meta (
@@ -307,6 +310,20 @@ public class TripUpdateRepository {
         """;
 
     private final DataSource dataSource;
+    private final Duration writeTimeout;
+
+    @Inject
+    public TripUpdateRepository(
+            DataSource dataSource,
+            @ConfigProperty(name = "gtfsynq.sink.write-timeout", defaultValue = "120s") Duration writeTimeout) {
+        this.dataSource = dataSource;
+        this.writeTimeout = writeTimeout;
+    }
+
+    /// Creates a repository with the default realtime write timeout, for callers without CDI.
+    public TripUpdateRepository(DataSource dataSource) {
+        this(dataSource, DEFAULT_WRITE_TIMEOUT);
+    }
 
     /// Persists one shaped batch using a single pooled connection.
     ///
@@ -321,9 +338,10 @@ public class TripUpdateRepository {
             return new FlushTimings(0, 0, 0, 0, 0);
         }
 
-        try (Connection connection = dataSource.getConnection()) {
+        try (Connection connection = dataSource.getConnection();
+                var timeout = WriteTimeout.start(connection, writeTimeout)) {
             var start = System.nanoTime();
-            batchUpdate(connection, UPSERT_TRIP_DESCRIPTORS_SQL, rows.descriptors(), this::bindTripDescriptor);
+            batchUpdate(connection, UPSERT_TRIP_DESCRIPTORS_SQL, rows.descriptors(), this::bindTripDescriptor, timeout);
             var descriptorsNanos = System.nanoTime() - start;
 
             start = System.nanoTime();
@@ -331,11 +349,12 @@ public class TripUpdateRepository {
                     connection,
                     APPEND_STOP_TIME_UPDATES_SQL,
                     rows.historyStopTimes(),
-                    this::bindHistoryStopTimeUpdateParameters);
+                    this::bindHistoryStopTimeUpdateParameters,
+                    timeout);
             var stopTimesNanos = System.nanoTime() - start;
 
             start = System.nanoTime();
-            batchUpdate(connection, UPSERT_HOT_TRIPS_SQL, rows.hotTripRows(), this::bindHotTripRow);
+            batchUpdate(connection, UPSERT_HOT_TRIPS_SQL, rows.hotTripRows(), this::bindHotTripRow, timeout);
             var hotTripRowsNanos = System.nanoTime() - start;
 
             start = System.nanoTime();
@@ -343,11 +362,12 @@ public class TripUpdateRepository {
                     connection,
                     UPSERT_HOT_STOP_TIME_UPDATES_SQL,
                     rows.hotStopTimes(),
-                    this::bindStopTimeUpdateParameters);
+                    this::bindStopTimeUpdateParameters,
+                    timeout);
             var hotStopTimesNanos = System.nanoTime() - start;
 
             start = System.nanoTime();
-            refreshLatestStops(connection, rows);
+            refreshLatestStops(connection, rows, timeout);
             var latestStopsNanos = System.nanoTime() - start;
 
             return new FlushTimings(
@@ -367,7 +387,9 @@ public class TripUpdateRepository {
     ///
     /// @param connection the connection the batch is being written on
     /// @param rows       the batch, whose hot trip and hot stop rows name the trips to rebuild
-    private void refreshLatestStops(Connection connection, TripUpdateRows rows) throws SQLException {
+    /// @param timeout    the write's time budget
+    private void refreshLatestStops(Connection connection, TripUpdateRows rows, WriteTimeout timeout)
+            throws SQLException {
         var tripUpdateIds = new LinkedHashSet<Long>();
         rows.hotStopTimes().forEach(row -> tripUpdateIds.add(row.tripKey()));
         rows.hotTripRows().forEach(row -> tripUpdateIds.add(row.tripUpdateId()));
@@ -375,7 +397,7 @@ public class TripUpdateRepository {
             return;
         }
 
-        rebuildLatestStops(connection, tripUpdateIds.toArray(Long[]::new));
+        rebuildLatestStops(connection, tripUpdateIds.toArray(Long[]::new), timeout);
     }
 
     /// Rebuilds the latest-stop rows whose next stop time has passed.
@@ -422,7 +444,7 @@ public class TripUpdateRepository {
                     return 0;
                 }
 
-                rebuildLatestStops(connection, lockedIds);
+                rebuildLatestStops(connection, lockedIds, WriteTimeout.UNBOUNDED);
                 connection.commit();
                 return lockedIds.length;
             } catch (SQLException e) {
@@ -454,15 +476,18 @@ public class TripUpdateRepository {
     }
 
     /// Deletes and re-inserts the derived rows for the given trip update ids on one connection.
-    private void rebuildLatestStops(Connection connection, Long[] tripUpdateIds) throws SQLException {
+    private void rebuildLatestStops(Connection connection, Long[] tripUpdateIds, WriteTimeout timeout)
+            throws SQLException {
         var array = connection.createArrayOf("bigint", tripUpdateIds);
         try {
             try (PreparedStatement delete = connection.prepareStatement(DELETE_LATEST_STOPS_SQL)) {
                 delete.setArray(1, array);
+                timeout.beforeExecute(delete);
                 delete.executeUpdate();
             }
             try (PreparedStatement insert = connection.prepareStatement(INSERT_LATEST_STOPS_SQL)) {
                 insert.setArray(1, array);
+                timeout.beforeExecute(insert);
                 insert.executeUpdate();
             }
         } finally {
@@ -613,7 +638,8 @@ public class TripUpdateRepository {
         }
     }
 
-    private <T> void batchUpdate(Connection connection, String sql, List<T> items, BatchBinder<T> binder)
+    private <T> void batchUpdate(
+            Connection connection, String sql, List<T> items, BatchBinder<T> binder, WriteTimeout timeout)
             throws SQLException {
         if (items == null || items.isEmpty()) {
             return;
@@ -625,12 +651,14 @@ public class TripUpdateRepository {
                 binder.bind(preparedStatement, item);
                 preparedStatement.addBatch();
                 if (++pending >= BATCH_SIZE) {
+                    timeout.beforeExecute(preparedStatement);
                     preparedStatement.executeBatch();
                     preparedStatement.clearBatch();
                     pending = 0;
                 }
             }
             if (pending > 0) {
+                timeout.beforeExecute(preparedStatement);
                 preparedStatement.executeBatch();
             }
         }

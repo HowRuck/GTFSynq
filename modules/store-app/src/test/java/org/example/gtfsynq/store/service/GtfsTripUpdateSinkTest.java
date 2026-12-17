@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.example.gtfsynq.shared.model.FeedEntityWithMetadata;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
 import org.example.gtfsynq.store.adapter.outbound.database.EffectiveDelayResolver;
@@ -181,6 +182,36 @@ class GtfsTripUpdateSinkTest {
         assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4", "trip-5"), repository.written);
     }
 
+    @Test
+    void aWaitingConsumerWakesAndRetriesAfterAFailedBackgroundFlush() throws Exception {
+        var bounded = newSink(1, 100_000, 2_000, 100_000);
+        repository.failNextWritesAfterGate(1);
+        var writeEntered = new CountDownLatch(1);
+        var allowWrite = new CountDownLatch(1);
+        repository.writeEntered = writeEntered;
+        repository.allowWrite = allowWrite;
+
+        bounded.accept("feed", entity(1));
+        assertTrue(writeEntered.await(5, TimeUnit.SECONDS), "hitting the update cap starts a background flush");
+        bounded.accept("feed", entity(2));
+
+        var completed = new CountDownLatch(1);
+        Thread.ofVirtual().start(() -> {
+            bounded.accept("feed", entity(3));
+            completed.countDown();
+        });
+        assertFalse(
+                completed.await(200, TimeUnit.MILLISECONDS),
+                "the accepting consumer waits while the background flush is in flight");
+
+        allowWrite.countDown();
+        assertTrue(
+                completed.await(10, TimeUnit.SECONDS),
+                "after a failed flush the waiting consumer wakes, requests a retry, and resumes once it succeeds");
+        bounded.flushNow();
+        assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+    }
+
     private static FeedEntityWithMetadata entity(long id) {
         return entity(id, 1, 1_700_000_000L + id);
     }
@@ -214,6 +245,8 @@ class GtfsTripUpdateSinkTest {
 
         private boolean transientFailure;
 
+        private final AtomicInteger failuresAfterGate = new AtomicInteger();
+
         private final Set<String> written = ConcurrentHashMap.newKeySet();
 
         private final List<Integer> descriptorChunks = new ArrayList<>();
@@ -226,6 +259,10 @@ class GtfsTripUpdateSinkTest {
 
         private FakeRepository() {
             super(null);
+        }
+
+        private void failNextWritesAfterGate(int count) {
+            failuresAfterGate.set(count);
         }
 
         @Override
@@ -253,6 +290,9 @@ class GtfsTripUpdateSinkTest {
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException("Interrupted waiting to release the fake write", e);
                 }
+            }
+            if (failuresAfterGate.getAndUpdate(remaining -> remaining > 0 ? remaining - 1 : 0) > 0) {
+                throw new PersistenceException(new SQLException("connection reset", "08006"));
             }
             descriptorChunks.add(rows.descriptors().size());
             stopTimeChunks.add(rows.historyStopTimes().size());
