@@ -125,7 +125,8 @@ jobs:
       - name: cache-jib-layers
         uses: actions/cache@v6
         with:
-          path: ~/.cache/google-cloud-tools-jib
+          # Jib's Linux cache directory (see com.google.cloud.tools.jib.filesystem.XdgDirectories).
+          path: ~/.cache/google-cloud-tools-java/jib
           key: ${{ runner.os }}-jib-${{ matrix.app }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/gradle.properties') }}
           restore-keys: |
             ${{ runner.os }}-jib-${{ matrix.app }}-
