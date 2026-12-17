@@ -332,7 +332,8 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     private final Map<String, PreparedStatement> statements = new HashMap<>();
 
-    private final Map<String, Long> rowsByTable = new LinkedHashMap<>();
+    /// Per-table row, chunk and timing bookkeeping for this load.
+    private final StaticTableStats stats = new StaticTableStats();
 
     private CopyIn stopTimesCopy;
 
@@ -340,14 +341,6 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     /// Wall-clock start of the revision, for the commit summary.
     private final long startedAt = System.nanoTime();
-
-    /// Per-table write time and chunk count, reported when the revision commits.
-    private final Map<String, Long> tableNanos = new LinkedHashMap<>();
-
-    private final Map<String, Integer> tableChunks = new LinkedHashMap<>();
-
-    /// Rows streamed into COPY so far, used for coarse progress logging.
-    private long stopTimeRowsCopied;
 
     private static final long COPY_PROGRESS_INTERVAL = 500_000;
 
@@ -417,12 +410,12 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                     "Committed static revision for feed {}: {} rows in {} ms ({}). Stop times used COPY ({} rows, {}"
                             + " chunks, {} ms)",
                     feedId,
-                    rowsByTable.values().stream().mapToLong(Long::longValue).sum(),
+                    stats.rows(),
                     (System.nanoTime() - startedAt) / 1_000_000,
-                    perTableMillis(),
-                    rowsByTable.getOrDefault(StaticTable.STOP_TIMES.tableName(), 0L),
-                    tableChunks.getOrDefault(StaticTable.STOP_TIMES.tableName(), 0),
-                    tableNanos.getOrDefault(StaticTable.STOP_TIMES.tableName(), 0L) / 1_000_000);
+                    stats.perTableMillis(),
+                    stats.rowsFor(StaticTable.STOP_TIMES.tableName()),
+                    stats.chunksFor(StaticTable.STOP_TIMES.tableName()),
+                    stats.nanosFor(StaticTable.STOP_TIMES.tableName()) / 1_000_000);
         } catch (SQLException e) {
             throw new WriteFailed("could not commit static revision of feed " + feedId, e);
         } finally {
@@ -623,12 +616,12 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     /// Rows written by this writer, per table; empty for an already loaded revision.
     public Map<String, Long> rowsByTable() {
-        return Map.copyOf(rowsByTable);
+        return stats.rowsByTable();
     }
 
     /// Rows written by this writer in total.
     public long rows() {
-        return rowsByTable.values().stream().mapToLong(Long::longValue).sum();
+        return stats.rows();
     }
 
     /// Refreshes the diagnostic HTTP metadata of an already loaded revision without touching its
@@ -695,9 +688,9 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
             preparedStatement.setString(7, emptyToNull(event.getSourceEtag()));
             preparedStatement.setString(8, emptyToNull(event.getSourceLastModified()));
             preparedStatement.setLong(9, event.getSizeBytes());
-            preparedStatement.setLong(10, rowsByTable.getOrDefault(StaticTable.ROUTES.tableName(), 0L));
-            preparedStatement.setLong(11, rowsByTable.getOrDefault(StaticTable.STOPS.tableName(), 0L));
-            preparedStatement.setLong(12, rowsByTable.getOrDefault(StaticTable.TRIPS.tableName(), 0L));
+            preparedStatement.setLong(10, stats.rowsFor(StaticTable.ROUTES.tableName()));
+            preparedStatement.setLong(11, stats.rowsFor(StaticTable.STOPS.tableName()));
+            preparedStatement.setLong(12, stats.rowsFor(StaticTable.TRIPS.tableName()));
             preparedStatement.setTimestamp(13, Timestamp.from(ingestedAt()));
             preparedStatement.executeUpdate();
         }
@@ -716,8 +709,8 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
             // handed to this writer anyway is dropped rather than rewritten.
             return;
         }
-        var before = rowsByTable.getOrDefault(table, 0L);
-        rowsByTable.merge(table, (long) rows.size(), Long::sum);
+        var before = stats.rowsFor(table);
+        stats.addRows(table, rows.size());
 
         if (StaticTable.STOP_TIMES.tableName().equals(table)) {
             copyStopTimes(rows);
@@ -733,7 +726,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
         var start = System.nanoTime();
         var failed = true;
-        tableChunks.merge(table, 1, Integer::sum);
+        stats.addChunk(table);
         try {
             var statement = statementFor(table);
             for (var row : rows) {
@@ -750,13 +743,13 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                         feedId,
                         after,
                         table,
-                        tableChunks.get(table));
+                        stats.chunksFor(table));
             }
         } catch (SQLException e) {
             throw new WriteFailed("could not write " + rows.size() + " rows to " + table, SqlLogSanitizer.sanitize(e));
         } finally {
             var elapsed = System.nanoTime() - start;
-            tableNanos.merge(table, elapsed, Long::sum);
+            stats.addNanos(table, elapsed);
             metrics.recordBatch(table, rows.size(), elapsed, failed);
         }
     }
@@ -787,7 +780,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
     private void copyStopTimes(List<?> rows) {
         var start = System.nanoTime();
         var failed = true;
-        tableChunks.merge(StaticTable.STOP_TIMES.tableName(), 1, Integer::sum);
+        stats.addChunk(StaticTable.STOP_TIMES.tableName());
         try {
             if (stopTimesCopy == null) {
                 stopTimesCopy = copyManager().copyIn(STOP_TIMES_COPY_SQL);
@@ -803,15 +796,15 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                     rows.size(),
                     bytes.length,
                     feedId,
-                    tableChunks.get(StaticTable.STOP_TIMES.tableName()));
-            var before = stopTimeRowsCopied;
-            stopTimeRowsCopied += rows.size();
-            if (before / COPY_PROGRESS_INTERVAL != stopTimeRowsCopied / COPY_PROGRESS_INTERVAL) {
+                    stats.chunksFor(StaticTable.STOP_TIMES.tableName()));
+            var before = stats.copiedRows();
+            stats.addCopiedRows(rows.size());
+            if (before / COPY_PROGRESS_INTERVAL != stats.copiedRows() / COPY_PROGRESS_INTERVAL) {
                 log.info(
                         "Static feed {}: copied {} stop-time rows so far ({} chunks)",
                         feedId,
-                        stopTimeRowsCopied,
-                        tableChunks.get(StaticTable.STOP_TIMES.tableName()));
+                        stats.copiedRows(),
+                        stats.chunksFor(StaticTable.STOP_TIMES.tableName()));
             }
             failed = false;
         } catch (SQLException e) {
@@ -823,20 +816,9 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                     "could not encode " + rows.size() + " rows for " + StaticTable.STOP_TIMES.tableName(), e);
         } finally {
             var elapsed = System.nanoTime() - start;
-            tableNanos.merge(StaticTable.STOP_TIMES.tableName(), elapsed, Long::sum);
+            stats.addNanos(StaticTable.STOP_TIMES.tableName(), elapsed);
             metrics.recordBatch(StaticTable.STOP_TIMES.tableName(), rows.size(), elapsed, failed);
         }
-    }
-
-    private String perTableMillis() {
-        var summary = new StringBuilder();
-        tableNanos.forEach((table, nanos) -> {
-            if (!summary.isEmpty()) {
-                summary.append(", ");
-            }
-            summary.append(table).append('=').append(nanos / 1_000_000).append("ms");
-        });
-        return summary.toString();
     }
 
     private CopyManager copyManager() throws SQLException {
