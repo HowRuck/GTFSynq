@@ -86,6 +86,61 @@ class GtfsTripUpdateSinkTest {
     }
 
     @Test
+    void aTimedOutBatchIsRetriedInHalvesUntilEachHalfFits() {
+        repository.timeoutAboveUpdates = 2;
+
+        sink.accept("feed", entity(1));
+        sink.accept("feed", entity(2));
+        sink.accept("feed", entity(3));
+        sink.accept("feed", entity(4));
+        sink.flushNow();
+
+        assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4"), repository.written);
+        assertEquals(
+                List.of(4, 2, 2),
+                repository.writeAttempts,
+                "the four-update write exceeds its budget, then each two-update half fits a fresh one");
+    }
+
+    @Test
+    void aSingleUpdateThatExceedsTheBudgetIsRequeuedForTheNextFlush() {
+        repository.timeoutTrips.add("trip-5");
+
+        sink.accept("feed", entity(5));
+        assertThrows(
+                PersistenceException.class,
+                sink::flushNow,
+                "one update alone over budget cannot be halved, so it is requeued");
+
+        repository.timeoutTrips.clear();
+        sink.flushNow();
+        assertEquals(Set.of("trip-5"), repository.written, "the requeued update is written once it fits");
+    }
+
+    @Test
+    void aTimedOutBatchSplitsAroundAnUpdateThatAlwaysTimesOut() {
+        repository.timeoutTrips.add("trip-2");
+
+        sink.accept("feed", entity(1));
+        sink.accept("feed", entity(2));
+        sink.accept("feed", entity(3));
+        sink.flushNow();
+
+        assertEquals(
+                Set.of("trip-1", "trip-3"),
+                repository.written,
+                "the updates around the one that always times out are still written");
+        assertEquals(List.of(3, 1, 2, 1, 1), repository.writeAttempts);
+
+        repository.timeoutTrips.clear();
+        sink.flushNow();
+        assertEquals(
+                Set.of("trip-1", "trip-2", "trip-3"),
+                repository.written,
+                "the requeued update is written on the next flush");
+    }
+
+    @Test
     void splitsAFlushByUpdateCountWhileKeepingOneTripInOneChunk() {
         var chunked = newSink(20_000, 200_000, 2, 100_000);
 
@@ -245,6 +300,14 @@ class GtfsTripUpdateSinkTest {
 
         private boolean transientFailure;
 
+        /// Writes carrying more descriptors than this fail with a query-timeout cancel; 0 disables.
+        private int timeoutAboveUpdates;
+
+        /// Writes carrying one of these trip ids fail with a query-timeout cancel.
+        private final Set<String> timeoutTrips = ConcurrentHashMap.newKeySet();
+
+        private final List<Integer> writeAttempts = new ArrayList<>();
+
         private final AtomicInteger failuresAfterGate = new AtomicInteger();
 
         private final Set<String> written = ConcurrentHashMap.newKeySet();
@@ -269,6 +332,12 @@ class GtfsTripUpdateSinkTest {
         public FlushTimings write(TripUpdateRows rows) {
             if (transientFailure) {
                 throw new PersistenceException(new SQLException("connection reset", "08006"));
+            }
+            writeAttempts.add(rows.descriptors().size());
+            var timesOut = (timeoutAboveUpdates > 0 && rows.descriptors().size() > timeoutAboveUpdates)
+                    || rows.descriptors().stream().anyMatch(descriptor -> timeoutTrips.contains(descriptor.tripId()));
+            if (timesOut) {
+                throw new PersistenceException(new SQLException("canceling statement due to user request", "57014"));
             }
             var containsRejectedFeed =
                     rows.descriptors().stream().anyMatch(descriptor -> rejectedFeeds.contains(descriptor.feedId()));

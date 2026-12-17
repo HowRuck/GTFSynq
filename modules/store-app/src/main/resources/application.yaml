@@ -222,7 +222,8 @@ gtfsynq:
     # Wall-clock bound on one realtime write to PostgreSQL, covering all statements
     # and batch executions of a chunk through both a driver query timeout and the
     # connection's socket timeout. Applied only to the sink write path, so static
-    # feed COPY loads and Flyway migrations stay unbounded.
+    # feed COPY loads and Flyway migrations stay unbounded. A write that exceeds it
+    # is retried in halves, so one oversized batch cannot wedge ingestion.
     write-timeout: 120s
 
   # ---- Map marker cursor ---------------------------------------------------

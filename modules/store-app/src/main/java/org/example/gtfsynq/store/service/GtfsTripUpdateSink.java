@@ -6,6 +6,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -257,7 +258,16 @@ public class GtfsTripUpdateSink {
     ///
     /// Every other failure (connection loss, deadlock, disk full) is not attributable to an
     /// update, so the batch is requeued and retried as a whole.
+    ///
+    /// A write that exceeds its time budget is a property of the batch's size, not of any one
+    /// update: the batch is halved and each half retried with a fresh budget, recursively, so
+    /// one oversized write can no longer wedge ingestion forever. Only a single update that
+    /// alone exceeds the budget falls through to the requeue path above.
     private void handleFailure(List<TripUpdateDto> batch, RuntimeException failure) {
+        if (isTimeout(failure) && batch.size() > 1) {
+            retryHalves(batch, failure);
+            return;
+        }
         if (!isRejectedByDatabase(failure)) {
             requeue(batch);
             throw failure;
@@ -286,6 +296,40 @@ public class GtfsTripUpdateSink {
         }
     }
 
+    /// Retries a timed-out batch as two halves, each written with its own fresh time budget.
+    ///
+    /// A half that fails again goes back through {@link #handleFailure}: a data error is
+    /// isolated per update, another timeout is halved again, and anything else is requeued for
+    /// the next flush. Nothing is rethrown from here - the updates that could be written are
+    /// written, and whatever could not sits requeued at the head of the buffer for the next
+    /// flush instead of failing this one.
+    private void retryHalves(List<TripUpdateDto> batch, RuntimeException failure) {
+        var mid = batch.size() / 2;
+        var halves = List.of(batch.subList(0, mid), batch.subList(mid, batch.size()));
+        RuntimeException firstFailure = null;
+        for (var half : halves) {
+            try {
+                flushBatch(half);
+            } catch (RuntimeException e) {
+                if (firstFailure == null) {
+                    firstFailure = e;
+                }
+                try {
+                    handleFailure(half, e);
+                } catch (RuntimeException _) {
+                    // Requeued for the next flush; the other half still gets its chance.
+                }
+            }
+        }
+        metrics.recordSplitWrite();
+        log.warn(
+                "Write of {} updates exceeded its time budget; retried as halves of {} and {} updates",
+                batch.size(),
+                halves.getFirst().size(),
+                halves.get(1).size(),
+                firstFailure);
+    }
+
     /// Whether the failure is the database refusing a value, as opposed to an infrastructure fault.
     private static boolean isRejectedByDatabase(Throwable failure) {
         for (var cause = failure; cause != null; cause = cause.getCause()) {
@@ -295,6 +339,24 @@ public class GtfsTripUpdateSink {
                         return true;
                     }
                 }
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /// Whether the failure is the write exceeding its time budget: the driver cancelling a
+    /// running statement at the query timeout (SQL state 57014) or the budget expiring before
+    /// a statement could start ({@link SQLTimeoutException}).
+    private static boolean isTimeout(Throwable failure) {
+        for (var cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLTimeoutException) {
+                return true;
+            }
+            if (cause instanceof SQLException sql && "57014".equals(sql.getSQLState())) {
+                return true;
             }
             if (cause.getCause() == cause) {
                 break;

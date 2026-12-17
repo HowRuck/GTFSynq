@@ -10,6 +10,7 @@ import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeEvent;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -298,6 +299,38 @@ class PostgresQueriesTest {
         repository.advanceDueLatestStops(100);
 
         assertEquals("1|pgtest-a", latestStop(descriptor.id()), "the first stop becomes the reached stop");
+    }
+
+    @Test
+    void theHistoryDuplicateProbeIsServedByThePrimaryKey() throws SQLException {
+        // One poll's worth of rows sharing a feed_ts: a probe served by the time-column index
+        // would filter all of them per row, which is what wedged production.
+        execute("INSERT INTO rt_stop_time_updates_ht (trip_update_id, feed_id, feed_ts, stop_sequence, stop_id)"
+                + " SELECT 900000000 + g, 'entur', '2026-11-01 12:00:00+00', (g % 50) + 1, 'pgtest-fill-' || g"
+                + " FROM generate_series(1, 20000) g");
+        try {
+            var probe = TripUpdateRepository.HISTORY_ROW_PROBE_SQL;
+            assertTrue(
+                    probe.contains("(trip_update_id, feed_ts, stop_sequence) = (?, ?, ?)"),
+                    "the probe must stay a row comparison, which only the primary key can serve: " + probe);
+
+            var plan = new StringBuilder();
+            try (Connection connection = dataSource.getConnection();
+                    var statement = connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS) " + probe)) {
+                statement.setLong(1, 900000001L);
+                statement.setTimestamp(2, Timestamp.from(FEED_TS));
+                statement.setInt(3, 2);
+                try (var rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        plan.append(rs.getString(1)).append('\n');
+                    }
+                }
+            }
+            assertTrue(plan.toString().contains("pkey"), "the probe plan uses the primary key:\n" + plan);
+            assertFalse(plan.toString().contains("Rows Removed by Filter"), "the probe filters no rows away:\n" + plan);
+        } finally {
+            execute("DELETE FROM rt_stop_time_updates_ht WHERE trip_update_id BETWEEN 900000000 AND 900020000");
+        }
     }
 
     private TripStopTimeUpdateDto stopTimeUpdate(long tripKey, int stopSequence, String stopId, Instant arrival) {

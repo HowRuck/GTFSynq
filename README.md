@@ -631,8 +631,9 @@ realtime feed is never blocked by a static revision that is missing or late.
    `gtfsynq.sink.max-buffer-stop-rows` (200,000) stop-time rows. Those limits are hard caps: a
    consumer that tries to add past either one waits for a background flush to free space instead
    of growing the in-memory buffer. Each flush's database write is bounded by
-   `gtfsynq.sink.write-timeout` (120s); a timed-out write is requeued and retried, and the
-   channel's throttled-commit watchdog is disabled so a database outage pauses consumption at the
+   `gtfsynq.sink.write-timeout` (120s); a timed-out write is halved and each half retried with a
+   fresh budget, so one oversized batch cannot wedge ingestion, and the channel's throttled-commit
+   watchdog is disabled so a database outage pauses consumption at the
    buffer cap instead of closing the Kafka client permanently. A flush maps and writes its drained
    batch in chunks of at most `gtfsynq.sink.flush-chunk-max-updates` (2,000) updates or
    `gtfsynq.sink.flush-chunk-max-stop-rows` (100,000) stop-time rows, whichever comes first, so

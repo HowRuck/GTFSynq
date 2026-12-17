@@ -32,6 +32,8 @@ public class GtfsSinkMetrics {
 
     private final Counter droppedRejectedCounter;
 
+    private final Counter splitWritesCounter;
+
     private final MeterRegistry registry;
 
     private final ConcurrentMap<DelayKey, Counter> delayCounters = new ConcurrentHashMap<>();
@@ -96,6 +98,10 @@ public class GtfsSinkMetrics {
                 .description("Trip updates dropped because the database rejected them as invalid")
                 .tag("reason", "rejected")
                 .register(registry);
+
+        this.splitWritesCounter = Counter.builder("gtfs.sink.write.split")
+                .description("Timed-out writes retried as smaller halves")
+                .register(registry);
     }
 
     public void recordMap(long nanos) {
@@ -136,6 +142,11 @@ public class GtfsSinkMetrics {
         if (count > 0) {
             droppedRejectedCounter.increment(count);
         }
+    }
+
+    /// Records a write that exceeded its time budget and was retried as smaller halves.
+    public void recordSplitWrite() {
+        splitWritesCounter.increment();
     }
 
     /// Counts the stored stop-time rows by where their delay came from, so a feed that cannot be tied

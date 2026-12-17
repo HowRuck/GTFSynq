@@ -53,6 +53,19 @@ public class TripUpdateRepository {
             feed_ts = EXCLUDED.feed_ts
         """;
 
+    /// Duplicate probe for the history append, kept as its own constant so a test can EXPLAIN it.
+    ///
+    /// The row-comparison form is load-bearing. Written as three separate equality conditions,
+    /// the planner may serve the probe from the hypertable's time-column index and filter the
+    /// tens of thousands of rows that share one poll's feed_ts - seen on production at ~56,000
+    /// rows filtered and ~10 ms per probe, which pushed every flush past its write budget and
+    /// wedged ingestion. A row comparison can only be served by an index whose leading columns
+    /// match the row's, which here is the primary key, so the probe is one index lookup.
+    static final String HISTORY_ROW_PROBE_SQL = """
+        SELECT 1 FROM rt_stop_time_updates_ht
+        WHERE (trip_update_id, feed_ts, stop_sequence) = (?, ?, ?)\
+        """;
+
     /// History append. The NOT EXISTS pre-filter keeps re-delivered or unchanged stop-time rows
     /// out of the WAL entirely: a plain INSERT ... ON CONFLICT DO NOTHING still WAL-logs the tuple
     /// speculatively before the conflict is detected, and this hypertable is the largest WAL
@@ -80,11 +93,10 @@ public class TripUpdateRepository {
         )
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         WHERE NOT EXISTS (
-            SELECT 1 FROM rt_stop_time_updates_ht
-            WHERE trip_update_id = ? AND feed_ts = ? AND stop_sequence = ?
+            %s
         )
         ON CONFLICT (trip_update_id, feed_ts, stop_sequence) DO NOTHING
-        """;
+        """.formatted(HISTORY_ROW_PROBE_SQL);
 
     private static final String UPSERT_HOT_TRIPS_SQL = """
         INSERT INTO rt_trip_updates_hot (
