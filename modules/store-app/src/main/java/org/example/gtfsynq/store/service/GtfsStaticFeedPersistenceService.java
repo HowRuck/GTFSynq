@@ -13,6 +13,7 @@ import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedWriter;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
 import org.example.gtfsynq.store.config.StaticPersistenceProperties;
 import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics;
+import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics.Result;
 
 /// Writes a validated static archive into the database.
 ///
@@ -40,25 +41,17 @@ public class GtfsStaticFeedPersistenceService {
 
     private final GtfsStaticArchiveReader reader = new GtfsStaticArchiveReader();
 
-    /// What happened to a validated archive, and so what the database now holds for the feed.
-    public enum Outcome {
-        LOADED,
-        UNCHANGED,
-        FAILED,
-        DISABLED
-    }
-
     /// Persists the revision an archive carries.
     ///
     /// @param event ingestion event the archive was staged from
     /// @param archive the validated archive, still on local disk and owned by the caller
-    /// @return the outcome; only {@link Outcome#LOADED} and {@link Outcome#UNCHANGED} leave the feed
+    /// @return the outcome; only {@link Result#LOADED} and {@link Result#UNCHANGED} leave the feed
     /// at the revision the event describes
-    public Outcome persist(StaticFeedIngested event, Path archive) {
+    public Result persist(StaticFeedIngested event, Path archive) {
         if (!properties.enabled()) {
             log.debug("Static feed persistence is disabled, keeping the current revision of {}", event.getFeedId());
-            metrics.recordResult(event.getFeedId(), StaticPersistenceMetrics.Result.DISABLED);
-            return Outcome.DISABLED;
+            metrics.recordResult(event.getFeedId(), Result.DISABLED);
+            return Result.DISABLED;
         }
 
         var start = System.nanoTime();
@@ -81,31 +74,27 @@ public class GtfsStaticFeedPersistenceService {
                 var dropped = tripUpdates.deleteLatestStopsByFeed(event.getFeedId());
                 log.debug("Dropped {} derived latest-stop rows for {}", dropped, event.getFeedId());
             }
-            var result = result(writer);
+            var result = writer.unchanged() ? Result.UNCHANGED : Result.LOADED;
             metrics.recordResult(event.getFeedId(), result);
             metrics.recordRows(event.getFeedId(), writer.rows(), writer.rowsByTable());
             if (log.isDebugEnabled() && !writer.unchanged()) {
                 log.debug("Static feed {} wrote {} rows: {}", event.getFeedId(), writer.rows(), writer.rowsByTable());
             }
             logRevision(event, writer);
-            return result == StaticPersistenceMetrics.Result.UNCHANGED ? Outcome.UNCHANGED : Outcome.LOADED;
+            return result;
         } catch (IOException | RuntimeException e) {
             // The writer rolls back on close, so the feed stays at its previous revision. The event
             // is acknowledged anyway: a database fault is not fixed by re-fetching the archive.
-            metrics.recordResult(event.getFeedId(), StaticPersistenceMetrics.Result.FAILED);
+            metrics.recordResult(event.getFeedId(), Result.FAILED);
             log.error(
                     "Static feed {} ({}) could not be persisted, keeping the previous revision",
                     event.getFeedId(),
                     event.getObjectKey(),
                     e);
-            return Outcome.FAILED;
+            return Result.FAILED;
         } finally {
             metrics.recordLoad(System.nanoTime() - start);
         }
-    }
-
-    private static StaticPersistenceMetrics.Result result(StaticFeedWriter writer) {
-        return writer.unchanged() ? StaticPersistenceMetrics.Result.UNCHANGED : StaticPersistenceMetrics.Result.LOADED;
     }
 
     private void logRevision(StaticFeedIngested event, StaticFeedWriter writer) {

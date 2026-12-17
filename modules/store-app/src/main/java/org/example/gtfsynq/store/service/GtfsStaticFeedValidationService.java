@@ -17,6 +17,7 @@ import org.example.gtfsynq.shared.validation.GtfsStaticArchiveValidator;
 import org.example.gtfsynq.shared.validation.StaticValidationReport;
 import org.example.gtfsynq.store.config.S3StorageProperties;
 import org.example.gtfsynq.store.service.metrics.StaticValidationMetrics;
+import org.example.gtfsynq.store.service.metrics.StaticValidationMetrics.Result;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -54,25 +55,16 @@ public class GtfsStaticFeedValidationService {
 
     private final GtfsStaticArchiveValidator validator = new GtfsStaticArchiveValidator();
 
-    /// What happened to an ingested archive, and so whether it may be persisted.
-    public enum Outcome {
-        VALID,
-        INVALID,
-        CHECKSUM_MISMATCH,
-        FETCH_FAILED,
-        DISABLED
-    }
-
     /// Outcome of {@link #stage}, with the staged archive when there is one.
     ///
     /// @param outcome whether the archive may be persisted
     /// @param archive staged file, {@code null} unless the archive was fetched and validated
     /// @param report per-file validation detail, {@code null} unless the archive was read
-    public record Validation(Outcome outcome, Path archive, StaticValidationReport report) {
+    public record Validation(Result outcome, Path archive, StaticValidationReport report) {
 
         /// Whether the archive behind this result may be handed on for persistence.
         public boolean valid() {
-            return outcome == Outcome.VALID;
+            return outcome == Result.VALID;
         }
     }
 
@@ -82,7 +74,7 @@ public class GtfsStaticFeedValidationService {
     /// Stages the archive an ingestion event points at and validates it.
     ///
     /// The caller owns the returned archive and must release it with {@link #discard}; anything
-    /// but {@link Outcome#VALID} hands back no file, because an archive that was rejected must not
+    /// but {@link Result#VALID} hands back no file, because an archive that was rejected must not
     /// reach the database.
     ///
     /// @param event ingestion event carrying the bucket, key and digest of the stored archive
@@ -90,8 +82,8 @@ public class GtfsStaticFeedValidationService {
     public Validation stage(StaticFeedIngested event) {
         if (!storageProperties.enabled()) {
             log.debug("Static feed validation is disabled, skipping {}", event.getFeedId());
-            metrics.recordResult(event.getFeedId(), StaticValidationMetrics.Result.DISABLED);
-            return new Validation(Outcome.DISABLED, null, null);
+            metrics.recordResult(event.getFeedId(), Result.DISABLED);
+            return new Validation(Result.DISABLED, null, null);
         }
 
         var fetchStart = System.nanoTime();
@@ -99,7 +91,7 @@ public class GtfsStaticFeedValidationService {
         try {
             staged = fetch(event);
         } catch (SdkException | IOException e) {
-            metrics.recordResult(event.getFeedId(), StaticValidationMetrics.Result.FETCH_FAILED);
+            metrics.recordResult(event.getFeedId(), Result.FETCH_FAILED);
             log.error(
                     "Static feed {} ({}) could not be staged from s3://{}/{}",
                     event.getFeedId(),
@@ -107,12 +99,12 @@ public class GtfsStaticFeedValidationService {
                     event.getBucket(),
                     event.getObjectKey(),
                     e);
-            return new Validation(Outcome.FETCH_FAILED, null, null);
+            return new Validation(Result.FETCH_FAILED, null, null);
         }
         metrics.recordFetch(System.nanoTime() - fetchStart);
 
         if (!staged.sha256().equalsIgnoreCase(event.getSha256())) {
-            metrics.recordResult(event.getFeedId(), StaticValidationMetrics.Result.CHECKSUM_MISMATCH);
+            metrics.recordResult(event.getFeedId(), Result.CHECKSUM_MISMATCH);
             log.warn(
                     "Static feed {} ({}) does not match the digest recorded at ingestion "
                             + "(expected {}, got {}), refusing to validate",
@@ -121,7 +113,7 @@ public class GtfsStaticFeedValidationService {
                     event.getSha256(),
                     staged.sha256());
             discard(staged.path());
-            return new Validation(Outcome.CHECKSUM_MISMATCH, null, null);
+            return new Validation(Result.CHECKSUM_MISMATCH, null, null);
         }
         return validateArchive(event, staged.path());
     }
@@ -171,29 +163,29 @@ public class GtfsStaticFeedValidationService {
         } catch (IOException e) {
             // Unreadable as a zip: a property of the feed, not a fault on our side, so this counts
             // as invalid rather than as an operational failure.
-            metrics.recordResult(event.getFeedId(), StaticValidationMetrics.Result.INVALID);
+            metrics.recordResult(event.getFeedId(), Result.INVALID);
             log.error(
                     "Static feed {} ({}) could not be read as a zip archive, treating as invalid",
                     event.getFeedId(),
                     event.getObjectKey(),
                     e);
             discard(archive);
-            return new Validation(Outcome.INVALID, null, null);
+            return new Validation(Result.INVALID, null, null);
         }
         metrics.recordValidation(event.getFeedId(), System.nanoTime() - start, report);
 
         if (report.valid()) {
-            metrics.recordResult(event.getFeedId(), StaticValidationMetrics.Result.VALID);
+            metrics.recordResult(event.getFeedId(), Result.VALID);
             log.info(
                     "Static feed {} ({}) of size {} is valid, {} rows checked",
                     event.getFeedId(),
                     event.getObjectKey(),
                     SizeFormat.humanBytes(event.getSizeBytes()),
                     report.rowsChecked());
-            return new Validation(Outcome.VALID, archive, report);
+            return new Validation(Result.VALID, archive, report);
         }
 
-        metrics.recordResult(event.getFeedId(), StaticValidationMetrics.Result.INVALID);
+        metrics.recordResult(event.getFeedId(), Result.INVALID);
         log.warn(
                 "Static feed {} ({}) is invalid: {} violations in {} rows checked{}",
                 event.getFeedId(),
@@ -208,7 +200,7 @@ public class GtfsStaticFeedValidationService {
                                 "  {}:{} {}: {}", file, violation.line(), violation.field(), violation.message())));
         // An archive that failed validation must not reach the database, so the staged copy goes now.
         discard(archive);
-        return new Validation(Outcome.INVALID, null, report);
+        return new Validation(Result.INVALID, null, report);
     }
 
     /// Names the files whose checks did not run to completion, so a green report is not over-read.

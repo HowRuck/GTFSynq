@@ -38,7 +38,7 @@ public class StaticPersistenceMetrics {
             this.tag = tag;
         }
 
-        String tag() {
+        public String tag() {
             return tag;
         }
     }

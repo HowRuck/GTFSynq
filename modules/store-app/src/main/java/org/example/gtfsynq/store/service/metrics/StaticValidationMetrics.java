@@ -39,7 +39,7 @@ public class StaticValidationMetrics {
             this.tag = tag;
         }
 
-        String tag() {
+        public String tag() {
             return tag;
         }
     }

@@ -2,7 +2,6 @@ package org.example.gtfsynq.store.service;
 
 import jakarta.inject.Singleton;
 import java.nio.file.Path;
-import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
@@ -42,11 +41,11 @@ public class GtfsStaticFeedIngestionService {
             var validation = validationService.stage(event);
             archive = validation.archive();
             if (!validation.valid()) {
-                outcome = validation.outcome().name().toLowerCase(Locale.ROOT);
+                outcome = validation.outcome().tag();
                 return;
             }
             var persistenceOutcome = persistenceService.persist(event, archive);
-            outcome = persistenceOutcome.name().toLowerCase(Locale.ROOT);
+            outcome = persistenceOutcome.tag();
             log.debug(
                     "Static feed {} ({}) validation {} and persistence {}",
                     event.getFeedId(),
