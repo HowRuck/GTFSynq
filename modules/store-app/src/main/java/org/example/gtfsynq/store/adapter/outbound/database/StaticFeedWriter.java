@@ -55,29 +55,11 @@ import org.postgresql.copy.CopyManager;
 @Slf4j
 public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
-    /// Table names, as keyed in the upsert statements and the row-count report.
-    static final String AGENCY = "static_agency";
-
-    static final String STOPS = "static_stops";
-
-    static final String ROUTES = "static_routes";
-
-    static final String TRIPS = "static_trips";
-
-    static final String STOP_TIMES = "static_stop_times";
-
-    static final String CALENDAR = "static_calendar";
-
-    static final String CALENDAR_DATES = "static_calendar_dates";
-
     /// Upsert per table. The static tables carry no foreign keys - the validator has already proven
     /// every reference resolves within the same revision - so each table is written independently and
-    /// only the conflict key is excluded from the update.
+    /// only the conflict key is excluded from the update. Keyed by table name from {@link StaticTable},
+    /// the single source for which tables a revision writes.
     private static final Map<String, String> UPSERT_SQL = upserts();
-
-    /// Tables swapped together; order does not matter because the static tables have no FKs.
-    private static final List<String> TABLES =
-            List.of(STOP_TIMES, TRIPS, ROUTES, STOPS, CALENDAR_DATES, CALENDAR, AGENCY);
 
     /// COPY target for the largest table. Its 23 columns make a 5,000-row bind batch exceed the
     /// protocol's parameter limit, and incremental index maintenance dominates a multi-million-row
@@ -113,7 +95,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
     private static Map<String, String> upserts() {
         var sql = new LinkedHashMap<String, String>();
 
-        sql.put(AGENCY, """
+        sql.put(StaticTable.AGENCY.tableName(), """
             INSERT INTO static_agency (
                 feed_id,
                 agency_id,
@@ -137,7 +119,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                 cemv_support = EXCLUDED.cemv_support
             """);
 
-        sql.put(STOPS, """
+        sql.put(StaticTable.STOPS.tableName(), """
             INSERT INTO static_stops (
                 feed_id,
                 stop_id,
@@ -175,7 +157,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                 stop_access = EXCLUDED.stop_access
             """);
 
-        sql.put(ROUTES, """
+        sql.put(StaticTable.ROUTES.tableName(), """
             INSERT INTO static_routes (
                 feed_id,
                 route_id,
@@ -209,7 +191,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                 cemv_support = EXCLUDED.cemv_support
             """);
 
-        sql.put(TRIPS, """
+        sql.put(StaticTable.TRIPS.tableName(), """
             INSERT INTO static_trips (
                 feed_id,
                 trip_id,
@@ -241,7 +223,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                 safe_duration_offset = EXCLUDED.safe_duration_offset
             """);
 
-        sql.put(STOP_TIMES, """
+        sql.put(StaticTable.STOP_TIMES.tableName(), """
             INSERT INTO static_stop_times (
                 feed_id,
                 trip_id,
@@ -292,7 +274,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                 drop_off_booking_rule_id = EXCLUDED.drop_off_booking_rule_id
             """);
 
-        sql.put(CALENDAR, """
+        sql.put(StaticTable.CALENDAR.tableName(), """
             INSERT INTO static_calendar (
                 feed_id,
                 service_id,
@@ -318,7 +300,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                 end_date = EXCLUDED.end_date
             """);
 
-        sql.put(CALENDAR_DATES, """
+        sql.put(StaticTable.CALENDAR_DATES.tableName(), """
             INSERT INTO static_calendar_dates (
                 feed_id,
                 service_id,
@@ -438,9 +420,9 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                     rowsByTable.values().stream().mapToLong(Long::longValue).sum(),
                     (System.nanoTime() - startedAt) / 1_000_000,
                     perTableMillis(),
-                    rowsByTable.getOrDefault(STOP_TIMES, 0L),
-                    tableChunks.getOrDefault(STOP_TIMES, 0),
-                    tableNanos.getOrDefault(STOP_TIMES, 0L) / 1_000_000);
+                    rowsByTable.getOrDefault(StaticTable.STOP_TIMES.tableName(), 0L),
+                    tableChunks.getOrDefault(StaticTable.STOP_TIMES.tableName(), 0),
+                    tableNanos.getOrDefault(StaticTable.STOP_TIMES.tableName(), 0L) / 1_000_000);
         } catch (SQLException e) {
             throw new WriteFailed("could not commit static revision of feed " + feedId, e);
         } finally {
@@ -492,9 +474,10 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
     private void swapOnce() throws SQLException {
         var oldSchemas = new HashSet<String>();
         try (var statement = connection.createStatement()) {
-            for (var table : TABLES) {
-                detachCurrentPartition(statement, table, oldSchemas);
-                statement.execute("ALTER TABLE public." + table + " ATTACH PARTITION " + stagingSchema + "." + table
+            for (var table : StaticTable.values()) {
+                var name = table.tableName();
+                detachCurrentPartition(statement, name, oldSchemas);
+                statement.execute("ALTER TABLE public." + name + " ATTACH PARTITION " + stagingSchema + "." + name
                         + " FOR VALUES IN ('" + feedId.replace("'", "''") + "')");
             }
             for (var schema : oldSchemas) {
@@ -605,37 +588,37 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     @Override
     public void onAgency(List<AgencyRow> rows) {
-        write(AGENCY, rows, this::bindAgency);
+        write(StaticTable.AGENCY.tableName(), rows, this::bindAgency);
     }
 
     @Override
     public void onStops(List<StopRow> rows) {
-        write(STOPS, rows, this::bindStop);
+        write(StaticTable.STOPS.tableName(), rows, this::bindStop);
     }
 
     @Override
     public void onRoutes(List<RouteRow> rows) {
-        write(ROUTES, rows, this::bindRoute);
+        write(StaticTable.ROUTES.tableName(), rows, this::bindRoute);
     }
 
     @Override
     public void onTrips(List<TripRow> rows) {
-        write(TRIPS, rows, this::bindTrip);
+        write(StaticTable.TRIPS.tableName(), rows, this::bindTrip);
     }
 
     @Override
     public void onStopTimes(List<StopTimeRow> rows) {
-        write(STOP_TIMES, rows, this::bindStopTime);
+        write(StaticTable.STOP_TIMES.tableName(), rows, this::bindStopTime);
     }
 
     @Override
     public void onCalendar(List<CalendarRow> rows) {
-        write(CALENDAR, rows, this::bindCalendar);
+        write(StaticTable.CALENDAR.tableName(), rows, this::bindCalendar);
     }
 
     @Override
     public void onCalendarDates(List<CalendarDateRow> rows) {
-        write(CALENDAR_DATES, rows, this::bindCalendarDate);
+        write(StaticTable.CALENDAR_DATES.tableName(), rows, this::bindCalendarDate);
     }
 
     /// Rows written by this writer, per table; empty for an already loaded revision.
@@ -712,9 +695,9 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
             preparedStatement.setString(7, emptyToNull(event.getSourceEtag()));
             preparedStatement.setString(8, emptyToNull(event.getSourceLastModified()));
             preparedStatement.setLong(9, event.getSizeBytes());
-            preparedStatement.setLong(10, rowsByTable.getOrDefault(ROUTES, 0L));
-            preparedStatement.setLong(11, rowsByTable.getOrDefault(STOPS, 0L));
-            preparedStatement.setLong(12, rowsByTable.getOrDefault(TRIPS, 0L));
+            preparedStatement.setLong(10, rowsByTable.getOrDefault(StaticTable.ROUTES.tableName(), 0L));
+            preparedStatement.setLong(11, rowsByTable.getOrDefault(StaticTable.STOPS.tableName(), 0L));
+            preparedStatement.setLong(12, rowsByTable.getOrDefault(StaticTable.TRIPS.tableName(), 0L));
             preparedStatement.setTimestamp(13, Timestamp.from(ingestedAt()));
             preparedStatement.executeUpdate();
         }
@@ -736,7 +719,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         var before = rowsByTable.getOrDefault(table, 0L);
         rowsByTable.merge(table, (long) rows.size(), Long::sum);
 
-        if (STOP_TIMES.equals(table)) {
+        if (StaticTable.STOP_TIMES.tableName().equals(table)) {
             copyStopTimes(rows);
             return;
         }
@@ -804,7 +787,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
     private void copyStopTimes(List<?> rows) {
         var start = System.nanoTime();
         var failed = true;
-        tableChunks.merge(STOP_TIMES, 1, Integer::sum);
+        tableChunks.merge(StaticTable.STOP_TIMES.tableName(), 1, Integer::sum);
         try {
             if (stopTimesCopy == null) {
                 stopTimesCopy = copyManager().copyIn(STOP_TIMES_COPY_SQL);
@@ -820,7 +803,7 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                     rows.size(),
                     bytes.length,
                     feedId,
-                    tableChunks.get(STOP_TIMES));
+                    tableChunks.get(StaticTable.STOP_TIMES.tableName()));
             var before = stopTimeRowsCopied;
             stopTimeRowsCopied += rows.size();
             if (before / COPY_PROGRESS_INTERVAL != stopTimeRowsCopied / COPY_PROGRESS_INTERVAL) {
@@ -828,18 +811,20 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                         "Static feed {}: copied {} stop-time rows so far ({} chunks)",
                         feedId,
                         stopTimeRowsCopied,
-                        tableChunks.get(STOP_TIMES));
+                        tableChunks.get(StaticTable.STOP_TIMES.tableName()));
             }
             failed = false;
         } catch (SQLException e) {
             throw new WriteFailed(
-                    "could not copy " + rows.size() + " rows to " + STOP_TIMES, SqlLogSanitizer.sanitize(e));
+                    "could not copy " + rows.size() + " rows to " + StaticTable.STOP_TIMES.tableName(),
+                    SqlLogSanitizer.sanitize(e));
         } catch (RuntimeException e) {
-            throw new WriteFailed("could not encode " + rows.size() + " rows for " + STOP_TIMES, e);
+            throw new WriteFailed(
+                    "could not encode " + rows.size() + " rows for " + StaticTable.STOP_TIMES.tableName(), e);
         } finally {
             var elapsed = System.nanoTime() - start;
-            tableNanos.merge(STOP_TIMES, elapsed, Long::sum);
-            metrics.recordBatch(STOP_TIMES, rows.size(), elapsed, failed);
+            tableNanos.merge(StaticTable.STOP_TIMES.tableName(), elapsed, Long::sum);
+            metrics.recordBatch(StaticTable.STOP_TIMES.tableName(), rows.size(), elapsed, failed);
         }
     }
 

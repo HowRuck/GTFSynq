@@ -6,7 +6,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.List;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,16 +29,6 @@ import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics;
 @RequiredArgsConstructor
 @Slf4j
 public class StaticFeedRepository {
-
-    /// Tables holding static rows; every one is partitioned by feed and swapped together.
-    private static final List<String> ROW_TABLES = List.of(
-            StaticFeedWriter.STOP_TIMES,
-            StaticFeedWriter.TRIPS,
-            StaticFeedWriter.ROUTES,
-            StaticFeedWriter.STOPS,
-            StaticFeedWriter.CALENDAR_DATES,
-            StaticFeedWriter.CALENDAR,
-            StaticFeedWriter.AGENCY);
 
     /// Session-scoped lock: the revision spans two transactions (load, then swap).
     private static final String LOCK_FEED_SQL = """
@@ -129,10 +118,10 @@ public class StaticFeedRepository {
         try (var statement = connection.createStatement()) {
             statement.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
             statement.execute("CREATE SCHEMA " + schema);
-            for (var table : ROW_TABLES) {
-                statement.execute(
-                        "CREATE TABLE " + schema + "." + table + " (LIKE public." + table + " INCLUDING ALL)");
-                statement.execute("ALTER TABLE " + schema + "." + table + " ADD CONSTRAINT " + table
+            for (var table : StaticTable.values()) {
+                var name = table.tableName();
+                statement.execute("CREATE TABLE " + schema + "." + name + " (LIKE public." + name + " INCLUDING ALL)");
+                statement.execute("ALTER TABLE " + schema + "." + name + " ADD CONSTRAINT " + name
                         + "_feed_bound CHECK (feed_id = '" + event.getFeedId() + "')");
             }
             // Unqualified table names in the writer resolve to the staging copies for the load.
