@@ -8,7 +8,7 @@ quarkus = "4.0.2.1"
 # 4.0.0 is built on Quarkus 4.0.0 final, which is newer than the CR1 Gradle plugin and breaks
 # quarkusAppPartsBuild (NoSuchMethodError ResolvedDependency.isClasspathArchive). Bump together
 # with `quarkus` once Quarkus 4.0.0 final is published.
-quarkus-amazon-services = "4.2.0"
+quarkus-amazon-services = "4.2.1"
 # Pre-release: 4.37 GA is not on Maven Central yet -- 4.37.0-RC3 is the newest artifact, and
 # Renovate ignores pre-release versions while the current one is stable. Move to 4.37.x when it
 # ships.
