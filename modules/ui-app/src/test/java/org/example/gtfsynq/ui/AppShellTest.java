@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vaadin.flow.component.page.Meta;
 import com.vaadin.flow.server.PWA;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +13,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
-/// Guards the PWA manifest the app shell declares.
+/// Guards the host-page declarations the app shell makes.
 ///
 /// The manifest is built from an annotation, so nothing verifies it at compile time: a mistyped
 /// colour or an icon path that does not resolve degrades silently to a grey install prompt or to
@@ -43,6 +44,14 @@ class AppShellTest {
         // A manifest cannot read CSS custom properties: the values have to be literal colours.
         assertTrue(HEX_COLOR.matcher(pwa.themeColor()).matches(), pwa.themeColor());
         assertTrue(HEX_COLOR.matcher(pwa.backgroundColor()).matches(), pwa.backgroundColor());
+    }
+
+    @Test
+    void declaresColorSchemeMetaForAndroidWebView() {
+        var meta = AppShell.class.getAnnotation(Meta.class);
+        assertNotNull(meta, "Android WebView needs a color-scheme meta tag to use the app's dark theme");
+        assertEquals("color-scheme", meta.name());
+        assertEquals("dark light", meta.content());
     }
 
     @Test
