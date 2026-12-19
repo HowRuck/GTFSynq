@@ -3,6 +3,7 @@ package org.example.gtfsynq.ui;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.page.AppShellConfigurator;
 import com.vaadin.flow.component.page.ColorScheme;
+import com.vaadin.flow.component.page.Meta;
 import com.vaadin.flow.component.page.Push;
 import com.vaadin.flow.server.PWA;
 import com.vaadin.flow.shared.ui.Transport;
@@ -30,6 +31,7 @@ import com.vaadin.flow.theme.aura.Aura;
 /// unreachable.
 @StyleSheet(Aura.STYLESHEET)
 @StyleSheet("styles.css")
+@Meta(name = "color-scheme", content = "dark light")
 @ColorScheme(ColorScheme.Value.SYSTEM)
 @Push(transport = Transport.SERVER_SENT_EVENTS)
 @PWA(
