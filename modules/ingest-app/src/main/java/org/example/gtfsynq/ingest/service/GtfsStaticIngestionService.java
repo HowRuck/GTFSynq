@@ -120,13 +120,11 @@ public class GtfsStaticIngestionService {
         for (var entry : gtfsConfig.sources().entrySet()) {
             var staticConfig = entry.getValue().staticConfig();
             var url = staticConfig.url().filter(u -> !u.isBlank());
-            if (url.isPresent()) {
-                feeds.add(new StaticFeed(
-                        entry.getKey(),
-                        url.get(),
-                        staticConfig.feedAuth(),
-                        Duration.ofSeconds(staticConfig.pollIntervalSeconds())));
-            }
+            url.ifPresent(u -> feeds.add(new StaticFeed(
+                    entry.getKey(),
+                    u,
+                    staticConfig.feedAuth(),
+                    Duration.ofSeconds(staticConfig.pollIntervalSeconds()))));
         }
         return feeds;
     }

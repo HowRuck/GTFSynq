@@ -18,6 +18,7 @@ import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.PageHeader;
@@ -124,7 +125,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     /// A top-row summary card follows the same panel signal as its chart and shows the total of
     /// the latest point of every series.
     private void bindStat(MetricStatCard stat, PanelDefinition definition, Signal<PanelState> panel) {
-        stat.bindValue(panel.map(state -> statValue(definition, state)));
+        stat.bindValue(panel.map(state -> statValue(definition, Objects.requireNonNull(state))));
     }
 
     private static String statValue(PanelDefinition definition, PanelState state) {

@@ -73,9 +73,7 @@ public record FeedAuth(Optional<String> headerName, Optional<String> queryParamN
 
     /// Adds the authentication header to a request builder when header auth is configured.
     public void applyHeader(HttpRequest.Builder builder) {
-        if (headerName.isPresent()) {
-            builder.header(headerName.get(), apiKey.orElseThrow());
-        }
+        headerName.ifPresent(name -> builder.header(name, apiKey.orElseThrow()));
     }
 
     private static String encode(String value) {

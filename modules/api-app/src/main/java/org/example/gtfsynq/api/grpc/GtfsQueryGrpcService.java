@@ -169,7 +169,11 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
 
     /// Keeps the stream open and forwards every refreshed marker snapshot, starting with the
     /// current one, so the console can push map updates without polling.
+    ///
+    /// The subscription stays open for the stream's lifetime and is closed by the cancel handler,
+    /// not by try-with-resources, so the resource warning is suppressed.
     @Override
+    @SuppressWarnings("AutoCloseableResource")
     public void watchTripMarkers(TripMarkersRequest request, StreamObserver<TripMarkersReply> observer) {
         AutoCloseable subscription;
         try {

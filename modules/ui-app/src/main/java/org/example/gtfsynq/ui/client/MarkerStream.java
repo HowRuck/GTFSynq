@@ -40,9 +40,8 @@ class MarkerStream {
     @ConfigProperty(name = "gtfsynq.ui.map.stream-retry", defaultValue = "5s")
     Duration initialRetry = Duration.ofSeconds(5);
 
-    @Inject
-    @GrpcClient("gtfs-api")
-    GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub;
+    /// The gRPC stub for the marker stream; {@code null} when a test replaces it with a stream opener.
+    private final GtfsQueryServiceGrpc.@Nullable GtfsQueryServiceBlockingStub stub;
 
     /// Watchers receive every snapshot on the marker-stream thread (or synchronously when a cached
     /// snapshot is delivered on subscribe), so they must hand component work to {@code UI.access()}.
@@ -61,9 +60,13 @@ class MarkerStream {
     /// Test seam replacing the gRPC stream opener.
     private @Nullable Supplier<Iterator<TripMarkersReply>> streamOpener;
 
-    MarkerStream() {}
+    @Inject
+    MarkerStream(@GrpcClient("gtfs-api") GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub) {
+        this.stub = stub;
+    }
 
     MarkerStream(Supplier<Iterator<TripMarkersReply>> streamOpener, Duration initialRetry) {
+        this.stub = null;
         this.streamOpener = streamOpener;
         this.initialRetry = initialRetry;
     }
@@ -144,7 +147,11 @@ class MarkerStream {
         if (opener != null) {
             return opener.get();
         }
-        return stub.watchTripMarkers(TripMarkersRequest.getDefaultInstance());
+        var s = stub;
+        if (s == null) {
+            throw new IllegalStateException("MarkerStream requires a gRPC stub or a stream opener");
+        }
+        return s.watchTripMarkers(TripMarkersRequest.getDefaultInstance());
     }
 
     private void publish(MarkerSnapshot snapshot) {

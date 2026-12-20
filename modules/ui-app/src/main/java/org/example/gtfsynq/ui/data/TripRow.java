@@ -27,10 +27,6 @@ public record TripRow(
         @Nullable Instant scheduledStartAt,
         @Nullable Instant lastStopAt) {
 
-    public TripRow {
-        feedId = feedId == null ? "" : feedId;
-    }
-
     /// A row that carries only the identity, for a pane that opens before its row has arrived.
     public static TripRow stub(long tripUpdateId) {
         return new TripRow(

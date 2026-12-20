@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesRequest;
 import org.example.gtfsynq.shared.protocol.query.FeedIdsRequest;
@@ -50,7 +49,7 @@ import org.jspecify.annotations.Nullable;
 /// The marker snapshot is also watched as one application-wide server stream, so live views can
 /// push refreshed markers to their sessions instead of polling.
 @ApplicationScoped
-@Slf4j
+@SuppressWarnings("NotNullFieldNotInitialized")
 public class GtfsQueryClient implements LiveTripSource, MarkerSource {
 
     private static final long DEADLINE_SECONDS = 15;
