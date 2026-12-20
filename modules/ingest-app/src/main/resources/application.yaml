@@ -177,22 +177,38 @@ gtfs:
         poll-interval-seconds: 60
 
     # Trafiklab GTFS Sweden 3 (https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/).
-    # Commented out: it needs a Trafiklab API key. Set TRAFIKLAB_API_KEY and uncomment to poll
-    # the national feeds. The key travels as the `key` query parameter, added to the request
-    # only — the configured URLs stay clean, so the secret never reaches logs or published
-    # feed metadata.
-    # trafiklab:
+    # COMMENTED OUT — do not enable as-is. Why: every configured realtime URL is polled on the
+    # global gtfsynq.polling.interval tick (60s) and every static URL on the 5m static tick;
+    # per-source poll-interval-seconds is not honored yet. Activated today, these 6 URLs would
+    # cost ~8,600 calls/day against the Bronze realtime quota of 30,000/month, and the static
+    # zip would burn its 65 calls/month in ~5 hours. Per-feed cadence, a peak-hour profile and
+    # a daily static window are designed in docs/gtfs-sweden-polling-concept.md but not yet
+    # implemented — enable this block only after that lands (or knowingly, e.g. on a Silver key).
+    #
+    # Scope: the 6 biggest operators by scale (sl, skane, otraf, ul, varm, krono), TripUpdates
+    # only = 6 endpoints. On the concept's peak profile (120 calls/feed/day) that is ~720
+    # calls/day ≈ 21,600/month — the recommended Bronze ceiling. One source holds all of them:
+    # the national static zip is downloaded once (not once per operator) and all RT feeds
+    # reference the same static trip ids. The key travels as the `key` query parameter, added
+    # to the request only — the configured URLs stay clean, so the secret never reaches logs
+    # or published feed metadata. To prepare: set TRAFIKLAB_API_KEY, then uncomment.
+    # gtfs-sweden:
     #   static-config:
     #     url: https://opendata.samtrafiken.se/gtfs-sweden/sweden.zip
     #     auth-query-param-name: key
     #     api-key: ${TRAFIKLAB_API_KEY}
     #   realtime-config:
     #     urls:
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/TripUpdatesSweden.pb
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/VehiclePositionsSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/skane/TripUpdatesSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/otraf/TripUpdatesSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/ul/TripUpdatesSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/varm/TripUpdatesSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/krono/TripUpdatesSweden.pb
     #     auth-query-param-name: key
     #     api-key: ${TRAFIKLAB_API_KEY}
-    #     poll-interval-seconds: 30
+    #     # Not honored yet — the global 60s tick applies until per-feed cadence lands.
+    #     poll-interval-seconds: 300
 
 # ---- Tests ---------------------------------------------------------------
 # Polling is exercised in production; the context test must not run feeds, and the
