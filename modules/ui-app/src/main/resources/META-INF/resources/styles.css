@@ -775,6 +775,20 @@ vaadin-grid::part(active-trip first-column-cell) {
   overflow-wrap: anywhere;
 }
 
+/* Name plus the endpoint label that tells several realtime endpoints of one feed apart. */
+.feed-tile-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--vaadin-gap-s);
+  min-width: 0;
+}
+
+.feed-tile-endpoint {
+  color: var(--vaadin-text-color-secondary);
+  font-size: var(--aura-font-size-s);
+  overflow-wrap: anywhere;
+}
+
 .feed-tile-kind {
   color: var(--vaadin-text-color-secondary);
   font-size: var(--aura-font-size-s);

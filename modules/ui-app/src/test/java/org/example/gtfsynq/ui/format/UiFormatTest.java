@@ -1,6 +1,7 @@
 package org.example.gtfsynq.ui.format;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.google.protobuf.Timestamp;
 import com.vaadin.flow.component.UI;
@@ -99,6 +100,31 @@ class UiFormatTest {
         UI.setCurrent(null);
 
         assertEquals(ZoneId.of("Europe/Berlin"), UiFormat.displayZone());
+    }
+
+    @Test
+    void namesARealtimeEndpointAfterItsUrlPath() {
+        assertEquals(
+                "sl", UiFormat.endpointLabel("https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb"));
+        assertEquals("trip-updates", UiFormat.endpointLabel("https://api.entur.io/realtime/v1/gtfs-rt/trip-updates"));
+        assertEquals("hsl", UiFormat.endpointLabel("https://realtime.hsl.fi/realtime/trip-updates/v2/hsl"));
+    }
+
+    @Test
+    void namesAFileEndpointAfterItsParentDirectory() {
+        assertEquals("polish_trains", UiFormat.endpointLabel("https://mkuran.pl/gtfs/polish_trains/updates.pb"));
+        assertEquals("realtime-free", UiFormat.endpointLabel("https://realtime.gtfs.de/realtime-free.pb"));
+    }
+
+    @Test
+    void endpointLabelIgnoresTheQueryAndMissingUrls() {
+        assertEquals(
+                "sl",
+                UiFormat.endpointLabel(
+                        "https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb?key=secret"));
+        assertNull(UiFormat.endpointLabel(null));
+        assertNull(UiFormat.endpointLabel(" "));
+        assertNull(UiFormat.endpointLabel("https://realtime.gtfs.de"));
     }
 
     private static Timestamp timestamp(String instant) {

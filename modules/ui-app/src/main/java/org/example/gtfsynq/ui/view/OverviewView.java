@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
@@ -201,11 +202,23 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
     }
 
     /// Replaces the tiles; each tile is built here, on the UI thread, so its translations resolve.
+    /// Realtime endpoints that share a feed id — one source polling several operators — are told
+    /// apart by the endpoint label derived from their source URL.
     private void showTiles(List<StaticFeed> feeds) {
         var now = Instant.now();
         staticTiles.removeAll();
         realtimeTiles.removeAll();
-        feeds.forEach(feed -> (isRealtime(feed) ? realtimeTiles : staticTiles).add(new FeedHealthTile(feed, now)));
+        var endpointsPerFeed = feeds.stream()
+                .filter(OverviewView::isRealtime)
+                .collect(Collectors.groupingBy(StaticFeed::getFeedId, Collectors.counting()));
+        for (var feed : feeds) {
+            var tiles = isRealtime(feed) ? realtimeTiles : staticTiles;
+            if (isRealtime(feed) && endpointsPerFeed.getOrDefault(feed.getFeedId(), 0L) > 1) {
+                tiles.add(new FeedHealthTile(feed, now, UiFormat.endpointLabel(feed.getSourceUrl())));
+            } else {
+                tiles.add(new FeedHealthTile(feed, now));
+            }
+        }
     }
 
     private static boolean isRealtime(StaticFeed feed) {

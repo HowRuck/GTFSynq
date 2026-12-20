@@ -5,6 +5,7 @@ import com.vaadin.flow.component.UI;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Locale;
 import org.example.gtfsynq.ui.data.StopRow.StopEvent;
 import org.jspecify.annotations.Nullable;
@@ -161,5 +162,41 @@ public final class UiFormat {
 
     public static String count(long value) {
         return String.format(Locale.ROOT, "%,d", value);
+    }
+
+    /// Short label that tells several realtime endpoints of one feed apart, derived from the URL
+    /// path: the last segment, or its parent directory when the last segment is a file name, so
+    /// `https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb` reads as `sl`.
+    /// Null when the URL is missing or has no path segment to name.
+    public static @Nullable String endpointLabel(@Nullable String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        var path = url;
+        var scheme = path.indexOf("://");
+        if (scheme >= 0) {
+            path = path.substring(scheme + 3);
+        }
+        var query = path.indexOf('?');
+        var fragment = path.indexOf('#');
+        var cut = query < 0 ? fragment : fragment < 0 ? query : Math.min(query, fragment);
+        if (cut >= 0) {
+            path = path.substring(0, cut);
+        }
+        var host = path.indexOf('/');
+        path = host < 0 ? "" : path.substring(host);
+        var segments = Arrays.stream(path.split("/"))
+                .filter(segment -> !segment.isEmpty())
+                .toList();
+        if (segments.isEmpty()) {
+            return null;
+        }
+        var last = segments.getLast();
+        var dot = last.lastIndexOf('.');
+        if (dot < 0) {
+            return last;
+        }
+        // A file name names the message type, not the endpoint; its parent directory does.
+        return segments.size() > 1 ? segments.get(segments.size() - 2) : last.substring(0, dot);
     }
 }

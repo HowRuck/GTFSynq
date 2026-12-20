@@ -24,14 +24,29 @@ public class FeedHealthTile extends Card {
     private static final long HOUR_LABEL_LIMIT_SECONDS = 7200;
 
     public FeedHealthTile(StaticFeed feed, Instant now) {
+        this(feed, now, null);
+    }
+
+    /// @param feed the feed to render
+    /// @param now the moment the tile is built, for the poll age
+    /// @param endpointLabel short name that tells this endpoint apart from others of the same
+    ///        feed, derived from its source URL; null when the feed id is unambiguous
+    public FeedHealthTile(StaticFeed feed, Instant now, String endpointLabel) {
         addClassName("feed-tile");
         addClassName(health(feed, now));
 
         var name = new Span(feed.getFeedId());
         name.addClassName("feed-tile-name");
+        var heading = new Div(name);
+        heading.addClassName("feed-tile-heading");
+        if (endpointLabel != null && !endpointLabel.isBlank()) {
+            var endpoint = new Span(endpointLabel);
+            endpoint.addClassName("feed-tile-endpoint");
+            heading.add(endpoint);
+        }
         var kind = new Span(getTranslation("feed.kind." + kindKey(feed)));
         kind.addClassName("feed-tile-kind");
-        var header = new Div(name, kind);
+        var header = new Div(heading, kind);
         header.addClassName("feed-tile-header");
 
         var loaded = line(getTranslation("feed.tile.loaded", UiFormat.dateTime(feed.getLoadedAt())));
