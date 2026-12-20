@@ -35,7 +35,8 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 /// Polls realtime GTFS feeds over HTTP and parses the protobuf payloads.
 ///
 /// Requests carry an `Accept-Encoding` header from `gtfsynq.http.accept-encoding` (default
-/// `identity`). The JDK HttpClient never decompresses responses, so bodies are decoded here
+/// `gzip, deflate, identity` — everything the decoder supports, so servers can compress and
+/// the poll decodes on the fly). The JDK HttpClient never decompresses responses, so bodies are decoded here
 /// according to their Content-Encoding: gzip and deflate (zlib-wrapped or raw) are decompressed
 /// on the fly, identity passes through, and anything else fails the poll with a clear error
 /// instead of feeding compressed bytes to the native parser. The poll outcome's digest and size
@@ -45,6 +46,10 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 public class GtfsPollingService {
 
     private static final int MAX_ATTEMPTS = 2;
+
+    /// The Accept-Encoding default: every encoding the decoder supports, so servers can
+    /// compress and the poll decodes on the fly; identity remains as the fallback.
+    static final String DEFAULT_ACCEPT_ENCODING = "gzip, deflate, identity";
     private final HttpClient httpClient;
     private final HttpTimeouts httpTimeouts;
     private final GtfsNativeFilter nativeFilter;
@@ -56,7 +61,8 @@ public class GtfsPollingService {
             HttpTimeouts httpTimeouts,
             GtfsNativeFilter nativeFilter,
             GtfsFeedPollKafkaProducer feedPollProducer,
-            @ConfigProperty(name = "gtfsynq.http.accept-encoding", defaultValue = "identity") String acceptEncoding) {
+            @ConfigProperty(name = "gtfsynq.http.accept-encoding", defaultValue = DEFAULT_ACCEPT_ENCODING)
+                    String acceptEncoding) {
         this.httpClient = httpClient;
         this.httpTimeouts = httpTimeouts;
         this.nativeFilter = nativeFilter;

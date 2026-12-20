@@ -74,13 +74,13 @@ class GtfsPollingServiceTest {
     }
 
     @Test
-    void requestsUncompressedResponsesByDefault() {
-        var service = newService("identity");
+    void advertisesEverySupportedEncodingByDefault() {
+        var service = newService(GtfsPollingService.DEFAULT_ACCEPT_ENCODING);
 
         var entities = service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
 
         assertEquals(List.of(), entities, "the fake parser accepts any body");
-        assertEquals("identity", receivedAcceptEncoding.get());
+        assertEquals("gzip, deflate, identity", receivedAcceptEncoding.get());
     }
 
     @Test
