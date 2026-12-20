@@ -133,6 +133,8 @@ exclude:
       - modules/ui-app/src/main/resources
       - gradle.properties
       - gradle/wrapper/gradle-wrapper.properties
+      # Both switches need `true`; the shared value is intentional, not a copy-paste mistake.
+      - build-logic/gradle.properties
   - name: AlphaUnsortedPropertiesFile
     paths:
       - modules/ui-app/src/main/resources/vaadin-i18n
