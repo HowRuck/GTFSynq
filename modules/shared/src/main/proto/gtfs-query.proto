@@ -146,6 +146,21 @@ message StaticFeed {
   // Outcome tag of the latest run once it finished: loaded, unchanged, invalid,
   // checksum_mismatch, fetch_failed, disabled, failed, error or interrupted.
   optional string ingestion_outcome = 19;
+  // Validation detail of the latest run; absent when the run recorded none. violations counts
+  // every violation the validator found, skipped_rows how many rows were dropped at load under
+  // the row-level tolerance.
+  optional uint64 validation_violations = 20;
+  optional uint64 validation_skipped_rows = 21;
+  // Retained violation samples of the latest run, capped per file by the validator.
+  repeated ValidationSample validation_samples = 22;
+}
+
+// One retained violation sample of a static ingestion run's validation.
+message ValidationSample {
+  string file = 1;
+  int64 line = 2;
+  string field = 3;
+  string message = 4;
 }
 
 message StaticFeedsRequest {

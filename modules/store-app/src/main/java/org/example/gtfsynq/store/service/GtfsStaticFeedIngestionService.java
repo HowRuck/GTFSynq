@@ -59,6 +59,9 @@ public class GtfsStaticFeedIngestionService {
             metrics.recordEventMetadata(event.getSizeBytes(), event.getIngestedAtEpochSeconds());
             var validation = validationService.stage(event);
             archive = validation.archive();
+            if (run.isPresent() && validation.report() != null) {
+                runs.recordValidation(run.getAsLong(), validation.report());
+            }
             if (!validation.valid()) {
                 outcome = validation.outcome().tag();
                 return;

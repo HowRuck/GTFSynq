@@ -14,6 +14,7 @@ import org.example.gtfsynq.api.dto.StaticFeedDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
+import org.example.gtfsynq.api.dto.ValidationSampleDto;
 import org.example.gtfsynq.shared.protocol.PollStatus;
 import org.example.gtfsynq.shared.protocol.query.IngestionStage;
 import org.junit.jupiter.api.Test;
@@ -228,13 +229,54 @@ class GtfsQueryMapperTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                null,
+                null,
+                List.of());
         var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
                 .getItems(0);
 
         assertEquals("realtime", item.getKind());
         assertEquals(PollStatus.POLL_STATUS_NOT_MODIFIED, item.getPollStatus());
         assertEquals("\"etag\"", item.getSourceEtag());
+    }
+
+    @Test
+    void mapsValidationDetailOfTheLatestRun() {
+        var feed = new StaticFeedDto(
+                "feed",
+                "sha256",
+                "bucket",
+                "object-key",
+                null,
+                null,
+                null,
+                null,
+                1024,
+                null,
+                null,
+                List.of(),
+                "static",
+                null,
+                null,
+                "persisting",
+                null,
+                OffsetDateTime.parse("2026-10-23T10:05:00Z"),
+                "loaded",
+                16L,
+                16L,
+                List.of(new ValidationSampleDto(
+                        "stops.txt", 108003, "stop_lat", "\"56030846.000000\" must be a number between -90 and 90")));
+        var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
+                .getItems(0);
+
+        assertEquals(16, item.getValidationViolations());
+        assertEquals(16, item.getValidationSkippedRows());
+        assertEquals(1, item.getValidationSamplesCount());
+        var sample = item.getValidationSamples(0);
+        assertEquals("stops.txt", sample.getFile());
+        assertEquals(108003, sample.getLine());
+        assertEquals("stop_lat", sample.getField());
     }
 
     @Test
@@ -284,7 +326,10 @@ class GtfsQueryMapperTest {
                 stage,
                 startedAt,
                 finishedAt,
-                outcome);
+                outcome,
+                null,
+                null,
+                List.of());
     }
 
     private static TripUpdateDto tripUpdateWithPosition(double lat, double lon, String stopName) {
@@ -336,7 +381,10 @@ class GtfsQueryMapperTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                null,
+                null,
+                List.of());
         return new PageResponse<>(List.of(feed), 0, 25, 1, 1);
     }
 

@@ -53,6 +53,11 @@ public class FeedHealthTile extends Card {
         var content = new VerticalLayout(header, UiComponents.pollStatus(this, feed), loaded, polledLine(feed, now));
         content.setPadding(false);
         content.setSpacing(false);
+        if (feed.hasValidationSkippedRows() && feed.getValidationSkippedRows() > 0) {
+            var skipped = line(getTranslation("feed.tile.skipped", feed.getValidationSkippedRows()));
+            skipped.addClassName("feed-tile-skipped");
+            content.add(skipped);
+        }
         add(content);
     }
 

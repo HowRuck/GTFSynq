@@ -6,6 +6,7 @@ import java.util.OptionalLong;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
+import org.example.gtfsynq.shared.validation.StaticValidationReport;
 
 /// Tracks one static-feed ingestion run from the moment its event is taken up until it
 /// finishes, so the console can show which feed is ingesting and at which stage.
@@ -61,6 +62,17 @@ public class StaticIngestionRunRepository {
         UPDATE static_ingestion_runs
         SET outcome = 'interrupted', finished_at = now()
         WHERE finished_at IS NULL
+        """;
+
+    private static final String RECORD_VALIDATION_SQL = """
+        UPDATE static_ingestion_runs
+        SET violations = ?, skipped_rows = ?
+        WHERE run_id = ?
+        """;
+
+    private static final String INSERT_SAMPLE_SQL = """
+        INSERT INTO static_ingestion_violations (run_id, file, line, field, message)
+        VALUES (?, ?, ?, ?, ?)
         """;
 
     private final DataSource dataSource;
@@ -119,6 +131,41 @@ public class StaticIngestionRunRepository {
             statement.executeUpdate();
         } catch (SQLException e) {
             log.warn("Could not complete static ingestion run {} with outcome {}", runId, outcome, e);
+        }
+    }
+
+    /// Records the validation detail of a run: the violation and skipped-row counts on the run
+    /// row, and the retained samples in {@code static_ingestion_violations}, so the console can
+    /// show why a run was accepted with skips or rejected. Best-effort like the other run writes:
+    /// a failure is logged and otherwise ignored.
+    ///
+    /// @param runId run the validation belongs to
+    /// @param report validation report of the staged archive
+    public void recordValidation(long runId, StaticValidationReport report) {
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try (var update = connection.prepareStatement(RECORD_VALIDATION_SQL)) {
+                update.setLong(1, report.violations());
+                update.setLong(2, report.skippedRows());
+                update.setLong(3, runId);
+                update.executeUpdate();
+            }
+            try (var insert = connection.prepareStatement(INSERT_SAMPLE_SQL)) {
+                for (var file : report.files().values()) {
+                    for (var sample : file.samples()) {
+                        insert.setLong(1, runId);
+                        insert.setString(2, sample.file());
+                        insert.setLong(3, sample.line());
+                        insert.setString(4, sample.field());
+                        insert.setString(5, sample.message());
+                        insert.addBatch();
+                    }
+                }
+                insert.executeBatch();
+            }
+            connection.commit();
+        } catch (SQLException e) {
+            log.warn("Could not record the validation detail of static ingestion run {}", runId, e);
         }
     }
 

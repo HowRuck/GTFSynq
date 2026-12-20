@@ -3,10 +3,13 @@ package org.example.gtfsynq.ui.component;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.badge.BadgeVariant;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.dom.DomEvent;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.format.UiFormat;
@@ -62,9 +65,11 @@ public final class UiComponents {
     }
 
     /// Latest ingestion run of a static feed: a primary badge with the stage while the run is in
-    /// progress, an error badge with the outcome when the run failed, and an empty cell otherwise.
-    /// Feeds with no recorded run show nothing, and successful outcomes (loaded, unchanged) stay
-    /// quiet - the loaded revision already speaks for them.
+    /// progress, an error badge with the outcome when the run failed, a warning badge with the
+    /// skipped-row count when the run was accepted under the row-level tolerance, and an empty cell
+    /// otherwise. Badges of runs with retained validation samples open a dialog listing them.
+    /// Feeds with no recorded run show nothing, and clean successful outcomes stay quiet - the
+    /// loaded revision already speaks for them.
     public static Component ingestionStatus(Component context, StaticFeed feed) {
         if (!feed.hasIngestionStage()) {
             return new Span("");
@@ -85,10 +90,66 @@ public final class UiComponents {
             case "invalid", "checksum_mismatch", "fetch_failed", "failed", "error", "interrupted" -> {
                 var badge = new Badge(context.getTranslation("feed.ingestion.outcome." + outcome));
                 badge.addThemeVariants(BadgeVariant.SMALL, BadgeVariant.ERROR);
-                yield badge;
+                yield withValidationDetail(context, badge, feed);
             }
-            default -> new Span("");
+            default -> {
+                var skipped = feed.hasValidationSkippedRows() ? feed.getValidationSkippedRows() : 0;
+                if (skipped == 0) {
+                    yield new Span("");
+                }
+                var badge = new Badge(context.getTranslation("feed.ingestion.skipped", skipped));
+                badge.addThemeVariants(BadgeVariant.SMALL, BadgeVariant.WARNING);
+                yield withValidationDetail(context, badge, feed);
+            }
         };
+    }
+
+    /// Makes a badge open the validation detail dialog when the run retained samples; badges
+    /// without samples stay plain. Badge has no click API, so the listeners sit on the element,
+    /// with button semantics so the dialog also opens from the keyboard.
+    private static Component withValidationDetail(Component context, Badge badge, StaticFeed feed) {
+        if (feed.getValidationSamplesCount() == 0) {
+            return badge;
+        }
+        badge.addClassName("clickable");
+        badge.getElement().setAttribute("title", context.getTranslation("feed.ingestion.detail.hint"));
+        badge.getElement().setAttribute("role", "button");
+        badge.getElement().setAttribute("tabindex", "0");
+        badge.getElement()
+                .addEventListener("click", _ -> validationDialog(context, feed).open());
+        badge.getElement()
+                .addEventListener("keydown", event -> openOnActivationKey(event, context, feed))
+                .addEventData("event.key")
+                // Space would scroll the page instead of activating; suppress that in the browser.
+                .addEventData("event.key === ' ' && event.preventDefault()");
+        return badge;
+    }
+
+    /// Opens the dialog on Enter or Space, the keys a button activates with.
+    private static void openOnActivationKey(DomEvent event, Component context, StaticFeed feed) {
+        var key = event.getEventData().get("event.key").stringValue();
+        if ("Enter".equals(key) || " ".equals(key)) {
+            validationDialog(context, feed).open();
+        }
+    }
+
+    /// Dialog listing the retained validation samples of a feed's latest ingestion run.
+    static Dialog validationDialog(Component context, StaticFeed feed) {
+        var dialog = new Dialog();
+        dialog.setHeaderTitle(context.getTranslation("feed.validation.title", feed.getFeedId()));
+        var lines = new VerticalLayout();
+        lines.setPadding(false);
+        lines.setSpacing(false);
+        lines.getStyle().set("overflow-y", "auto").set("max-height", "60vh");
+        for (var sample : feed.getValidationSamplesList()) {
+            var line = new Span(
+                    sample.getFile() + ":" + sample.getLine() + " " + sample.getField() + ": " + sample.getMessage());
+            line.addClassName("validation-sample");
+            lines.add(line);
+        }
+        dialog.add(lines);
+        dialog.setWidth("42em");
+        return dialog;
     }
 
     public static Component sourceLink(StaticFeed feed) {

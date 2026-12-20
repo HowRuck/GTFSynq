@@ -35,6 +35,7 @@ import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
 import org.example.gtfsynq.shared.protocol.query.TripUpdatesReply;
 import org.example.gtfsynq.shared.protocol.query.TripsReply;
+import org.example.gtfsynq.shared.protocol.query.ValidationSample;
 
 /// Maps the read model returned by {@code GtfsQueryRepository} onto the gRPC contract.
 final class GtfsQueryMapper {
@@ -90,6 +91,15 @@ final class GtfsQueryMapper {
             setIfPresent(feed.ingestionStartedAt(), at -> item.setIngestionStartedAt(timestamp(at)));
             setIfPresent(feed.ingestionFinishedAt(), at -> item.setIngestionFinishedAt(timestamp(at)));
             setIfPresent(feed.ingestionOutcome(), item::setIngestionOutcome);
+            setIfPresent(feed.validationViolations(), item::setValidationViolations);
+            setIfPresent(feed.validationSkippedRows(), item::setValidationSkippedRows);
+            for (var sample : feed.validationSamples()) {
+                item.addValidationSamples(ValidationSample.newBuilder()
+                        .setFile(sample.file())
+                        .setLine(sample.line())
+                        .setField(sample.field())
+                        .setMessage(sample.message()));
+            }
             reply.addItems(item);
         }
         return reply.build();

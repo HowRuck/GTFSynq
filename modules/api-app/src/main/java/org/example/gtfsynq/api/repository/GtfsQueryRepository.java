@@ -31,6 +31,9 @@ import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
+import org.example.gtfsynq.api.dto.ValidationSampleDto;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /// Read-only SQL access used by the UI.
 ///
@@ -50,6 +53,8 @@ public class GtfsQueryRepository {
     private static final int MAX_SEARCH_LENGTH = 100;
 
     private static final long OVERVIEW_CACHE_NANOS = TimeUnit.SECONDS.toNanos(10);
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Map<String, String> ROUTE_SORTS = Map.of(
             "routeId", "route_id",
@@ -352,7 +357,10 @@ public class GtfsQueryRepository {
                         rs.getString("ingestion_stage"),
                         offsetDateTime(rs, "ingestion_started_at"),
                         offsetDateTime(rs, "ingestion_finished_at"),
-                        rs.getString("ingestion_outcome")));
+                        rs.getString("ingestion_outcome"),
+                        rs.getObject("validation_violations", Long.class),
+                        rs.getObject("validation_skipped_rows", Long.class),
+                        validationSamples(rs)));
     }
 
     /// The rows the feed list pages over: the static archive rows with their latest poll and
@@ -369,7 +377,8 @@ public class GtfsQueryRepository {
                    f.object_etag, f.source_etag, f.source_last_modified, f.size_bytes,
                    f.ingested_at, f.loaded_at, a.agency_names,
                    'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at,
-                   i.ingestion_stage, i.ingestion_started_at, i.ingestion_finished_at, i.ingestion_outcome
+                   i.ingestion_stage, i.ingestion_started_at, i.ingestion_finished_at, i.ingestion_outcome,
+                   i.validation_violations, i.validation_skipped_rows, i.validation_samples
             FROM static_feeds f
             LEFT JOIN LATERAL (
                 SELECT last_status, last_polled_at
@@ -385,7 +394,13 @@ public class GtfsQueryRepository {
             ) a ON TRUE
             LEFT JOIN LATERAL (
                 SELECT r.stage::text AS ingestion_stage, r.started_at AS ingestion_started_at,
-                       r.finished_at AS ingestion_finished_at, r.outcome AS ingestion_outcome
+                       r.finished_at AS ingestion_finished_at, r.outcome AS ingestion_outcome,
+                       r.violations AS validation_violations, r.skipped_rows AS validation_skipped_rows,
+                       COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                           'file', v.file, 'line', v.line, 'field', v.field, 'message', v.message)
+                           ORDER BY v.file, v.line)
+                           FROM static_ingestion_violations v
+                           WHERE v.run_id = r.run_id), '[]'::jsonb) AS validation_samples
                 FROM static_ingestion_runs r
                 WHERE r.feed_id = f.feed_id::text
                 ORDER BY r.started_at DESC
@@ -402,7 +417,7 @@ public class GtfsQueryRepository {
                        NULL, r.source_etag, r.source_last_modified, r.size_bytes,
                        COALESCE(r.last_changed_at, r.last_polled_at), r.last_polled_at, NULL::text[],
                        'realtime', r.last_status::text, r.last_polled_at,
-                       NULL, NULL, NULL, NULL
+                       NULL, NULL, NULL, NULL, NULL, NULL, NULL
                 FROM feed_poll_state r
                 WHERE r.kind = 'realtime'
                 """;
@@ -1092,6 +1107,28 @@ public class GtfsQueryRepository {
             return timeZone == null || timeZone.isBlank() ? ZoneOffset.UTC : ZoneId.of(timeZone);
         } catch (DateTimeException e) {
             return ZoneOffset.UTC;
+        }
+    }
+
+    /// Parses the retained validation samples of the latest run from the jsonb column the feed
+    /// query aggregates; realtime rows and runs without validation read as an empty list.
+    private static List<ValidationSampleDto> validationSamples(ResultSet rs) throws SQLException {
+        var json = rs.getString("validation_samples");
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            var samples = new ArrayList<ValidationSampleDto>();
+            for (var node : JSON.readTree(json)) {
+                samples.add(new ValidationSampleDto(
+                        node.get("file").stringValue(),
+                        node.get("line").asLong(),
+                        node.get("field").stringValue(),
+                        node.get("message").stringValue()));
+            }
+            return samples;
+        } catch (JacksonException e) {
+            throw new SQLException("could not parse validation samples", e);
         }
     }
 

@@ -804,6 +804,22 @@ vaadin-grid::part(active-trip first-column-cell) {
   color: var(--aura-orange-text);
 }
 
+/* Rows the last load dropped under the row-level validation tolerance. */
+.feed-tile-skipped {
+  color: var(--aura-orange-text);
+}
+
+/* Badge that opens the validation detail dialog. */
+.clickable {
+  cursor: pointer;
+}
+
+/* One retained validation sample in the detail dialog. */
+.validation-sample {
+  font-size: var(--aura-font-size-s);
+  overflow-wrap: anywhere;
+}
+
 /* Breakdown line under a KPI value, such as the health of the feeds behind a count. */
 .stat-detail {
   color: var(--vaadin-text-color-secondary);
