@@ -191,41 +191,51 @@ gtfs:
         urls: https://mkuran.pl/gtfs/polish_trains/updates.pb
         poll-interval-seconds: 60
 
-    # Trafiklab GTFS Sweden 3 (https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/).
-    # COMMENTED OUT — enable knowingly (set TRAFIKLAB_API_KEY first). Both cadences are now
-    # honored: realtime at 600s ≈ 25,900 calls/month (Bronze realtime quota 30,000), static
-    # daily ≈ 31 calls/month (Bronze static quota 65), and static downloads run strictly
-    # sequentially, one at a time. Still not implemented: the peak-hour profile, jitter and
-    # the quota budget guard from docs/gtfs-sweden-polling-concept.md, and a static poll
-    # window anchored to the 05:00-06:00 update (the daily interval drifts with download
-    # duration). On a Silver key the quotas are far roomier.
-    #
-    # Scope: the 6 biggest operators by scale (sl, skane, otraf, ul, varm, krono), TripUpdates
-    # only = 6 endpoints. One source holds all of them: the national static zip is downloaded
-    # once (not once per operator) and all RT feeds reference the same static trip ids. The
-    # key travels as the `key` query parameter, added to the request only — the configured
-    # URLs stay clean, so the secret never reaches logs or published feed metadata.
-    # gtfs-sweden:
-    #   static-config:
-    #     url: https://opendata.samtrafiken.se/gtfs-sweden/sweden.zip
-    #     auth-query-param-name: key
-    #     api-key: ${TRAFIKLAB_API_KEY}
-    #     # Daily ≈ 31 calls/month of the 65 Bronze static quota. Fixed delay: the poll time
-    #     # drifts with download duration; an update-anchored window is still open.
-    #     poll-interval-seconds: 86400
-    #   realtime-config:
-    #     urls:
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/skane/TripUpdatesSweden.pb
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/otraf/TripUpdatesSweden.pb
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/ul/TripUpdatesSweden.pb
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/varm/TripUpdatesSweden.pb
-    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/krono/TripUpdatesSweden.pb
-    #     auth-query-param-name: key
-    #     api-key: ${TRAFIKLAB_API_KEY}
-    #     # Honored via the per-feed scheduler jobs. 600s uniform ≈ 25,900 calls/month for
-    #     # these 6 feeds — inside Bronze; a peak-hour profile would allow shorter intervals.
-    #     poll-interval-seconds: 600
+# ---- Trafiklab GTFS Sweden (trafiklab profile only) ------------------------
+# Active only when the app runs with the trafiklab profile
+# (QUARKUS_PROFILE=prod,trafiklab), which is how the remote server runs it; local dev, tests
+# and the local compose stack never activate it, so the keys are needed only there. Set
+# TRAFIKLAB_STATIC_API_KEY and TRAFIKLAB_RT_API_KEY in the server's environment. Trafiklab
+# issues separate keys per API, so the static download and the realtime polls authenticate
+# independently; point both variables at the same key if the account uses one.
+# (https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/).
+#
+# Cadences: realtime at 600s ≈ 25,900 calls/month (Bronze realtime quota 30,000), static
+# daily ≈ 31 calls/month (Bronze static quota 65), and static downloads run strictly
+# sequentially, one at a time. Still not implemented: the peak-hour profile, jitter and
+# the quota budget guard from docs/gtfs-sweden-polling-concept.md, and a static poll
+# window anchored to the 05:00-06:00 update (the daily interval drifts with download
+# duration). On a Silver key the quotas are far roomier.
+#
+# Scope: the 6 biggest operators by scale (sl, skane, otraf, ul, varm, krono), TripUpdates
+# only = 6 endpoints. One source holds all of them: the national static zip is downloaded
+# once (not once per operator) and all RT feeds reference the same static trip ids. Each
+# key travels as the `key` query parameter, added to the request only — the configured
+# URLs stay clean, so the secret never reaches logs or published feed metadata.
+"%trafiklab":
+  gtfs:
+    sources:
+      gtfs-sweden:
+        static-config:
+          url: https://opendata.samtrafiken.se/gtfs-sweden/sweden.zip
+          auth-query-param-name: key
+          api-key: ${TRAFIKLAB_STATIC_API_KEY}
+          # Daily ≈ 31 calls/month of the 65 Bronze static quota. Fixed delay: the poll time
+          # drifts with download duration; an update-anchored window is still open.
+          poll-interval-seconds: 86400
+        realtime-config:
+          urls:
+            - https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb
+            - https://opendata.samtrafiken.se/gtfs-rt-sweden/skane/TripUpdatesSweden.pb
+            - https://opendata.samtrafiken.se/gtfs-rt-sweden/otraf/TripUpdatesSweden.pb
+            - https://opendata.samtrafiken.se/gtfs-rt-sweden/ul/TripUpdatesSweden.pb
+            - https://opendata.samtrafiken.se/gtfs-rt-sweden/varm/TripUpdatesSweden.pb
+            - https://opendata.samtrafiken.se/gtfs-rt-sweden/krono/TripUpdatesSweden.pb
+          auth-query-param-name: key
+          api-key: ${TRAFIKLAB_RT_API_KEY}
+          # Honored via the per-feed scheduler jobs. 600s uniform ≈ 25,900 calls/month for
+          # these 6 feeds — inside Bronze; a peak-hour profile would allow shorter intervals.
+          poll-interval-seconds: 600
 
 # ---- Tests ---------------------------------------------------------------
 # Polling is exercised in production; the context test must not run feeds, and the
