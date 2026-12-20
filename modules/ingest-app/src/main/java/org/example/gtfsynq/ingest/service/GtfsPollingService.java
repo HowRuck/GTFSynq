@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.example.gtfsynq.ingest.adapter.inbound.http.ContentDecoder;
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.inbound.protobuf.GtfsNativeFilter;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
@@ -34,9 +35,11 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 /// Polls realtime GTFS feeds over HTTP and parses the protobuf payloads.
 ///
 /// Requests carry an `Accept-Encoding` header from `gtfsynq.http.accept-encoding` (default
-/// `identity`): the native parser streams raw protobuf bytes and the JDK HttpClient never
-/// decompresses responses, so an encoded body would not parse. A server that answers with a
-/// Content-Encoding anyway is logged.
+/// `identity`). The JDK HttpClient never decompresses responses, so bodies are decoded here
+/// according to their Content-Encoding: gzip and deflate (zlib-wrapped or raw) are decompressed
+/// on the fly, identity passes through, and anything else fails the poll with a clear error
+/// instead of feeding compressed bytes to the native parser. The poll outcome's digest and size
+/// refer to the decoded payload that was parsed.
 @ApplicationScoped
 @Slf4j
 public class GtfsPollingService {
@@ -104,7 +107,6 @@ public class GtfsPollingService {
             var known = validators.getOrDefault(validatorKey, StaticFeedValidators.none());
             var response = httpClient.send(request(feedUrl, known, auth), HttpResponse.BodyHandlers.ofByteArray());
             var statusCode = response.statusCode();
-            warnIfEncoded(feedId, response);
 
             if (statusCode == 304) {
                 log.info("Feed {} not modified (etag={}, lastModified={})", feedId, known.etag(), known.lastModified());
@@ -131,7 +133,9 @@ public class GtfsPollingService {
             }
 
             try {
-                var feedBytes = response.body();
+                var feedBytes = ContentDecoder.decode(
+                        response.body(),
+                        response.headers().firstValue("Content-Encoding").orElse(null));
                 var entities = parseWithRetry(feedId, feedUrl, feedBytes);
                 // Remember validators only after a successful parse so a failure is retried in full.
                 var received = new StaticFeedValidators(
@@ -205,21 +209,6 @@ public class GtfsPollingService {
             builder.header("If-Modified-Since", known.lastModified());
         }
         return builder.build();
-    }
-
-    /// Logs when a server answers with a content encoding despite the Accept-Encoding request:
-    /// the native parser reads raw protobuf bytes and the JDK client does not decompress, so
-    /// such a body will not parse.
-    private void warnIfEncoded(String feedId, HttpResponse<?> response) {
-        var encoding = response.headers().firstValue("Content-Encoding").orElse(null);
-        if (encoding != null && !encoding.isBlank() && !"identity".equalsIgnoreCase(encoding)) {
-            log.warn(
-                    "Feed {} responded with Content-Encoding: {} despite Accept-Encoding: {}; the payload will likely"
-                            + " not parse",
-                    feedId,
-                    encoding,
-                    acceptEncoding);
-        }
     }
 
     private List<BinaryFeedEntityWithMetadata> parseWithRetry(String id, String url, byte[] data)

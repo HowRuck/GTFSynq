@@ -128,10 +128,10 @@ gtfsynq:
   http:
     connect-timeout-seconds: 40
     read-timeout-seconds: 120
-    # Accept-Encoding sent on realtime poll requests. Default identity (uncompressed): the
-    # native parser streams raw protobuf bytes and the JDK HttpClient never decompresses
-    # responses, so an encoded body would not parse. Blank omits the header. A server that
-    # answers with a Content-Encoding anyway is logged. Static zip downloads are unaffected
+    # Accept-Encoding sent on realtime poll requests. Default identity (uncompressed). gzip and
+    # deflate responses are decompressed on the fly before parsing (the JDK HttpClient never
+    # decompresses), so set this to gzip to save bandwidth; any other encoding fails the poll
+    # with a clear error. Blank omits the header. Static zip downloads are unaffected
     # (archives are already compressed).
     accept-encoding: identity
 
