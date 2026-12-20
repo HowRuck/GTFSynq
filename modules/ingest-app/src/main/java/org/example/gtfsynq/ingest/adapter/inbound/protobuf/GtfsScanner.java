@@ -19,9 +19,19 @@ public class GtfsScanner {
     private static final int FIELD_TRIP_ID = 1;
     private static final int FIELD_START_DATE = 3;
 
-    /// Represents the result of scanning a GTFS-RT entity, including the stable ID
-    /// and entity type.
-    public record ScanResult(String id, int type) {}
+    // Stop time updates within a trip update. A vehicle position carries its position on the
+    // same field number, so only a trip update's fields are ever counted.
+    private static final int FIELD_STOP_TIME_UPDATE = 2;
+
+    /// Represents the result of scanning a GTFS-RT entity, including the stable ID, the entity
+    /// type and how many stop time updates a trip update carries.
+    public record ScanResult(String id, int type, int stopTimeUpdateCount) {
+
+        /// Whether this entity is a trip update, the only kind that carries stop time updates.
+        public boolean isTripUpdate() {
+            return type == FIELD_TRIP_UPDATE;
+        }
+    }
 
     /// Scans a GTFS-RT entity and returns the result, including the stable ID and
     /// entity type.
@@ -35,6 +45,7 @@ public class GtfsScanner {
         String entityId = null;
         String tripStableId = null;
         var entityType = -1;
+        var stopTimeUpdateCount = 0;
 
         while (!cis.isAtEnd()) {
             var tag = cis.readTag();
@@ -44,8 +55,14 @@ public class GtfsScanner {
             switch (fieldNumber) {
                 // Read the stable ID from the feed entity field
                 case FIELD_FEED_ENTITY -> entityId = cis.readString();
-                // Read the stable ID from the nested trip descriptor
-                case FIELD_TRIP_UPDATE, FIELD_VEHICLE_POSITION -> {
+                // A trip update also carries the stop time updates, counted for the live metrics
+                case FIELD_TRIP_UPDATE -> {
+                    entityType = fieldNumber;
+                    var scan = scanTripMessage(cis, true);
+                    tripStableId = scan.stableId();
+                    stopTimeUpdateCount = scan.stopTimeUpdateCount();
+                }
+                case FIELD_VEHICLE_POSITION -> {
                     entityType = fieldNumber;
                     tripStableId = parseNestedTripDescriptor(cis);
                 }
@@ -61,7 +78,7 @@ public class GtfsScanner {
         // The trip descriptor is preferred so that a feed which renumbers its entities is still
         // deduplicated by trip. A feed may omit trip_id entirely - HSL publishes none - and has
         // only its entity id left; returning null there would skip every entity as invalid.
-        return new ScanResult(tripStableId != null ? tripStableId : entityId, entityType);
+        return new ScanResult(tripStableId != null ? tripStableId : entityId, entityType, stopTimeUpdateCount);
     }
 
     /// Finds the stable ID of a GTFS-RT entity by reading the nested trip
@@ -87,18 +104,36 @@ public class GtfsScanner {
         return stableId;
     }
 
+    /// The stable ID read from a trip update or vehicle position, and the number of stop time
+    /// updates counted while reading it.
+    private record TripMessageScan(String stableId, int stopTimeUpdateCount) {}
+
     /// Parses the nested trip descriptor and returns the stable ID.
     ///
     /// @param cis the CodedInputStream to read from
     /// @return the stable ID of the trip, or null if not found
     /// @throws IOException if an error occurs while reading from the stream
     public static String parseNestedTripDescriptor(CodedInputStream cis) throws IOException {
+        return scanTripMessage(cis, false).stableId();
+    }
+
+    /// Reads one trip update or vehicle position message, returning its stable ID and, when
+    /// asked, the number of stop time update fields it carries.
+    ///
+    /// @param cis the CodedInputStream to read from
+    /// @param countStopTimeUpdates whether to count stop time updates; valid only for a trip
+    ///        update, because a vehicle position carries its position on the same field number
+    /// @return the stable ID and the counted stop time updates
+    /// @throws IOException if an error occurs while reading from the stream
+    private static TripMessageScan scanTripMessage(CodedInputStream cis, boolean countStopTimeUpdates)
+            throws IOException {
         // Read the length of the trip descriptor and set the limit
         var length = cis.readRawVarint32();
         var oldLimit = cis.pushLimit(length);
 
         String tripId = null;
         String startDate = null;
+        var stopTimeUpdateCount = 0;
 
         try {
             // Read the trip descriptor fields
@@ -107,6 +142,9 @@ public class GtfsScanner {
                 var fieldNumber = WireFormat.getTagFieldNumber(tag);
 
                 if (fieldNumber != FIELD_TRIP_DESCRIPTOR) {
+                    if (countStopTimeUpdates && fieldNumber == FIELD_STOP_TIME_UPDATE) {
+                        stopTimeUpdateCount++;
+                    }
                     cis.skipField(tag);
                     continue;
                 }
@@ -141,9 +179,9 @@ public class GtfsScanner {
         }
 
         if (tripId == null) {
-            return null;
+            return new TripMessageScan(null, stopTimeUpdateCount);
         }
 
-        return tripId + ":" + Objects.toString(startDate, "");
+        return new TripMessageScan(tripId + ":" + Objects.toString(startDate, ""), stopTimeUpdateCount);
     }
 }

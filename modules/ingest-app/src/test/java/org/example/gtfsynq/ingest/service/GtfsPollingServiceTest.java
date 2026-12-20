@@ -27,6 +27,7 @@ import org.example.gtfsynq.ingest.adapter.inbound.protobuf.GtfsNativeFilter;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
 import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
 import org.example.gtfsynq.shared.protocol.FeedKind;
 import org.example.gtfsynq.shared.protocol.PollStatus;
@@ -190,7 +191,7 @@ class GtfsPollingServiceTest {
         private byte[] parsed;
 
         private RecordingNativeFilter() {
-            super(null, new SimpleMeterRegistry(), 8);
+            super(null, new SimpleMeterRegistry(), new LiveUpdateMetrics(new SimpleMeterRegistry()), 8);
         }
 
         @Override

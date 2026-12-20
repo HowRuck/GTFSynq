@@ -21,6 +21,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.shared.model.FeedEntityWithMetadata;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Kind;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Stage;
 import org.example.gtfsynq.shared.util.GracefulShutdown;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateBatchMapper;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
@@ -73,6 +76,7 @@ public class GtfsTripUpdateSink {
 
     private final DatabaseDeduplicationService deduplicationService;
     private final GtfsSinkMetrics metrics;
+    private final LiveUpdateMetrics liveMetrics;
 
     private final boolean enabled;
 
@@ -96,6 +100,7 @@ public class GtfsTripUpdateSink {
             TripUpdateBatchMapper batchMapper,
             DatabaseDeduplicationService deduplicationService,
             GtfsSinkMetrics metrics,
+            LiveUpdateMetrics liveMetrics,
             @ConfigProperty(name = "gtfsynq.sink.enabled", defaultValue = "true") boolean enabled,
             @ConfigProperty(name = "gtfsynq.sink.max-buffer-size", defaultValue = "20000") int maxBufferSize,
             @ConfigProperty(name = "gtfsynq.sink.max-buffer-stop-rows", defaultValue = "200000") int maxBufferStopRows,
@@ -107,6 +112,7 @@ public class GtfsTripUpdateSink {
         this.batchMapper = batchMapper;
         this.deduplicationService = deduplicationService;
         this.metrics = metrics;
+        this.liveMetrics = liveMetrics;
         this.enabled = enabled;
         this.maxBufferSize = Math.max(1, maxBufferSize);
         this.maxBufferStopRows = Math.max(1, maxBufferStopRows);
@@ -137,11 +143,25 @@ public class GtfsTripUpdateSink {
             return;
         }
 
+        liveMetrics.record(feedId, Kind.TRIP_UPDATE, Stage.BEFORE_DB, 1);
+        liveMetrics.record(
+                feedId,
+                Kind.STOP_TIME_UPDATE,
+                Stage.BEFORE_DB,
+                rawUpdateDto.stopTimeUpdates().size());
+
         var cleanedUpdate = deduplicationService.cleanState(rawUpdateDto);
         if (cleanedUpdate == null) {
             metrics.recordDroppedDuplicate();
             return;
         }
+
+        liveMetrics.record(feedId, Kind.TRIP_UPDATE, Stage.AFTER_DB, 1);
+        liveMetrics.record(
+                feedId,
+                Kind.STOP_TIME_UPDATE,
+                Stage.AFTER_DB,
+                cleanedUpdate.stopTimeUpdates().size());
 
         var stopRows = cleanedUpdate.stopTimeUpdates().size();
         var bufferedSize = 0;

@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
 import org.example.gtfsynq.store.adapter.outbound.database.EffectiveDelayResolver;
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver;
@@ -36,6 +37,7 @@ class GtfsKafkaConsumerTest {
             new TripUpdateBatchMapper(new StopSequenceResolver(), new EffectiveDelayResolver(), keys -> Map.of()),
             new PassthroughDeduplication(),
             new GtfsSinkMetrics(new SimpleMeterRegistry()),
+            new LiveUpdateMetrics(new SimpleMeterRegistry()),
             true,
             20_000,
             200_000,

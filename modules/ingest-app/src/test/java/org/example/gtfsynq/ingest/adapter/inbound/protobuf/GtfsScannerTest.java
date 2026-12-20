@@ -1,13 +1,18 @@
 package org.example.gtfsynq.ingest.adapter.inbound.protobuf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import com.google.transit.realtime.GtfsRealtime.FeedEntity;
+import com.google.transit.realtime.GtfsRealtime.Position;
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate;
+import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate;
+import com.google.transit.realtime.GtfsRealtime.VehiclePosition;
 import java.io.ByteArrayOutputStream;
 import org.junit.jupiter.api.Test;
 
@@ -82,5 +87,45 @@ class GtfsScannerTest {
 
         assertNull(result.id());
         assertEquals(-1, result.type());
+    }
+
+    @Test
+    void countsTheStopTimeUpdatesOfATripUpdate() throws Exception {
+        var entity = FeedEntity.newBuilder()
+                .setId("entity-1")
+                .setTripUpdate(TripUpdate.newBuilder()
+                        .setTrip(TripDescriptor.newBuilder().setTripId("trip-1").build())
+                        .addStopTimeUpdate(
+                                StopTimeUpdate.newBuilder().setStopSequence(1).build())
+                        .addStopTimeUpdate(
+                                StopTimeUpdate.newBuilder().setStopSequence(2).build())
+                        .build())
+                .build();
+
+        var result = scan(entity.toByteArray());
+
+        assertTrue(result.isTripUpdate());
+        assertEquals(2, result.stopTimeUpdateCount());
+    }
+
+    @Test
+    void countsNoStopTimeUpdatesForAVehiclePosition() throws Exception {
+        // A vehicle position carries its position on the same field number a trip update carries
+        // its stop time updates, so it must never be counted.
+        var entity = FeedEntity.newBuilder()
+                .setId("entity-1")
+                .setVehicle(VehiclePosition.newBuilder()
+                        .setTrip(TripDescriptor.newBuilder().setTripId("trip-1").build())
+                        .setPosition(Position.newBuilder()
+                                .setLatitude(60.0f)
+                                .setLongitude(24.0f)
+                                .build())
+                        .build())
+                .build();
+
+        var result = scan(entity.toByteArray());
+
+        assertFalse(result.isTripUpdate());
+        assertEquals(0, result.stopTimeUpdateCount());
     }
 }

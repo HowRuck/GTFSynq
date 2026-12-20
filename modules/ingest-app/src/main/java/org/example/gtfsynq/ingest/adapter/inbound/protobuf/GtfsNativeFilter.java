@@ -16,6 +16,9 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import net.openhft.hashing.LongHashFunction;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Kind;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Stage;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapHashStore;
 import org.example.gtfsynq.shared.protocol.offheap.OffHeapLongTable;
@@ -27,14 +30,17 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 public class GtfsNativeFilter {
 
     private final OffHeapHashStore stateStore;
+    private final LiveUpdateMetrics liveMetrics;
     private final Counter skippedInvalidCounter;
     private final int readBufferSizeMb;
 
     public GtfsNativeFilter(
             OffHeapHashStore stateStore,
             MeterRegistry registry,
+            LiveUpdateMetrics liveMetrics,
             @ConfigProperty(name = "gtfsynq.read-buffer-size", defaultValue = "8") int readBufferSizeMb) {
         this.stateStore = stateStore;
+        this.liveMetrics = liveMetrics;
         this.skippedInvalidCounter = Counter.builder("gtfs.ingest.skipped.invalid")
                 .description("Feed entities skipped due to missing id or type")
                 .register(registry);
@@ -81,6 +87,12 @@ public class GtfsNativeFilter {
         var entityCis = CodedInputStream.newInstance(entityBytes);
         var scanResult = GtfsScanner.scanEntity(entityCis);
 
+        // Raw means everything read off the stream, before the invalid check and the dedup
+        // store; entities skipped as invalid are metered by gtfs.ingest.skipped.invalid.
+        if (scanResult.isTripUpdate()) {
+            recordStreamStage(feedId, scanResult, Stage.RAW);
+        }
+
         // Skip entities with missing id/type
         if (scanResult.id() == null || scanResult.type() == -1) {
             skippedInvalidCounter.increment();
@@ -101,7 +113,17 @@ public class GtfsNativeFilter {
 
         stateStore.put(hashedId, hashedBytes);
 
+        if (scanResult.isTripUpdate()) {
+            recordStreamStage(feedId, scanResult, Stage.AFTER_STREAM);
+        }
+
         return new BinaryFeedEntityWithMetadata(entityBytes, scanResult.type(), feedTs.getEpochSecond());
+    }
+
+    /// Records a trip update and the stop time updates it carries at one stream stage.
+    private void recordStreamStage(String feedId, GtfsScanner.ScanResult scanResult, Stage stage) {
+        liveMetrics.record(feedId, Kind.TRIP_UPDATE, stage, 1);
+        liveMetrics.record(feedId, Kind.STOP_TIME_UPDATE, stage, scanResult.stopTimeUpdateCount());
     }
 
     /// Parse a native GTFS feed from an input stream

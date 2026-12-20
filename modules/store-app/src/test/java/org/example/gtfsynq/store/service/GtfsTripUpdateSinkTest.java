@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +21,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.example.gtfsynq.shared.model.FeedEntityWithMetadata;
 import org.example.gtfsynq.shared.model.dto.TripUpdateDto;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Kind;
+import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Stage;
 import org.example.gtfsynq.store.adapter.outbound.database.EffectiveDelayResolver;
 import org.example.gtfsynq.store.adapter.outbound.database.PersistenceException;
 import org.example.gtfsynq.store.adapter.outbound.database.StopSequenceResolver;
@@ -35,11 +39,16 @@ class GtfsTripUpdateSinkTest {
 
     private final FakeRepository repository = new FakeRepository();
 
+    private final SimpleMeterRegistry liveRegistry = new SimpleMeterRegistry();
+
+    private final LiveUpdateMetrics liveMetrics = new LiveUpdateMetrics(liveRegistry);
+
     private final GtfsTripUpdateSink sink = new GtfsTripUpdateSink(
             repository,
             new TripUpdateBatchMapper(new StopSequenceResolver(), new EffectiveDelayResolver(), keys -> Map.of()),
             new PassthroughDeduplication(),
             new GtfsSinkMetrics(new SimpleMeterRegistry()),
+            liveMetrics,
             true,
             20_000,
             200_000,
@@ -53,6 +62,7 @@ class GtfsTripUpdateSinkTest {
                 new TripUpdateBatchMapper(new StopSequenceResolver(), new EffectiveDelayResolver(), keys -> Map.of()),
                 new PassthroughDeduplication(),
                 new GtfsSinkMetrics(new SimpleMeterRegistry()),
+                liveMetrics,
                 true,
                 maxBufferSize,
                 maxBufferStopRows,
@@ -284,6 +294,56 @@ class GtfsTripUpdateSinkTest {
                 "after a failed flush the waiting consumer wakes, requests a retry, and resumes once it succeeds");
         bounded.flushNow();
         assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+    }
+
+    @Test
+    void countsUpdatesBeforeAndAfterTheDatabaseDedup() {
+        sink.accept("feed", entity(1, 3));
+
+        assertEquals(1.0, liveCount(Kind.TRIP_UPDATE, Stage.BEFORE_DB));
+        assertEquals(3.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.BEFORE_DB));
+        assertEquals(1.0, liveCount(Kind.TRIP_UPDATE, Stage.AFTER_DB));
+        assertEquals(3.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.AFTER_DB));
+    }
+
+    @Test
+    void countsOnlyTheUpdatesThatSurviveTheDatabaseDedup() {
+        var droppingSink = new GtfsTripUpdateSink(
+                repository,
+                new TripUpdateBatchMapper(new StopSequenceResolver(), new EffectiveDelayResolver(), keys -> Map.of()),
+                new DatabaseDeduplicationService(null) {
+                    @Override
+                    public TripUpdateDto cleanState(TripUpdateDto entity) {
+                        return null;
+                    }
+                },
+                new GtfsSinkMetrics(new SimpleMeterRegistry()),
+                liveMetrics,
+                true,
+                20_000,
+                200_000,
+                2_000,
+                100_000);
+
+        droppingSink.accept("feed", entity(1, 2));
+
+        assertEquals(1.0, liveCount(Kind.TRIP_UPDATE, Stage.BEFORE_DB));
+        assertEquals(2.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.BEFORE_DB));
+        assertEquals(
+                0.0,
+                liveCount(Kind.TRIP_UPDATE, Stage.AFTER_DB),
+                "a fully duplicate update is dropped before buffering");
+        assertEquals(0.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.AFTER_DB));
+    }
+
+    private double liveCount(Kind kind, Stage stage) {
+        var counter = liveRegistry
+                .find("gtfs.live.updates")
+                .tag("feed", "feed")
+                .tag("kind", kind.name().toLowerCase(Locale.ROOT))
+                .tag("stage", stage.name().toLowerCase(Locale.ROOT))
+                .counter();
+        return counter == null ? 0.0 : counter.count();
     }
 
     private static FeedEntityWithMetadata entity(long id) {
