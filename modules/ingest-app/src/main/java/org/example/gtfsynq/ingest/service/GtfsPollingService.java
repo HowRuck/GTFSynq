@@ -18,8 +18,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.inbound.protobuf.GtfsNativeFilter;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
@@ -31,9 +31,14 @@ import org.example.gtfsynq.shared.protocol.FeedKind;
 import org.example.gtfsynq.shared.protocol.PollStatus;
 import org.example.gtfsynq.shared.util.SizeFormat;
 
+/// Polls realtime GTFS feeds over HTTP and parses the protobuf payloads.
+///
+/// Requests carry an `Accept-Encoding` header from `gtfsynq.http.accept-encoding` (default
+/// `identity`): the native parser streams raw protobuf bytes and the JDK HttpClient never
+/// decompresses responses, so an encoded body would not parse. A server that answers with a
+/// Content-Encoding anyway is logged.
 @ApplicationScoped
 @Slf4j
-@RequiredArgsConstructor
 public class GtfsPollingService {
 
     private static final int MAX_ATTEMPTS = 2;
@@ -41,6 +46,20 @@ public class GtfsPollingService {
     private final HttpTimeouts httpTimeouts;
     private final GtfsNativeFilter nativeFilter;
     private final GtfsFeedPollKafkaProducer feedPollProducer;
+    private final String acceptEncoding;
+
+    public GtfsPollingService(
+            HttpClient httpClient,
+            HttpTimeouts httpTimeouts,
+            GtfsNativeFilter nativeFilter,
+            GtfsFeedPollKafkaProducer feedPollProducer,
+            @ConfigProperty(name = "gtfsynq.http.accept-encoding", defaultValue = "identity") String acceptEncoding) {
+        this.httpClient = httpClient;
+        this.httpTimeouts = httpTimeouts;
+        this.nativeFilter = nativeFilter;
+        this.feedPollProducer = feedPollProducer;
+        this.acceptEncoding = acceptEncoding;
+    }
 
     /// ETag / Last-Modified of the last successfully parsed response per feed. Kept in memory only:
     /// after a restart the first poll is unconditional.
@@ -85,6 +104,7 @@ public class GtfsPollingService {
             var known = validators.getOrDefault(validatorKey, StaticFeedValidators.none());
             var response = httpClient.send(request(feedUrl, known, auth), HttpResponse.BodyHandlers.ofByteArray());
             var statusCode = response.statusCode();
+            warnIfEncoded(feedId, response);
 
             if (statusCode == 304) {
                 log.info("Feed {} not modified (etag={}, lastModified={})", feedId, known.etag(), known.lastModified());
@@ -175,6 +195,9 @@ public class GtfsPollingService {
                 .timeout(Duration.ofMillis(httpTimeouts.readMs()))
                 .GET();
         auth.applyHeader(builder);
+        if (!acceptEncoding.isBlank()) {
+            builder.header("Accept-Encoding", acceptEncoding);
+        }
         if (known.etag() != null) {
             builder.header("If-None-Match", known.etag());
         }
@@ -182,6 +205,21 @@ public class GtfsPollingService {
             builder.header("If-Modified-Since", known.lastModified());
         }
         return builder.build();
+    }
+
+    /// Logs when a server answers with a content encoding despite the Accept-Encoding request:
+    /// the native parser reads raw protobuf bytes and the JDK client does not decompress, so
+    /// such a body will not parse.
+    private void warnIfEncoded(String feedId, HttpResponse<?> response) {
+        var encoding = response.headers().firstValue("Content-Encoding").orElse(null);
+        if (encoding != null && !encoding.isBlank() && !"identity".equalsIgnoreCase(encoding)) {
+            log.warn(
+                    "Feed {} responded with Content-Encoding: {} despite Accept-Encoding: {}; the payload will likely"
+                            + " not parse",
+                    feedId,
+                    encoding,
+                    acceptEncoding);
+        }
     }
 
     private List<BinaryFeedEntityWithMetadata> parseWithRetry(String id, String url, byte[] data)
