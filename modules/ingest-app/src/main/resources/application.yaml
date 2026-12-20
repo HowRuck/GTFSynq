@@ -128,12 +128,12 @@ gtfsynq:
   http:
     connect-timeout-seconds: 40
     read-timeout-seconds: 120
-    # Accept-Encoding sent on realtime poll requests. The default advertises every encoding the
-    # decoder supports — gzip, deflate, identity — so servers can compress and the poll
-    # decompresses on the fly before parsing (the JDK HttpClient never decompresses); servers
-    # that cannot compress answer identity. Any other encoding fails the poll with a clear
-    # error. Blank omits the header. Static zip downloads are unaffected (archives are already
-    # compressed).
+    # Accept-Encoding sent on feed requests, realtime polls and static downloads alike. The
+    # default advertises every encoding the decoder supports — gzip, deflate, identity — so
+    # servers can compress and the response is decompressed on the fly (the JDK HttpClient never
+    # decompresses); servers that cannot compress answer identity. Some origins refuse requests
+    # without the header — Samtrafiken answers 406 Not Acceptable. Any other encoding fails the
+    # request with a clear error. Blank omits the header.
     accept-encoding: gzip, deflate, identity
 
   # ---- Native parser tuning ------------------------------------------------

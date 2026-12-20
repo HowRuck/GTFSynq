@@ -71,7 +71,7 @@ class GtfsStaticIngestionAsyncServiceTest {
         private final AtomicInteger attempts = new AtomicInteger();
 
         private RateLimitedDownloader() {
-            super(null, null);
+            super(null, null, null);
         }
 
         @Override

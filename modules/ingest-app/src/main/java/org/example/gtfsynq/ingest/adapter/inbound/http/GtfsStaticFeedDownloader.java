@@ -21,8 +21,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.example.gtfsynq.shared.util.SizeFormat;
@@ -45,9 +45,14 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 /// When the source configures authentication, the key travels in a header or query parameter
 /// added to the request here, never in the configured URL, so it stays out of logs and
 /// published feed metadata.
+///
+/// Requests carry an `Accept-Encoding` header from `gtfsynq.http.accept-encoding` (default
+/// {@link ContentDecoder#ACCEPT_ENCODING_DEFAULT}, blank omits the header), the same property
+/// the realtime polls use. Some origins refuse requests without it — Samtrafiken answers
+/// 406 Not Acceptable — and an origin that compresses the archive anyway is decoded on the fly
+/// through {@link ContentDecoder}, so the digest always covers the archive bytes.
 @ApplicationScoped
 @Slf4j
-@RequiredArgsConstructor
 public class GtfsStaticFeedDownloader {
 
     private static final String DIGEST_ALGORITHM = "SHA-256";
@@ -66,12 +71,31 @@ public class GtfsStaticFeedDownloader {
 
     private static final String RETRY_AFTER = "Retry-After";
 
+    private static final String ACCEPT_ENCODING = "Accept-Encoding";
+
+    private static final String CONTENT_ENCODING = "Content-Encoding";
+
     private static final int NOT_MODIFIED = 304;
 
     private static final int TOO_MANY_REQUESTS = 429;
 
     private final HttpClient httpClient;
+
     private final HttpTimeouts httpTimeouts;
+
+    private final String acceptEncoding;
+
+    public GtfsStaticFeedDownloader(
+            HttpClient httpClient,
+            HttpTimeouts httpTimeouts,
+            @ConfigProperty(
+                            name = "gtfsynq.http.accept-encoding",
+                            defaultValue = ContentDecoder.ACCEPT_ENCODING_DEFAULT)
+                    String acceptEncoding) {
+        this.httpClient = httpClient;
+        this.httpTimeouts = httpTimeouts;
+        this.acceptEncoding = acceptEncoding;
+    }
 
     /// Downloads a static feed to a temporary file, revalidating it against the given validators.
     ///
@@ -126,7 +150,12 @@ public class GtfsStaticFeedDownloader {
                             + " while downloading static feed " + feedId + " from " + sourceUrl);
                 }
 
-                return new StaticFeedDownload.Downloaded(downloadInto(feedId, sourceUrl, body, validatorsOf(response)));
+                // The JDK HttpClient never decompresses, so an origin that compressed the
+                // archive anyway is decoded on the fly; the digest covers the archive bytes.
+                try (InputStream decoded = ContentDecoder.wrap(body, contentEncoding(response))) {
+                    return new StaticFeedDownload.Downloaded(
+                            downloadInto(feedId, sourceUrl, decoded, validatorsOf(response)));
+                }
             }
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(DIGEST_ALGORITHM + " is not available", e);
@@ -182,6 +211,10 @@ public class GtfsStaticFeedDownloader {
                 .GET();
 
         auth.applyHeader(builder);
+
+        if (!acceptEncoding.isBlank()) {
+            builder.header(ACCEPT_ENCODING, acceptEncoding);
+        }
 
         if (validators.etag() != null) {
             builder.header(IF_NONE_MATCH, validators.etag());
@@ -241,6 +274,10 @@ public class GtfsStaticFeedDownloader {
         return new StaticFeedValidators(
                 response.headers().firstValue(ETAG).orElse(null),
                 response.headers().firstValue(LAST_MODIFIED).orElse(null));
+    }
+
+    private static String contentEncoding(HttpResponse<?> response) {
+        return response.headers().firstValue(CONTENT_ENCODING).orElse(null);
     }
 
     /// Parses a {@code Retry-After} header, which the HTTP specification allows as either a number

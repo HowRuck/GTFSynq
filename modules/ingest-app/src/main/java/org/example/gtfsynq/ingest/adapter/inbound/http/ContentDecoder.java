@@ -25,6 +25,12 @@ import java.util.zip.InflaterInputStream;
 /// misdetected; unlike a buffered decode, a streaming wrap cannot retry after a failed read.
 public final class ContentDecoder {
 
+    /// The `Accept-Encoding` value that advertises every encoding this decoder supports, the
+    /// default of `gtfsynq.http.accept-encoding` for the realtime polls and the static downloads
+    /// alike. Origins that refuse requests without the header — Samtrafiken answers 406 Not
+    /// Acceptable — are served by it, and an origin that compresses anyway is decoded on the fly.
+    public static final String ACCEPT_ENCODING_DEFAULT = "gzip, deflate, identity";
+
     private ContentDecoder() {}
 
     /// Returns a stream that yields the decoded payload, or the body stream unchanged when no

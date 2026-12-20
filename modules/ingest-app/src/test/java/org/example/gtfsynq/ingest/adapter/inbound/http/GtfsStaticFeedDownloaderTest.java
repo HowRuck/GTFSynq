@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
@@ -22,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.GZIPOutputStream;
 import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.junit.jupiter.api.AfterEach;
@@ -42,6 +44,8 @@ class GtfsStaticFeedDownloaderTest {
 
     private final AtomicReference<String> receivedApiKeyHeader = new AtomicReference<>();
 
+    private final AtomicReference<String> receivedAcceptEncoding = new AtomicReference<>();
+
     private final AtomicReference<String> receivedQuery = new AtomicReference<>();
 
     private HttpServer server;
@@ -57,6 +61,13 @@ class GtfsStaticFeedDownloaderTest {
         server.createContext("/plain", exchange -> {
             exchange.sendResponseHeaders(200, ARCHIVE.length);
             exchange.getResponseBody().write(ARCHIVE);
+            exchange.close();
+        });
+        server.createContext("/gzip", exchange -> {
+            var compressed = gzip(ARCHIVE);
+            exchange.getResponseHeaders().add("Content-Encoding", "gzip");
+            exchange.sendResponseHeaders(200, compressed.length);
+            exchange.getResponseBody().write(compressed);
             exchange.close();
         });
         server.createContext("/empty", this::handleEmpty);
@@ -81,7 +92,8 @@ class GtfsStaticFeedDownloaderTest {
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
 
-        downloader = new GtfsStaticFeedDownloader(httpClient, new HttpTimeouts(2_000, 5_000));
+        downloader = new GtfsStaticFeedDownloader(
+                httpClient, new HttpTimeouts(2_000, 5_000), ContentDecoder.ACCEPT_ENCODING_DEFAULT);
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
@@ -110,6 +122,24 @@ class GtfsStaticFeedDownloaderTest {
 
         assertNull(receivedIfNoneMatch.get());
         assertNull(receivedIfModifiedSince.get());
+        assertEquals(ContentDecoder.ACCEPT_ENCODING_DEFAULT, receivedAcceptEncoding.get());
+    }
+
+    @Test
+    void decodesAnArchiveTheOriginCompressedAnyway() throws Exception {
+        var download = downloader.download("gtfs-test", baseUrl + "/gzip", StaticFeedValidators.none());
+
+        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        var feed = downloaded.feed();
+
+        try {
+            // The digest and size cover the decoded archive, not the compressed transfer bytes.
+            assertEquals(ARCHIVE.length, feed.sizeBytes());
+            assertEquals(sha256(ARCHIVE), feed.sha256());
+            assertEquals(ARCHIVE.length, Files.size(feed.file()));
+        } finally {
+            downloader.discard(feed);
+        }
     }
 
     @Test
@@ -233,6 +263,7 @@ class GtfsStaticFeedDownloaderTest {
         receivedIfNoneMatch.set(exchange.getRequestHeaders().getFirst("If-None-Match"));
         receivedIfModifiedSince.set(exchange.getRequestHeaders().getFirst("If-Modified-Since"));
         receivedApiKeyHeader.set(exchange.getRequestHeaders().getFirst("X-Api-Key"));
+        receivedAcceptEncoding.set(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
         receivedQuery.set(exchange.getRequestURI().getRawQuery());
 
         if (ETAG.equals(receivedIfNoneMatch.get())) {
@@ -256,5 +287,13 @@ class GtfsStaticFeedDownloaderTest {
 
     private static String sha256(byte[] bytes) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    private static byte[] gzip(byte[] bytes) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var gzip = new GZIPOutputStream(out)) {
+            gzip.write(bytes);
+        }
+        return out.toByteArray();
     }
 }
