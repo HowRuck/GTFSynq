@@ -176,6 +176,24 @@ gtfs:
         urls: https://mkuran.pl/gtfs/polish_trains/updates.pb
         poll-interval-seconds: 60
 
+    # Trafiklab GTFS Sweden 3 (https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/).
+    # Commented out: it needs a Trafiklab API key. Set TRAFIKLAB_API_KEY and uncomment to poll
+    # the national feeds. The key travels as the `key` query parameter, added to the request
+    # only — the configured URLs stay clean, so the secret never reaches logs or published
+    # feed metadata.
+    # trafiklab:
+    #   static-config:
+    #     url: https://opendata.samtrafiken.se/gtfs-sweden/sweden.zip
+    #     auth-query-param-name: key
+    #     api-key: ${TRAFIKLAB_API_KEY}
+    #   realtime-config:
+    #     urls:
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/TripUpdatesSweden.pb
+    #       - https://opendata.samtrafiken.se/gtfs-rt-sweden/VehiclePositionsSweden.pb
+    #     auth-query-param-name: key
+    #     api-key: ${TRAFIKLAB_API_KEY}
+    #     poll-interval-seconds: 30
+
 # ---- Tests ---------------------------------------------------------------
 # Polling is exercised in production; the context test must not run feeds, and the
 # Micrometer Kafka binder eagerly creates the producer, so it is disabled too.

@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.inbound.protobuf.GtfsNativeFilter;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.example.gtfsynq.ingest.service.exception.GtfsIngestionException;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
@@ -50,7 +51,9 @@ public class GtfsPollingService {
         log.info("Downloading GTFS feed from {}", feedUrl);
 
         try {
-            var response = httpClient.send(request(feedUrl), HttpResponse.BodyHandlers.ofByteArray());
+            var response = httpClient.send(
+                    request(feedUrl, StaticFeedValidators.none(), FeedAuth.none()),
+                    HttpResponse.BodyHandlers.ofByteArray());
 
             var bytes = response.body();
 
@@ -73,14 +76,14 @@ public class GtfsPollingService {
     }
 
     @WithSpan
-    public List<BinaryFeedEntityWithMetadata> pollStream(String feedId, String feedUrl) {
+    public List<BinaryFeedEntityWithMetadata> pollStream(String feedId, String feedUrl, FeedAuth auth) {
         var startNanos = System.nanoTime();
         log.debug("Polling GTFS feed stream for feed {} from {}", feedId, feedUrl);
 
         try {
             var validatorKey = feedId + "\0" + feedUrl;
             var known = validators.getOrDefault(validatorKey, StaticFeedValidators.none());
-            var response = httpClient.send(request(feedUrl, known), HttpResponse.BodyHandlers.ofByteArray());
+            var response = httpClient.send(request(feedUrl, known, auth), HttpResponse.BodyHandlers.ofByteArray());
             var statusCode = response.statusCode();
 
             if (statusCode == 304) {
@@ -165,14 +168,13 @@ public class GtfsPollingService {
         }
     }
 
-    private HttpRequest request(String feedUrl) {
-        return request(feedUrl, StaticFeedValidators.none());
-    }
-
-    private HttpRequest request(String feedUrl, StaticFeedValidators known) {
-        var builder = HttpRequest.newBuilder(URI.create(feedUrl))
+    /// Builds the request for one poll. The auth key is applied here only, so the configured
+    /// URL — the one logged and published with the poll outcome — never carries the secret.
+    private HttpRequest request(String feedUrl, StaticFeedValidators known, FeedAuth auth) {
+        var builder = HttpRequest.newBuilder(auth.resolveUri(URI.create(feedUrl)))
                 .timeout(Duration.ofMillis(httpTimeouts.readMs()))
                 .GET();
+        auth.applyHeader(builder);
         if (known.etag() != null) {
             builder.header("If-None-Match", known.etag());
         }

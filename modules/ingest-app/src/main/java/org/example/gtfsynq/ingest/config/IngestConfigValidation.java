@@ -9,6 +9,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /// Validates the ingest configuration at startup with [YAVI](https://github.com/making/yavi).
 ///
@@ -69,6 +70,9 @@ public class IngestConfigValidation {
             for (var url : source.realtimeConfig().urls().orElse(List.of())) {
                 collect(problems, prefix + ".realtime-config.urls", URL_VALIDATOR.validate(new FeedUrl(url)));
             }
+
+            collectAuth(problems, prefix + ".static-config", source.staticConfig()::feedAuth);
+            collectAuth(problems, prefix + ".realtime-config", source.realtimeConfig()::feedAuth);
         });
 
         if (!problems.isEmpty()) {
@@ -79,6 +83,16 @@ public class IngestConfigValidation {
     private static void collect(List<String> problems, String property, ConstraintViolations violations) {
         for (var violation : violations) {
             problems.add(violation.rename(ignored -> property).message());
+        }
+    }
+
+    /// Reports an inconsistent auth configuration (a key without a header or query parameter
+    /// name, a name without a key, or both names at once) as a startup problem.
+    private static void collectAuth(List<String> problems, String property, Supplier<FeedAuth> auth) {
+        try {
+            auth.get();
+        } catch (IllegalArgumentException e) {
+            problems.add(property + ": " + e.getMessage());
         }
     }
 }

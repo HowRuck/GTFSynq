@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.example.gtfsynq.shared.util.SizeFormat;
 
@@ -40,6 +41,10 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 /// A {@code 429 Too Many Requests} answer is reported as {@link StaticFeedRateLimitedException}
 /// carrying the origin's {@code Retry-After}, so the caller can back off instead of treating a
 /// deliberate throttle as a failure.
+///
+/// When the source configures authentication, the key travels in a header or query parameter
+/// added to the request here, never in the configured URL, so it stays out of logs and
+/// published feed metadata.
 @ApplicationScoped
 @Slf4j
 @RequiredArgsConstructor
@@ -73,15 +78,17 @@ public class GtfsStaticFeedDownloader {
     /// @param feedId feed source identifier, used for logging
     /// @param sourceUrl URL of the static feed archive
     /// @param validators validators from the previous poll, or {@link StaticFeedValidators#none()}
+    /// @param auth authentication material applied to the request only, never to the logged URL
     /// @return the downloaded archive, or {@code 304 Not Modified}; the caller owns the temporary
     /// file and must hand it back via {@link #discard(DownloadedStaticFeed)} when done with it
     /// @throws StaticFeedDownloadException when the archive could not be fetched
     @WithSpan
-    public StaticFeedDownload download(String feedId, String sourceUrl, StaticFeedValidators validators) {
+    public StaticFeedDownload download(
+            String feedId, String sourceUrl, StaticFeedValidators validators, FeedAuth auth) {
         validators = Objects.requireNonNullElse(validators, StaticFeedValidators.none());
 
         try {
-            var request = request(sourceUrl, validators);
+            var request = request(sourceUrl, validators, auth);
             var response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
 
             try (InputStream body = response.body()) {
@@ -133,6 +140,18 @@ public class GtfsStaticFeedDownloader {
         }
     }
 
+    /// Downloads a static feed without authentication, revalidating it against the given
+    /// validators.
+    ///
+    /// @param feedId feed source identifier, used for logging
+    /// @param sourceUrl URL of the static feed archive
+    /// @param validators validators from the previous poll, or {@link StaticFeedValidators#none()}
+    /// @return the downloaded archive, or {@code 304 Not Modified}
+    /// @throws StaticFeedDownloadException when the archive could not be fetched
+    public StaticFeedDownload download(String feedId, String sourceUrl, StaticFeedValidators validators) {
+        return download(feedId, sourceUrl, validators, FeedAuth.none());
+    }
+
     /// Downloads a static feed without sending conditional headers.
     ///
     /// @param feedId feed source identifier, used for logging
@@ -157,10 +176,12 @@ public class GtfsStaticFeedDownloader {
         discard(feed.file());
     }
 
-    private HttpRequest request(String sourceUrl, StaticFeedValidators validators) {
-        var builder = HttpRequest.newBuilder(URI.create(sourceUrl))
+    private HttpRequest request(String sourceUrl, StaticFeedValidators validators, FeedAuth auth) {
+        var builder = HttpRequest.newBuilder(auth.resolveUri(URI.create(sourceUrl)))
                 .timeout(Duration.ofMillis(httpTimeouts.readMs()))
                 .GET();
+
+        auth.applyHeader(builder);
 
         if (validators.etag() != null) {
             builder.header(IF_NONE_MATCH, validators.etag());

@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.GtfsProperties;
 
 /// Service responsible for processing GTFS feeds at regular intervals
@@ -48,13 +49,15 @@ public class GtfsIngestionService {
 
             var futures = gtfsConfig.sources().entrySet().stream()
                     .flatMap(e -> {
-                        var urls = e.getValue().realtimeConfig().urls().orElse(List.of());
+                        var realtime = e.getValue().realtimeConfig();
+                        var urls = realtime.urls().orElse(List.of());
 
                         if (urls.isEmpty()) {
                             return Stream.empty();
                         }
 
-                        return urls.stream().map(url -> submitFeed(e.getKey(), url));
+                        var auth = realtime.feedAuth();
+                        return urls.stream().map(url -> submitFeed(e.getKey(), url, auth));
                     })
                     .toList();
 
@@ -72,8 +75,9 @@ public class GtfsIngestionService {
     ///
     /// @param feedId The ID of the feed
     /// @param url    The realtime feed URL
+    /// @param auth   The authentication material of the feed, applied to the request only
     /// @return a future that completes when the feed was processed or failed
-    private CompletableFuture<Void> submitFeed(String feedId, String url) {
+    private CompletableFuture<Void> submitFeed(String feedId, String url, FeedAuth auth) {
         var key = feedId + "\0" + url;
 
         if (!inFlight.add(key)) {
@@ -82,7 +86,7 @@ public class GtfsIngestionService {
         }
 
         return ingestionAsyncService
-                .processFeedUrlAsync(feedId, url)
+                .processFeedUrlAsync(feedId, url, auth)
                 .orTimeout(gtfsConfig.feedTimeoutSeconds(), TimeUnit.SECONDS)
                 .whenComplete((_, _) -> inFlight.remove(key))
                 .exceptionally(ex -> {

@@ -26,6 +26,7 @@ It is built with **Gradle**, runs on **Java 25**, and is designed to work with *
 
 - **Real-time processing**: Ingest and process GTFS-RT feeds with low latency
 - **Static feed ingestion**: Download GTFS static (CSV) archives, store them in S3-compatible object storage, and publish an ingestion event for validation
+- **Authenticated feeds**: Per-source API keys sent as a header or query parameter (e.g. Trafiklab GTFS Sweden); the key is added to the request only, never to the configured URL, so it stays out of logs and published feed metadata
 - **Event-driven handoff**: Kafka carries GTFS-RT payloads and static feed storage references
 - **Time-series storage**: Store transit data efficiently in TimescaleDB
 - **Web console**: A server-side Vaadin Flow console with an overview, lazy-loaded static feed / route / stop / trip tables, and a live trip-update table with a per-trip map and stop timeline that refresh every minute; its PWA manifest makes it installable on a phone or desktop

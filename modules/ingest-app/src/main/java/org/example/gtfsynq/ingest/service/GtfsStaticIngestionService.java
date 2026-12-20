@@ -10,6 +10,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.GtfsProperties;
 import org.example.gtfsynq.ingest.config.S3StorageProperties;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics;
@@ -67,9 +68,11 @@ public class GtfsStaticIngestionService {
         try {
             var futures = gtfsConfig.sources().entrySet().stream()
                     .filter(entry -> hasUrl(entry.getValue()))
-                    .map(entry -> submitStaticFeed(
-                            entry.getKey(),
-                            entry.getValue().staticConfig().url().orElseThrow()))
+                    .map(entry -> {
+                        var staticConfig = entry.getValue().staticConfig();
+                        return submitStaticFeed(
+                                entry.getKey(), staticConfig.url().orElseThrow(), staticConfig.feedAuth());
+                    })
                     .toList();
 
             metrics.recordFeedsConfigured(futures.size());
@@ -104,10 +107,11 @@ public class GtfsStaticIngestionService {
     ///
     /// @param feedId The ID of the feed
     /// @param url    The static feed URL
+    /// @param auth   The authentication material of the feed, applied to the request only
     /// @return a future that completes when the feed was processed, failed or timed out
-    private CompletableFuture<Void> submitStaticFeed(String feedId, String url) {
+    private CompletableFuture<Void> submitStaticFeed(String feedId, String url, FeedAuth auth) {
         return ingestionAsyncService
-                .ingestAsync(feedId, url)
+                .ingestAsync(feedId, url, auth)
                 .orTimeout(gtfsConfig.staticFeedTimeoutSeconds(), TimeUnit.SECONDS)
                 .exceptionally(ex -> {
                     metrics.recordOutcome(feedId, isTimeout(ex) ? Outcome.TIMEOUT : Outcome.FAILED);

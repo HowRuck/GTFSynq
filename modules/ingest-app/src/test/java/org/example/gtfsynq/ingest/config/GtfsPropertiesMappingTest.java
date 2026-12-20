@@ -2,10 +2,12 @@ package org.example.gtfsynq.ingest.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.smallrye.config.SmallRyeConfigBuilder;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class GtfsPropertiesMappingTest {
@@ -36,12 +38,61 @@ class GtfsPropertiesMappingTest {
                 source.realtimeConfig().urls().orElseThrow());
     }
 
-    private static GtfsProperties map(String key, String value) {
-        var config = new SmallRyeConfigBuilder()
-                .withMapping(GtfsProperties.class)
-                .withDefaultValue(key, value)
-                .build();
+    @Test
+    void mapsRealtimeQueryParameterAuth() {
+        var properties = map(
+                "gtfs.sources.trafiklab.realtime-config.urls",
+                "https://example.com/trip-updates",
+                "gtfs.sources.trafiklab.realtime-config.auth-query-param-name",
+                "key",
+                "gtfs.sources.trafiklab.realtime-config.api-key",
+                "secret");
 
-        return config.getConfigMapping(GtfsProperties.class);
+        var realtime = properties.sources().get("trafiklab").realtimeConfig();
+        var auth = realtime.feedAuth();
+
+        assertTrue(auth.isPresent());
+        assertEquals(Optional.of("key"), auth.queryParamName());
+        assertEquals(Optional.of("secret"), auth.apiKey());
+        assertTrue(realtime.requiresAuth());
+    }
+
+    @Test
+    void mapsStaticHeaderAuth() {
+        var properties = map(
+                "gtfs.sources.trafiklab.static-config.url",
+                "https://example.com/gtfs.zip",
+                "gtfs.sources.trafiklab.static-config.auth-header-name",
+                "X-Api-Key",
+                "gtfs.sources.trafiklab.static-config.api-key",
+                "secret");
+
+        var auth = properties.sources().get("trafiklab").staticConfig().feedAuth();
+
+        assertTrue(auth.isPresent());
+        assertEquals(Optional.of("X-Api-Key"), auth.headerName());
+        assertEquals(Optional.of("secret"), auth.apiKey());
+    }
+
+    @Test
+    void rejectsAnIncompleteAuthConfiguration() {
+        var properties = map(
+                "gtfs.sources.broken.realtime-config.urls",
+                "https://example.com/trip-updates",
+                "gtfs.sources.broken.realtime-config.api-key",
+                "secret");
+
+        var realtime = properties.sources().get("broken").realtimeConfig();
+
+        assertThrows(IllegalArgumentException.class, realtime::feedAuth);
+    }
+
+    private static GtfsProperties map(String... keyValues) {
+        var builder = new SmallRyeConfigBuilder().withMapping(GtfsProperties.class);
+        for (var i = 0; i < keyValues.length; i += 2) {
+            builder.withDefaultValue(keyValues[i], keyValues[i + 1]);
+        }
+
+        return builder.build().getConfigMapping(GtfsProperties.class);
     }
 }

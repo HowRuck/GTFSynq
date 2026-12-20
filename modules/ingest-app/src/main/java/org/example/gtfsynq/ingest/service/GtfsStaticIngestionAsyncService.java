@@ -25,6 +25,7 @@ import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsStaticFeedKafkaProducer;
 import org.example.gtfsynq.ingest.adapter.outbound.storage.S3StaticFeedStorage;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.S3StorageProperties;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics.Outcome;
@@ -71,19 +72,20 @@ public class GtfsStaticIngestionAsyncService {
     ///
     /// @param feedId feed source identifier
     /// @param sourceUrl URL of the static feed archive
+    /// @param auth authentication material of the feed, applied to the request only
     /// @return a future that completes when the source was processed or failed
-    public CompletableFuture<Void> ingestAsync(String feedId, String sourceUrl) {
+    public CompletableFuture<Void> ingestAsync(String feedId, String sourceUrl, FeedAuth auth) {
         if (!storageProperties.enabled()) {
             return CompletableFuture.completedFuture(null);
         }
 
         // Carry the caller's span (the static poll cycle) onto the virtual thread.
         var context = Context.current();
-        return CompletableFuture.runAsync(context.wrap(() -> ingestOne(feedId, sourceUrl)), executor);
+        return CompletableFuture.runAsync(context.wrap(() -> ingestOne(feedId, sourceUrl, auth)), executor);
     }
 
     @WithSpan
-    void ingestOne(String feedId, String sourceUrl) {
+    void ingestOne(String feedId, String sourceUrl, FeedAuth auth) {
         var deferredUntil = deferredUntil(feedId);
         if (deferredUntil != null) {
             metrics.recordOutcome(feedId, Outcome.RATE_LIMITED);
@@ -95,7 +97,7 @@ public class GtfsStaticIngestionAsyncService {
         var downloadStart = System.nanoTime();
 
         try {
-            var download = staticFeedDownloader.download(feedId, sourceUrl, knownValidators);
+            var download = staticFeedDownloader.download(feedId, sourceUrl, knownValidators, auth);
 
             switch (download) {
                 case StaticFeedDownload.NotModified notModified -> {

@@ -25,6 +25,8 @@ import org.example.gtfsynq.ingest.config.enums.GtfsStaticFeedFile;
 ///         urls:
 ///           - {@code https://example.com/trip-updates}
 ///           - {@code https://example.com/vehicle-positions}
+///         auth-query-param-name: key
+///         api-key: {@code ${FEED_API_KEY}}
 ///         poll-interval-seconds: 60
 /// ```
 @ConfigMapping(prefix = "gtfs")
@@ -80,6 +82,26 @@ public interface GtfsProperties {
         /// defaults to the core GTFS files: AGENCY, STOPS, ROUTES, TRIPS, STOP_TIMES.
         @WithDefault("AGENCY,STOPS,ROUTES,TRIPS,STOP_TIMES")
         List<GtfsStaticFeedFile> supportedFiles();
+
+        /// Name of the HTTP header that carries the API key. Empty when the feed is public or
+        /// uses query-parameter auth.
+        Optional<String> authHeaderName();
+
+        /// Name of the query parameter that carries the API key, for providers that expect the
+        /// key in the URL (Trafiklab uses `key`). Empty when the feed is public or uses header
+        /// auth.
+        Optional<String> authQueryParamName();
+
+        /// API key for authenticating with the feed provider. Empty when the feed is public.
+        Optional<String> apiKey();
+
+        /// The authentication material of this static feed, resolved from the parts above.
+        ///
+        /// @throws IllegalArgumentException when the parts are inconsistent; startup validation
+        /// reports this before the first poll
+        default FeedAuth feedAuth() {
+            return new FeedAuth(authHeaderName(), authQueryParamName(), apiKey());
+        }
     }
 
     /// Realtime configuration for a GTFS feed source. Uses a list of URLs for all realtime
@@ -94,6 +116,11 @@ public interface GtfsProperties {
         /// Name of the HTTP header to use for authentication. Empty when the feed is public.
         Optional<String> authHeaderName();
 
+        /// Name of the query parameter that carries the API key, for providers that expect the
+        /// key in the URL (Trafiklab uses `key`). Empty when the feed is public or uses header
+        /// auth.
+        Optional<String> authQueryParamName();
+
         /// API key for authenticating with the GTFS-RT feed provider. Empty when the feed is
         /// public.
         Optional<String> apiKey();
@@ -103,11 +130,19 @@ public interface GtfsProperties {
         @WithDefault("30")
         int pollIntervalSeconds();
 
+        /// The authentication material of this realtime feed, resolved from the parts above.
+        ///
+        /// @throws IllegalArgumentException when the parts are inconsistent; startup validation
+        /// reports this before the first poll
+        default FeedAuth feedAuth() {
+            return new FeedAuth(authHeaderName(), authQueryParamName(), apiKey());
+        }
+
         /// Checks if authentication is required for this realtime feed
         ///
-        /// @return true if both authHeaderName and apiKey are provided and non-empty
+        /// @return true when an API key is configured
         default boolean requiresAuth() {
-            return authHeaderName().filter(header -> !header.isEmpty()).isPresent();
+            return apiKey().filter(key -> !key.isBlank()).isPresent();
         }
     }
 }

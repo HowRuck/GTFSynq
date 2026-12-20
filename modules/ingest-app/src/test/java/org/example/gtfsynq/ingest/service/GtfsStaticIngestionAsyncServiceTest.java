@@ -12,6 +12,7 @@ import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedDownload;
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedRateLimitedException;
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics;
 import org.example.gtfsynq.shared.protocol.FeedKind;
 import org.example.gtfsynq.shared.protocol.PollStatus;
@@ -50,8 +51,8 @@ class GtfsStaticIngestionAsyncServiceTest {
 
     @Test
     void skipsAFeedForTheRetryAfterDelay() {
-        service.ingestOne("ovapi", "https://example.test/gtfs.zip");
-        service.ingestOne("ovapi", "https://example.test/gtfs.zip");
+        service.ingestOne("ovapi", "https://example.test/gtfs.zip", FeedAuth.none());
+        service.ingestOne("ovapi", "https://example.test/gtfs.zip", FeedAuth.none());
 
         assertEquals(1, downloader.attempts.get(), "the second poll must not reach the origin again");
         assertEquals(List.of(PollStatus.POLL_STATUS_RATE_LIMITED), published, "only the real attempt is reported");
@@ -74,7 +75,8 @@ class GtfsStaticIngestionAsyncServiceTest {
         }
 
         @Override
-        public StaticFeedDownload download(String feedId, String sourceUrl, StaticFeedValidators validators) {
+        public StaticFeedDownload download(
+                String feedId, String sourceUrl, StaticFeedValidators validators, FeedAuth auth) {
             attempts.incrementAndGet();
             throw new StaticFeedRateLimitedException("HTTP 429", Duration.ofMinutes(30));
         }

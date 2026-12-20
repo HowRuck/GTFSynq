@@ -20,7 +20,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +39,10 @@ class GtfsStaticFeedDownloaderTest {
     private final AtomicReference<String> receivedIfNoneMatch = new AtomicReference<>();
 
     private final AtomicReference<String> receivedIfModifiedSince = new AtomicReference<>();
+
+    private final AtomicReference<String> receivedApiKeyHeader = new AtomicReference<>();
+
+    private final AtomicReference<String> receivedQuery = new AtomicReference<>();
 
     private HttpServer server;
 
@@ -193,9 +199,41 @@ class GtfsStaticFeedDownloaderTest {
                 StaticFeedDownloadException.class, () -> downloader.download("gtfs-test", baseUrl + "/not-modified"));
     }
 
+    @Test
+    void sendsTheApiKeyAsAHeaderWhenHeaderAuthIsConfigured() throws Exception {
+        var auth = new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.of("secret"));
+
+        var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
+
+        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        try {
+            assertEquals("secret", receivedApiKeyHeader.get());
+            assertNull(receivedQuery.get(), "header auth must not touch the URL");
+        } finally {
+            downloader.discard(downloaded.feed());
+        }
+    }
+
+    @Test
+    void sendsTheApiKeyAsAQueryParameterWhenQueryParameterAuthIsConfigured() throws Exception {
+        var auth = new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("secret"));
+
+        var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
+
+        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        try {
+            assertEquals("key=secret", receivedQuery.get());
+            assertNull(receivedApiKeyHeader.get(), "query-parameter auth must not add a header");
+        } finally {
+            downloader.discard(downloaded.feed());
+        }
+    }
+
     private void handleFeed(HttpExchange exchange) throws IOException {
         receivedIfNoneMatch.set(exchange.getRequestHeaders().getFirst("If-None-Match"));
         receivedIfModifiedSince.set(exchange.getRequestHeaders().getFirst("If-Modified-Since"));
+        receivedApiKeyHeader.set(exchange.getRequestHeaders().getFirst("X-Api-Key"));
+        receivedQuery.set(exchange.getRequestURI().getRawQuery());
 
         if (ETAG.equals(receivedIfNoneMatch.get())) {
             exchange.getResponseHeaders().add("ETag", ETAG);
