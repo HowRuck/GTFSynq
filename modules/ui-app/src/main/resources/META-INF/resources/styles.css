@@ -688,6 +688,31 @@ vaadin-grid::part(active-trip first-column-cell) {
     align-items: start;
 }
 
+/*
+ * The deduplication funnel: one titled group per live kind, its stage cards sharing the width and
+ * wrapping on narrow screens like the stat cards above them.
+ */
+.metrics-funnel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vaadin-gap-s);
+    width: 100%;
+}
+
+.metrics-funnel-title {
+    color: var(--vaadin-text-color-secondary);
+    font-size: var(--aura-font-size-s);
+    font-weight: var(--aura-font-weight-semibold);
+}
+
+.metrics-funnel-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--vaadin-gap-m);
+    width: 100%;
+    align-items: start;
+}
+
 .metrics-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));

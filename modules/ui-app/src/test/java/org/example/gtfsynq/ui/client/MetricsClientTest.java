@@ -73,6 +73,36 @@ class MetricsClientTest {
     }
 
     @Test
+    void parsesAnInstantReply() {
+        var series = MetricsClient.parseInstant("""
+            {"status":"success","data":{"resultType":"vector","result":[
+              {"metric":{"stage":"raw"},"value":[1700000000,"1200"]},
+              {"metric":{"stage":"after_stream"},"value":[1700000000,"1104"]}
+            ]}}
+            """);
+
+        assertEquals(2, series.size());
+        assertEquals("raw", series.get(0).name());
+        assertEquals(1, series.get(0).points().size());
+        assertEquals(
+                Instant.ofEpochSecond(1700000000), series.get(0).points().get(0).timestamp());
+        assertEquals(1200.0, series.get(0).points().get(0).value());
+        assertEquals("after_stream", series.get(1).name());
+        assertEquals(1104.0, series.get(1).points().get(0).value());
+    }
+
+    @Test
+    void asksForTheInstantItWasGiven() {
+        var uri = MetricsClient.instantUri("http://localhost:8428/", "sum(up)", Instant.ofEpochSecond(1700003600));
+
+        assertEquals("/api/v1/query", uri.getPath(), "a trailing slash on the configured URL is not doubled");
+        assertEquals(
+                "sum(up)",
+                URLDecoder.decode(uri.getQuery().split("&")[0].substring("query=".length()), StandardCharsets.UTF_8));
+        assertTrue(uri.getQuery().contains("time=1700003600"), "the query is evaluated at the instant it was given");
+    }
+
+    @Test
     void asksForTheWindowItWasGiven() {
         var window = new MetricWindow(Instant.ofEpochSecond(1700000000), Instant.ofEpochSecond(1700003600));
 

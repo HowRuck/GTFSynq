@@ -115,6 +115,31 @@ class MetricsViewTest {
         }
     }
 
+    @Test
+    void theFunnelShowsOneCardPerStageAndKind() {
+        try (var ui = new TestUi()) {
+            var view = ui.show(new MetricsView(new MetricsClient()));
+
+            var funnel = view.getChildren()
+                    .filter(Div.class::isInstance)
+                    .map(Div.class::cast)
+                    .filter(div -> div.hasClassName("metrics-funnel"))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("the view offers a deduplication funnel"));
+
+            var groups = funnel.getChildren()
+                    .filter(Div.class::isInstance)
+                    .map(Div.class::cast)
+                    .filter(div -> div.hasClassName("metrics-funnel-cards"))
+                    .toList();
+            assertEquals(2, groups.size(), "one card row per live kind");
+            for (var group : groups) {
+                assertEquals(4, group.getChildren().count(), "one card per deduplication stage");
+                assertTrue(group.getChildren().allMatch(MetricStatCard.class::isInstance));
+            }
+        }
+    }
+
     private static List<Card> cards(MetricsView view) {
         return view.getChildren()
                 .filter(Div.class::isInstance)

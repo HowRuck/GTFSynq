@@ -13,9 +13,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ui.data.MetricSource;
 import org.example.gtfsynq.ui.data.MetricWindow;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -53,7 +55,24 @@ public class MetricsClient implements MetricSource {
         if (!enabled()) {
             throw new MetricsException("No VictoriaMetrics URL is configured");
         }
-        var request = HttpRequest.newBuilder(rangeUri(baseUrl, query, window))
+        return parse(get(rangeUri(baseUrl, query, window)));
+    }
+
+    /// Runs an instant query at one instant and returns one entry per resulting series.
+    ///
+    /// @param query PromQL/MetricsQL expression
+    /// @param at the instant the query is evaluated at
+    public List<Series> instant(String query, Instant at) {
+        if (!enabled()) {
+            throw new MetricsException("No VictoriaMetrics URL is configured");
+        }
+        return parseInstant(get(instantUri(baseUrl, query, at)));
+    }
+
+    /// Runs one GET against the backend and returns the body; a non-200 answer or a transport
+    /// failure is a {@link MetricsException}.
+    private String get(URI uri) {
+        var request = HttpRequest.newBuilder(uri)
                 .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .GET()
@@ -63,7 +82,7 @@ public class MetricsClient implements MetricSource {
             if (response.statusCode() != 200) {
                 throw new MetricsException("VictoriaMetrics answered HTTP " + response.statusCode());
             }
-            return parse(response.body());
+            return response.body();
         } catch (IOException e) {
             throw new MetricsException("Could not reach VictoriaMetrics at " + baseUrl, e);
         } catch (InterruptedException e) {
@@ -82,8 +101,46 @@ public class MetricsClient implements MetricSource {
                 + "&step=" + window.step().toSeconds());
     }
 
+    /// The request an instant query issues, evaluated at one instant. Package-private for tests.
+    static URI instantUri(String baseUrl, String query, Instant at) {
+        return URI.create(stripTrailingSlash(baseUrl) + "/api/v1/query"
+                + "?query=" + encode(query)
+                + "&time=" + at.getEpochSecond());
+    }
+
     /// Parses a {@code /api/v1/query_range} reply into series; package-private for tests.
     static List<Series> parse(String json) {
+        var series = new ArrayList<Series>();
+        for (var node : result(json)) {
+            var points = new ArrayList<Point>();
+            for (var value : node.path("values")) {
+                var point = point(value);
+                if (point != null) {
+                    points.add(point);
+                }
+            }
+            series.add(new Series(labels(node), points));
+        }
+        return series;
+    }
+
+    /// Parses a {@code /api/v1/query} reply into series; each result carries one {@code value}
+    /// pair instead of a {@code values} array. Package-private for tests.
+    static List<Series> parseInstant(String json) {
+        var series = new ArrayList<Series>();
+        for (var node : result(json)) {
+            var points = new ArrayList<Point>();
+            var point = point(node.path("value"));
+            if (point != null) {
+                points.add(point);
+            }
+            series.add(new Series(labels(node), points));
+        }
+        return series;
+    }
+
+    /// The result array of a successful reply; anything else fails with the backend's error.
+    private static JsonNode result(String json) {
         JsonNode root;
         try {
             root = MAPPER.readTree(json);
@@ -94,34 +151,33 @@ public class MetricsClient implements MetricSource {
             var error = root.path("error").asString("query failed");
             throw new MetricsException("VictoriaMetrics query failed: " + error);
         }
+        return root.path("data").path("result");
+    }
 
-        var series = new ArrayList<Series>();
-        for (var node : root.path("data").path("result")) {
-            var labels = new LinkedHashMap<String, String>();
-            node.path("metric")
-                    .properties()
-                    .forEach(
-                            entry -> labels.put(entry.getKey(), entry.getValue().asString()));
+    private static Map<String, String> labels(JsonNode node) {
+        var labels = new LinkedHashMap<String, String>();
+        node.path("metric")
+                .properties()
+                .forEach(entry -> labels.put(entry.getKey(), entry.getValue().asString()));
+        return labels;
+    }
 
-            var points = new ArrayList<Point>();
-            for (var value : node.path("values")) {
-                var timestamp = value.path(0);
-                var number = value.path(1).asString();
-                if (!timestamp.isNumber() || number.isBlank()) {
-                    continue;
-                }
-                try {
-                    var parsed = Double.parseDouble(number);
-                    if (Double.isFinite(parsed)) {
-                        points.add(new Point(Instant.ofEpochSecond(timestamp.asLong()), parsed));
-                    }
-                } catch (NumberFormatException ignored) {
-                    // VictoriaMetrics emits "+Inf" for some gaps; leave those out of the line.
-                }
-            }
-            series.add(new Series(labels, points));
+    /// One [timestamp, value] pair as a point, or null when it carries no finite number.
+    private static @Nullable Point point(JsonNode value) {
+        var timestamp = value.path(0);
+        var number = value.path(1).asString();
+        if (!timestamp.isNumber() || number.isBlank()) {
+            return null;
         }
-        return series;
+        try {
+            var parsed = Double.parseDouble(number);
+            if (Double.isFinite(parsed)) {
+                return new Point(Instant.ofEpochSecond(timestamp.asLong()), parsed);
+            }
+        } catch (NumberFormatException ignored) {
+            // VictoriaMetrics emits "+Inf" for some gaps; leave those out of the line.
+        }
+        return null;
     }
 
     private static String encode(String value) {

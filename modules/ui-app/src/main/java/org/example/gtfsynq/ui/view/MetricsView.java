@@ -40,6 +40,8 @@ import org.example.gtfsynq.ui.viewmodel.MetricsViewModel.PanelState;
 /// The cards, labels and translations are the view's; `MetricsViewModel` loads the queries and
 /// decides what each reply means, and each chart renders whatever its panel signal holds. Every
 /// card's header carries an expand icon that opens the same chart in a large overlay dialog.
+/// Between the stat cards and the charts, the deduplication funnel shows each live kind's count
+/// per stage over the selected range and the share of raw that survived to it.
 @Route(value = "metrics", layout = MainLayout.class)
 public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
@@ -78,6 +80,23 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
             new PanelDefinition(
                     "metrics.panel.rss", "metrics.unit.bytes", "sum by (application) (process.memory.rss)"));
 
+    /// The live deduplication funnel, one group per kind; each query counts the kind's updates per
+    /// stage over the window span the model fills into `%s`.
+    private static final List<FunnelDefinition> FUNNELS = List.of(
+            new FunnelDefinition(
+                    "metrics.funnel.tripUpdates",
+                    "sum by (stage) (increase(gtfs.live.updates{kind=\"trip_update\"}[%s]))"),
+            new FunnelDefinition(
+                    "metrics.funnel.stopTimeUpdates",
+                    "sum by (stage) (increase(gtfs.live.updates{kind=\"stop_time_update\"}[%s]))"));
+
+    /// The stages a funnel group's cards show, in funnel order; the tag is the metric's `stage` label.
+    private static final List<FunnelStage> STAGES = List.of(
+            new FunnelStage("raw", "metrics.funnel.stage.raw"),
+            new FunnelStage("after_stream", "metrics.funnel.stage.afterStream"),
+            new FunnelStage("before_db", "metrics.funnel.stage.beforeDb"),
+            new FunnelStage("after_db", "metrics.funnel.stage.afterDb"));
+
     private final MetricsViewModel viewModel;
 
     /// The overlay dialogs, one per panel, in panel order; package-private for the view test.
@@ -86,7 +105,9 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     @Inject
     public MetricsView(MetricsClient client) {
         viewModel = new MetricsViewModel(
-                client, PANELS.stream().map(PanelDefinition::query).toList());
+                client,
+                PANELS.stream().map(PanelDefinition::query).toList(),
+                FUNNELS.stream().map(FunnelDefinition::query).toList());
 
         var refresh = new Button(getTranslation("metrics.refresh"), _ -> viewModel.load());
         refresh.setIcon(VaadinIcon.REFRESH.create());
@@ -121,8 +142,75 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         }
 
         setSizeFull();
-        add(PageHeader.create(range, refresh), stats, grid);
+        add(PageHeader.create(range, refresh), stats, funnelSection(), grid);
         setFlexGrow(1, grid);
+    }
+
+    /// The deduplication funnel between the stat cards and the charts: per live kind, one card per
+    /// stage with its count over the selected range and the share of raw that survived to it.
+    private Div funnelSection() {
+        var section = new Div();
+        section.addClassName("metrics-funnel");
+        for (var funnelIndex = 0; funnelIndex < FUNNELS.size(); funnelIndex++) {
+            var definition = FUNNELS.get(funnelIndex);
+            var state = viewModel.funnel(funnelIndex);
+
+            var title = new Span(getTranslation(definition.titleKey()));
+            title.addClassName("metrics-funnel-title");
+
+            var cards = new Div();
+            cards.addClassName("metrics-funnel-cards");
+            for (var stageIndex = 0; stageIndex < STAGES.size(); stageIndex++) {
+                var stage = STAGES.get(stageIndex);
+                // The bindings outlive the loop iteration, so they capture a copy of the index.
+                var index = stageIndex;
+                var card = new MetricStatCard(getTranslation(stage.labelKey()), "");
+                card.bindValue(state.map(value -> funnelValue(value, index)));
+                card.bindDetail(state.map(value -> funnelDetail(value, index)));
+                cards.add(card);
+            }
+            section.add(title, cards);
+        }
+        return section;
+    }
+
+    /// The count a funnel card shows for one stage: the stage series' single point, or zero when
+    /// its counter did not move in the range.
+    private String funnelValue(PanelState state, int stageIndex) {
+        return switch (state) {
+            case PanelState.Loaded loaded -> UiFormat.count(Math.round(stageCount(loaded.series(), stageIndex)));
+            case PanelState.Loading _ -> "…";
+            case PanelState.Idle _, PanelState.Empty _, PanelState.Failed _, PanelState.Disabled _ ->
+                UiFormat.NOT_AVAILABLE;
+        };
+    }
+
+    /// The share of raw a funnel card shows; the raw card names the range the counts cover instead.
+    private String funnelDetail(PanelState state, int stageIndex) {
+        if (!(state instanceof PanelState.Loaded loaded)) {
+            return state instanceof PanelState.Loading ? "" : UiFormat.NOT_AVAILABLE;
+        }
+        if (stageIndex == 0) {
+            return getTranslation("metrics.funnel.inRange");
+        }
+        var raw = stageCount(loaded.series(), 0);
+        if (raw <= 0) {
+            return UiFormat.NOT_AVAILABLE;
+        }
+        var share = String.format(Locale.ROOT, "%.1f%%", 100.0 * stageCount(loaded.series(), stageIndex) / raw);
+        return getTranslation("metrics.funnel.ofRaw", share);
+    }
+
+    /// The count one stage contributed: its series' only point, or zero when the stage has no
+    /// series because its counter did not move in the range.
+    private static double stageCount(List<MetricSource.Series> series, int stageIndex) {
+        var tag = STAGES.get(stageIndex).tag();
+        for (var entry : series) {
+            if (entry.name().equals(tag) && !entry.points().isEmpty()) {
+                return entry.points().getLast().value();
+            }
+        }
+        return 0;
     }
 
     /// The chart redraws itself from its panel signal; the binding lives as long as the chart and
@@ -273,4 +361,10 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
     /// A card's labels and the query behind it.
     private record PanelDefinition(String titleKey, String unitKey, String query) {}
+
+    /// A funnel group's title and the instant query template behind its cards.
+    private record FunnelDefinition(String titleKey, String query) {}
+
+    /// One funnel stage: the metric's `stage` label and the card title's translation key.
+    private record FunnelStage(String tag, String labelKey) {}
 }

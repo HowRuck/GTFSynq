@@ -122,7 +122,7 @@ class MetricsViewModelTest {
     void aLoadIsNotStackedOnOneThatIsStillRunning() {
         var executor = new QueuedExecutor();
         var source = new FakeSource(true, _ -> series(1, 2));
-        var model = new MetricsViewModel(source, List.of(POINTS, NOTHING), executor, clock());
+        var model = new MetricsViewModel(source, List.of(POINTS, NOTHING), List.of(), executor, clock());
 
         model.load();
         model.load();
@@ -135,7 +135,7 @@ class MetricsViewModelTest {
     void aRangePickedWhileALoadRunsIsLoadedOnceThatLoadFinishes() {
         var executor = new QueuedExecutor();
         var source = new FakeSource(true, _ -> series(1, 2));
-        var model = new MetricsViewModel(source, List.of(POINTS), executor, clock());
+        var model = new MetricsViewModel(source, List.of(POINTS), List.of(), executor, clock());
 
         model.load();
         model.showRange(MetricRange.last(Duration.ofDays(30)));
@@ -152,7 +152,8 @@ class MetricsViewModelTest {
     @Test
     void theRepliesLandTogetherWhenTheBackgroundLoadFinishes() {
         var executor = new QueuedExecutor();
-        var model = new MetricsViewModel(new FakeSource(true, _ -> series(1, 2)), List.of(POINTS), executor, clock());
+        var model = new MetricsViewModel(
+                new FakeSource(true, _ -> series(1, 2)), List.of(POINTS), List.of(), executor, clock());
 
         model.load();
         executor.runPending();
@@ -160,8 +161,55 @@ class MetricsViewModelTest {
         assertEquals(new PanelState.Loaded(series(1, 2)), model.panel(0).peek());
     }
 
+    @Test
+    void aFunnelQueryCarriesTheWindowSpanAndEndsAtItsEnd() {
+        var source = new FakeSource(true, _ -> series(1, 2));
+        var model = new MetricsViewModel(source, List.of(POINTS), List.of("count[%s]"), Runnable::run, clock());
+
+        model.load();
+
+        assertEquals(new PanelState.Loaded(series(1, 2)), model.funnel(0).peek());
+        assertEquals(List.of("count[3600s]"), source.instantQueries, "the lookback is the window's span");
+        assertEquals(List.of(NOW), source.instants, "the count is evaluated at the window's end");
+    }
+
+    @Test
+    void aFailingFunnelQueryStaysOnItsOwnGroup() {
+        var source = new FakeSource(true, query -> {
+            if (query.startsWith("count")) {
+                throw new IllegalStateException("VictoriaMetrics answered HTTP 503");
+            }
+            return series(1, 2);
+        });
+        var model = new MetricsViewModel(
+                source, List.of(POINTS), List.of("count[%s]", "other[%s]"), Runnable::run, clock());
+
+        model.load();
+
+        assertEquals(
+                new PanelState.Failed("VictoriaMetrics answered HTTP 503"),
+                model.funnel(0).peek(),
+                "the failure is reported on the group whose query failed");
+        assertEquals(
+                new PanelState.Loaded(series(1, 2)),
+                model.funnel(1).peek(),
+                "the other group still shows its own reply");
+        assertEquals(new PanelState.Loaded(series(1, 2)), model.panel(0).peek(), "the charts are unaffected");
+    }
+
+    @Test
+    void aDisabledBackendTurnsTheFunnelsOffWithoutQuerying() {
+        var source = new FakeSource(false, _ -> series(1, 2));
+        var model = new MetricsViewModel(source, List.of(POINTS), List.of("count[%s]"), Runnable::run, clock());
+
+        model.load();
+
+        assertEquals(new PanelState.Disabled(), model.funnel(0).peek());
+        assertEquals(0, source.instants.size(), "a backend that is not configured is not asked");
+    }
+
     private static MetricsViewModel model(MetricSource source) {
-        return new MetricsViewModel(source, List.of(POINTS, NOTHING), Runnable::run, clock());
+        return new MetricsViewModel(source, List.of(POINTS, NOTHING), List.of(), Runnable::run, clock());
     }
 
     private static Clock clock() {
@@ -180,8 +228,14 @@ class MetricsViewModelTest {
     private static final class FakeSource implements MetricSource {
 
         private final boolean enabled;
+
         private final Function<String, List<Series>> replies;
+
         private final List<MetricWindow> windows = new ArrayList<>();
+
+        private final List<String> instantQueries = new ArrayList<>();
+
+        private final List<Instant> instants = new ArrayList<>();
 
         private FakeSource(boolean enabled, Function<String, List<Series>> replies) {
             this.enabled = enabled;
@@ -196,6 +250,13 @@ class MetricsViewModelTest {
         @Override
         public List<Series> range(String query, MetricWindow window) {
             windows.add(window);
+            return replies.apply(query);
+        }
+
+        @Override
+        public List<Series> instant(String query, Instant at) {
+            instantQueries.add(query);
+            instants.add(at);
             return replies.apply(query);
         }
     }

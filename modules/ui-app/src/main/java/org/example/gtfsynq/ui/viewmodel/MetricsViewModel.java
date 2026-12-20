@@ -14,7 +14,8 @@ import org.example.gtfsynq.ui.data.MetricSource;
 import org.example.gtfsynq.ui.data.MetricWindow;
 import org.example.gtfsynq.ui.support.BackgroundLoads;
 
-/// The metrics screen's panels: what each chart is showing, and the load that is allowed to change it.
+/// The metrics screen's panels and funnel cards: what each is showing, and the load that is
+/// allowed to change it.
 ///
 /// The view binds a chart to one panel signal each and owns only the cards and the labels; this
 /// class runs the queries, decides what a reply means, and keeps a failing panel from taking the
@@ -24,7 +25,8 @@ import org.example.gtfsynq.ui.support.BackgroundLoads;
 ///
 /// The range the screen shows is part of this state: every panel is queried over the same window, so
 /// their timestamps line up, and a rolling range is re-anchored at every load instead of freezing at
-/// the moment it was picked.
+/// the moment it was picked. The funnel cards ask instant queries whose lookback is that window's
+/// span, so their counts cover exactly the range the charts draw.
 public final class MetricsViewModel {
 
     /// The window the screen opens with, the one the provisioned Grafana panels show for the same
@@ -70,11 +72,16 @@ public final class MetricsViewModel {
 
     private final List<String> queries;
 
+    /// Instant query templates, one per funnel card group; `%s` takes the window span.
+    private final List<String> instantQueries;
+
     private final Executor executor;
 
     private final Clock clock;
 
     private final ValueSignal<List<PanelState>> panels;
+
+    private final ValueSignal<List<PanelState>> funnels;
 
     /// The range the screen shows; it is read by every load, so a change reaches all panels.
     private final ValueSignal<MetricRange> range;
@@ -85,29 +92,38 @@ public final class MetricsViewModel {
     private final AtomicBoolean repeat = new AtomicBoolean();
 
     /// @param source the metrics backend, or a fake in a test
-    /// @param queries one query per panel, in the order the view lays the panels out
-    public MetricsViewModel(MetricSource source, List<String> queries) {
-        this(source, queries, BackgroundLoads.executor());
+    /// @param queries one range query per chart panel, in the order the view lays the panels out
+    /// @param instantQueries one instant query template per funnel group, in the view's order
+    public MetricsViewModel(MetricSource source, List<String> queries, List<String> instantQueries) {
+        this(source, queries, instantQueries, BackgroundLoads.executor());
     }
 
     /// @param executor where the queries run; a test passes one that runs them on the calling thread
-    MetricsViewModel(MetricSource source, List<String> queries, Executor executor) {
-        this(source, queries, executor, Clock.systemUTC());
+    MetricsViewModel(MetricSource source, List<String> queries, List<String> instantQueries, Executor executor) {
+        this(source, queries, instantQueries, executor, Clock.systemUTC());
     }
 
     /// @param clock the instant a rolling range ends at; a test pins it
-    MetricsViewModel(MetricSource source, List<String> queries, Executor executor, Clock clock) {
+    MetricsViewModel(
+            MetricSource source, List<String> queries, List<String> instantQueries, Executor executor, Clock clock) {
         this.source = source;
         this.queries = List.copyOf(queries);
+        this.instantQueries = List.copyOf(instantQueries);
         this.executor = executor;
         this.clock = clock;
-        this.panels = new ValueSignal<>(repeated(new PanelState.Idle()));
+        this.panels = new ValueSignal<>(repeated(queries.size(), new PanelState.Idle()));
+        this.funnels = new ValueSignal<>(repeated(instantQueries.size(), new PanelState.Idle()));
         this.range = new ValueSignal<>(DEFAULT_RANGE);
     }
 
     /// What panel {@code index} is showing, in the order the queries were given.
     public Signal<PanelState> panel(int index) {
         return panels.map(states -> states.get(index));
+    }
+
+    /// What funnel group {@code index} is showing, in the order the instant queries were given.
+    public Signal<PanelState> funnel(int index) {
+        return funnels.map(states -> states.get(index));
     }
 
     /// Shows `range` and loads it. A preset keeps following the clock; the two instants a user picked
@@ -129,16 +145,19 @@ public final class MetricsViewModel {
             return;
         }
         if (!source.enabled()) {
-            panels.set(repeated(new PanelState.Disabled()));
+            panels.set(repeated(queries.size(), new PanelState.Disabled()));
+            funnels.set(repeated(instantQueries.size(), new PanelState.Disabled()));
             return;
         }
         var window = range.peek().resolve(clock.instant());
-        panels.set(repeated(new PanelState.Loading()));
+        panels.set(repeated(queries.size(), new PanelState.Loading()));
+        funnels.set(repeated(instantQueries.size(), new PanelState.Loading()));
         executor.execute(() -> query(window));
     }
 
     private boolean inFlight() {
-        return panels.peek().stream().anyMatch(state -> state instanceof PanelState.Loading);
+        return panels.peek().stream().anyMatch(state -> state instanceof PanelState.Loading)
+                || funnels.peek().stream().anyMatch(state -> state instanceof PanelState.Loading);
     }
 
     /// Runs every query over one window, keeping a failure to its own panel, and shows them all at
@@ -153,13 +172,33 @@ public final class MetricsViewModel {
             }
         }
         panels.set(List.copyOf(results));
+
+        // A funnel count is one instant query per group, its lookback filled with the window span,
+        // so the count covers exactly the range the charts draw.
+        var span = promqlDuration(window.span());
+        var funnelResults = new ArrayList<PanelState>(instantQueries.size());
+        for (var template : instantQueries) {
+            try {
+                funnelResults.add(PanelState.of(source.instant(template.formatted(span), window.end())));
+            } catch (RuntimeException e) {
+                funnelResults.add(new PanelState.Failed(message(e)));
+            }
+        }
+        funnels.set(List.copyOf(funnelResults));
+
         if (repeat.getAndSet(false)) {
             load();
         }
     }
 
-    private List<PanelState> repeated(PanelState state) {
-        return Collections.nCopies(queries.size(), state);
+    private List<PanelState> repeated(int size, PanelState state) {
+        return Collections.nCopies(size, state);
+    }
+
+    /// The window span as a PromQL duration: whole seconds when it has them, milliseconds otherwise.
+    private static String promqlDuration(Duration span) {
+        var seconds = span.getSeconds();
+        return seconds > 0 ? seconds + "s" : span.toMillis() + "ms";
     }
 
     private static String message(RuntimeException e) {
