@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopRow;
@@ -213,5 +215,22 @@ class GtfsStaticArchiveReaderTest {
             return;
         }
         throw new AssertionError("a non-positive batch size should be rejected");
+    }
+
+    @Test
+    void dropsRowsListedAsSkipped() throws Exception {
+        var sink = new RecordingSink();
+        new GtfsStaticArchiveReader()
+                .read(
+                        archive(feed(TWO_STOP_TIMES)),
+                        5000,
+                        Map.of("stops.txt", Set.of(2L), "stop_times.txt", Set.of(2L)),
+                        sink);
+
+        // Line 2 of each file is its first data row; the second rows survive.
+        assertEquals(1, sink.stops.size());
+        assertEquals("S2", sink.stops.getFirst().stopId());
+        assertEquals(1, sink.stopTimes.size());
+        assertEquals("S2", sink.stopTimes.getFirst().stopId());
     }
 }

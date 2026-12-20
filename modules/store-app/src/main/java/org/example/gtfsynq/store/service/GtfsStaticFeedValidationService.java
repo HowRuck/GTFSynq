@@ -16,6 +16,7 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 import org.example.gtfsynq.shared.validation.GtfsStaticArchiveValidator;
 import org.example.gtfsynq.shared.validation.StaticValidationReport;
 import org.example.gtfsynq.store.config.S3StorageProperties;
+import org.example.gtfsynq.store.config.StaticValidationProperties;
 import org.example.gtfsynq.store.service.metrics.StaticValidationMetrics;
 import org.example.gtfsynq.store.service.metrics.StaticValidationMetrics.Result;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -29,6 +30,9 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 /// SHA-256 digest carried by the event, and streams it through {@link GtfsStaticArchiveValidator}.
 /// Validating here, before anything is persisted, is the point: rows reach the database only once
 /// they are known good, and a revision that fails validation leaves the previous one in place.
+/// Row-level problems are tolerated up to {@link StaticValidationProperties#maxSkippedRows()}: those
+/// rows are skipped, logged here, and dropped at load by the line numbers the report hands over, so
+/// validation and persistence agree on exactly what was left out.
 ///
 /// The archive is streamed to a temporary file while its digest is computed, so peak memory does
 /// not depend on archive size. Staging and validating are one call and the staged file is handed
@@ -50,6 +54,8 @@ public class GtfsStaticFeedValidationService {
     private final S3Client s3Client;
 
     private final S3StorageProperties storageProperties;
+
+    private final StaticValidationProperties properties;
 
     private final StaticValidationMetrics metrics;
 
@@ -159,7 +165,7 @@ public class GtfsStaticFeedValidationService {
         var start = System.nanoTime();
         StaticValidationReport report;
         try {
-            report = validator.validate(archive);
+            report = validator.validate(archive, properties.maxSkippedRows());
         } catch (IOException e) {
             // Unreadable as a zip: a property of the feed, not a fault on our side, so this counts
             // as invalid rather than as an operational failure.
@@ -176,31 +182,47 @@ public class GtfsStaticFeedValidationService {
 
         if (report.valid()) {
             metrics.recordResult(event.getFeedId(), Result.VALID);
-            log.info(
-                    "Static feed {} ({}) of size {} is valid, {} rows checked",
-                    event.getFeedId(),
-                    event.getObjectKey(),
-                    SizeFormat.humanBytes(event.getSizeBytes()),
-                    report.rowsChecked());
+            if (report.skippedRows() > 0) {
+                log.warn(
+                        "Static feed {} ({}) accepted with {} skipped rows (limit {}), dropped at load",
+                        event.getFeedId(),
+                        event.getObjectKey(),
+                        report.skippedRows(),
+                        properties.maxSkippedRows());
+                logSamples(report);
+            } else {
+                log.info(
+                        "Static feed {} ({}) of size {} is valid, {} rows checked",
+                        event.getFeedId(),
+                        event.getObjectKey(),
+                        SizeFormat.humanBytes(event.getSizeBytes()),
+                        report.rowsChecked());
+            }
             return new Validation(Result.VALID, archive, report);
         }
 
         metrics.recordResult(event.getFeedId(), Result.INVALID);
         log.warn(
-                "Static feed {} ({}) is invalid: {} violations in {} rows checked{}",
+                "Static feed {} ({}) is invalid: {} violations in {} rows checked, {} rows skipped (limit {}){}",
                 event.getFeedId(),
                 event.getObjectKey(),
                 report.violations(),
                 report.rowsChecked(),
+                report.skippedRows(),
+                properties.maxSkippedRows(),
                 incompleteNote(report));
-        // Samples are capped per file by the validator, so replaying them here cannot flood logs.
+        logSamples(report);
+        // An archive that failed validation must not reach the database, so the staged copy goes now.
+        discard(archive);
+        return new Validation(Result.INVALID, null, report);
+    }
+
+    /// Logs the retained violation samples; capped per file by the validator, so this cannot flood.
+    private static void logSamples(StaticValidationReport report) {
         report.files()
                 .forEach((file, outcome) -> outcome.samples()
                         .forEach(violation -> log.warn(
                                 "  {}:{} {}: {}", file, violation.line(), violation.field(), violation.message())));
-        // An archive that failed validation must not reach the database, so the staged copy goes now.
-        discard(archive);
-        return new Validation(Result.INVALID, null, report);
     }
 
     /// Names the files whose checks did not run to completion, so a green report is not over-read.

@@ -3,6 +3,7 @@ package org.example.gtfsynq.store.service;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +24,9 @@ import org.example.gtfsynq.store.service.metrics.StaticPersistenceMetrics.Result
 /// Runs only after {@link GtfsStaticFeedValidationService} accepted the archive, so the rows it
 /// streams have already cleared validation: referential integrity, duplicate keys and cell formats
 /// were checked against this exact archive, and the validator's row shapes are what the writer binds.
-/// That is why the write is a straight copy rather than a re-checking import.
+/// Rows validation tolerated and marked as skipped arrive as line numbers and are dropped here by
+/// the reader, so both stages agree on exactly what was left out; the write is otherwise a straight
+/// copy rather than a re-checking import.
 ///
 /// The archive is streamed entry by entry into one transaction that replaces the feed's previous
 /// revision, so neither side ever holds a whole feed in memory and the feed is either fully at the
@@ -48,9 +51,10 @@ public class GtfsStaticFeedPersistenceService {
     ///
     /// @param event ingestion event the archive was staged from
     /// @param archive the validated archive, still on local disk and owned by the caller
+    /// @param skippedLines rows validation marked as skipped, keyed by GTFS file name; dropped here
     /// @return the outcome; only {@link Result#LOADED} and {@link Result#UNCHANGED} leave the feed
     /// at the revision the event describes
-    public Result persist(StaticFeedIngested event, Path archive) {
+    public Result persist(StaticFeedIngested event, Path archive, Map<String, Set<Long>> skippedLines) {
         if (!properties.enabled()) {
             log.debug("Static feed persistence is disabled, keeping the current revision of {}", event.getFeedId());
             metrics.recordResult(event.getFeedId(), Result.DISABLED);
@@ -67,7 +71,13 @@ public class GtfsStaticFeedPersistenceService {
                 event.getObjectKey());
         try (var writer = repository.openRevision(event)) {
             if (!writer.unchanged()) {
-                reader.read(archive, properties.batchSize(), sinkFor(event.getFeedId(), writer));
+                reader.read(archive, properties.batchSize(), skippedLines, sinkFor(event.getFeedId(), writer));
+                var skipped =
+                        skippedLines.values().stream().mapToLong(Set::size).sum();
+                if (skipped > 0) {
+                    log.info(
+                            "Static feed {}: dropped {} rows validation marked as skipped", event.getFeedId(), skipped);
+                }
             }
             writer.commit();
             if (!writer.unchanged()) {

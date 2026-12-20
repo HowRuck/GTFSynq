@@ -2,11 +2,13 @@ package org.example.gtfsynq.shared.validation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
@@ -105,9 +107,13 @@ class GtfsStaticArchiveValidatorTest {
                 """);
         var report = new GtfsStaticArchiveValidator().validate(path);
         assertFalse(report.valid());
-        // agency name/url/timezone + lat range + dup stop_id + route FK + stop FK + decreasing sequence
-        assertTrue(report.violations() >= 7, () -> report.toString());
-        assertTrue(report.files().get("stop_times.txt").violations() >= 2);
+        // agency name/url/timezone + lat range + route name + route FK + stop FK + the missing
+        // calendar pair. The duplicate stop_id and the decreasing sequence no longer appear: the
+        // first S1 row is skipped and never registered, so the second S1 row registers cleanly,
+        // and skipped rows never reach the sequence tracker.
+        assertEquals(8, report.violations(), () -> report.toString());
+        assertEquals(5, report.skippedRows(), () -> report.toString());
+        assertEquals(1, report.files().get("stop_times.txt").violations());
         Files.deleteIfExists(path);
     }
 
@@ -345,6 +351,114 @@ class GtfsStaticArchiveValidatorTest {
         var report = new GtfsStaticArchiveValidator(1, HashedIdIndex.DEFAULT_MAX_TRACKED_IDS).validate(path);
         assertTrue(report.valid(), () -> report.toString());
         assertFalse(report.files().get("stop_times.txt").complete());
+        Files.deleteIfExists(path);
+    }
+
+    @Test
+    void toleratedBadRowIsSkippedAndHandedOver() throws Exception {
+        var path = archive(
+                "agency.txt",
+                AGENCY,
+                "stops.txt",
+                """
+                stop_id,stop_name,stop_lat,stop_lon
+                S1,Central,52.5,13.4
+                S2,Broken,999,13.4
+                """,
+                "routes.txt",
+                ROUTES,
+                "trips.txt",
+                SINGLE_TRIP,
+                "stop_times.txt",
+                """
+                trip_id,arrival_time,departure_time,stop_id,stop_sequence
+                trip1,08:00:00,08:00:00,S1,1
+                """,
+                "calendar.txt",
+                CALENDAR);
+
+        var tolerated = new GtfsStaticArchiveValidator().validate(path, 10);
+        assertTrue(tolerated.valid(), () -> tolerated.toString());
+        assertEquals(1, tolerated.skippedRows());
+        // Header is line 1, so the bad row is line 3.
+        assertEquals(Set.of(3L), tolerated.skippedLines().get("stops.txt"));
+        // The message names the offending value, not just the field.
+        assertTrue(
+                tolerated.files().get("stops.txt").samples().stream()
+                        .anyMatch(v -> v.message().contains("999")),
+                () -> tolerated.toString());
+
+        var strict = new GtfsStaticArchiveValidator().validate(path);
+        assertFalse(strict.valid());
+        assertEquals(1, strict.skippedRows());
+        Files.deleteIfExists(path);
+    }
+
+    @Test
+    void skippedDimensionRowCascadesToReferencingRows() throws Exception {
+        var path = archive(
+                "agency.txt",
+                AGENCY,
+                "stops.txt",
+                """
+                stop_id,stop_name,stop_lat,stop_lon
+                S1,Central,52.5,13.4
+                S2,Broken,999,13.4
+                """,
+                "routes.txt",
+                ROUTES,
+                "trips.txt",
+                SINGLE_TRIP,
+                "stop_times.txt",
+                """
+                trip_id,arrival_time,departure_time,stop_id,stop_sequence
+                trip1,08:00:00,08:00:00,S1,1
+                trip1,08:05:00,08:05:00,S2,2
+                """,
+                "calendar.txt",
+                CALENDAR);
+
+        var report = new GtfsStaticArchiveValidator().validate(path, 10);
+        assertTrue(report.valid(), () -> report.toString());
+        // The bad stop and the stop_time referencing it are both skipped.
+        assertEquals(2, report.skippedRows());
+        assertEquals(Set.of(3L), report.skippedLines().get("stops.txt"));
+        assertEquals(Set.of(3L), report.skippedLines().get("stop_times.txt"));
+
+        // One row of tolerance is not enough for the cascade.
+        assertFalse(new GtfsStaticArchiveValidator().validate(path, 1).valid());
+        Files.deleteIfExists(path);
+    }
+
+    @Test
+    void fileLevelProblemsStayFatalUnderTolerance() throws Exception {
+        var path = archive("agency.txt", AGENCY);
+        var report = new GtfsStaticArchiveValidator().validate(path, 100);
+        assertFalse(report.valid());
+        assertEquals(0, report.skippedRows());
+        Files.deleteIfExists(path);
+    }
+
+    @Test
+    void decreasingSequenceStaysFatalUnderTolerance() throws Exception {
+        var path = archive(feed(SINGLE_TRIP, """
+            trip_id,arrival_time,departure_time,stop_id,stop_sequence
+            trip1,08:00:00,08:00:00,S1,2
+            trip1,08:05:00,08:05:00,S1,1
+            """));
+        var report = new GtfsStaticArchiveValidator().validate(path, 100);
+        assertFalse(report.valid());
+        assertEquals(0, report.skippedRows());
+        Files.deleteIfExists(path);
+    }
+
+    @Test
+    void rejectsANegativeTolerance() throws Exception {
+        var path = archive(feed(SINGLE_TRIP, """
+            trip_id,arrival_time,departure_time,stop_id,stop_sequence
+            trip1,08:00:00,08:00:00,S1,1
+            """));
+        assertThrows(IllegalArgumentException.class, () -> new GtfsStaticArchiveValidator().validate(path, -1));
         Files.deleteIfExists(path);
     }
 }

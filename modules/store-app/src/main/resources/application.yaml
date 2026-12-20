@@ -200,6 +200,12 @@ gtfsynq:
   # A validated revision replaces the feed's previous one in a single transaction; a redelivered
   # event for the revision already loaded is recognised by its digest and writes nothing.
   static:
+    # Row-level tolerance: an archive with up to this many bad rows is accepted and those rows are
+    # dropped at load (and logged); rows referencing a skipped dimension row go with it. File-level
+    # problems — a missing file or column, an unreadable CSV — and decreasing stop sequences still
+    # reject the archive. 0 restores strict all-or-nothing validation.
+    validation:
+      max-skipped-rows: 100
     persistence:
       enabled: true
       # Rows handed from the archive reader to the database writer per batch.

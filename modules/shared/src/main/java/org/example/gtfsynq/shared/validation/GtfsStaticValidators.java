@@ -27,6 +27,10 @@ import org.example.gtfsynq.shared.validation.GtfsStaticRows.TripRow;
 /// value as valid without calling the predicate ({@code NullAs.VALID}), so an absent optional cell
 /// passes on its own: no predicate here guards against {@code null}, it only has to handle the value
 /// YAVI passes it.
+///
+/// Message templates quote the offending value with {@code {1}}: YAVI's {@code {0}} is the field
+/// name, which the log line already prints, and the violated value is the last message argument —
+/// for these plain predicates the second one.
 public final class GtfsStaticValidators {
 
     private GtfsStaticValidators() {}
@@ -44,7 +48,7 @@ public final class GtfsStaticValidators {
     private static final Set<String> ROUTE_TYPES = Set.of("0", "1", "2", "3", "4", "5", "6", "7", "11", "12");
 
     private static final String ROUTE_TYPE_MESSAGE =
-            "\"{0}\" must be a GTFS route type (0-7, 11, 12) or an extended HVT route type";
+            "\"{1}\" must be a GTFS route type (0-7, 11, 12) or an extended HVT route type";
 
     private static final Set<String> CONTINUOUS_PICKUP_DROP_OFF = Set.of("0", "1", "2", "3");
 
@@ -58,17 +62,17 @@ public final class GtfsStaticValidators {
 
     private static final Set<String> TIMEPOINTS = Set.of("0", "1");
 
-    private static final String TIMEZONE_MESSAGE = "\"{0}\" must be a valid IANA timezone";
+    private static final String TIMEZONE_MESSAGE = "\"{1}\" must be a valid IANA timezone";
 
-    private static final String LANGUAGE_MESSAGE = "\"{0}\" must be a BCP 47 language code";
+    private static final String LANGUAGE_MESSAGE = "\"{1}\" must be a BCP 47 language code";
 
     private static final String URL_KEY = "gtfs.url";
 
-    private static final String URL_MESSAGE = "\"{0}\" must be a valid URL";
+    private static final String URL_MESSAGE = "\"{1}\" must be a valid URL";
 
-    private static final String COLOR_MESSAGE = "\"{0}\" must be a six-digit hex color";
+    private static final String COLOR_MESSAGE = "\"{1}\" must be a six-digit hex color";
 
-    private static final String TIME_MESSAGE = "\"{0}\" must match H:MM:SS (hours may exceed 24)";
+    private static final String TIME_MESSAGE = "\"{1}\" must match H:MM:SS (hours may exceed 24)";
 
     static final Validator<AgencyRow> AGENCY = ValidatorBuilder.<AgencyRow>of()
             ._string(AgencyRow::agencyName, "agency_name", c -> c.notBlank())
@@ -88,7 +92,7 @@ public final class GtfsStaticValidators {
             ._string(
                     AgencyRow::agencyEmail,
                     "agency_email",
-                    c -> whenPresent(c, GtfsStaticValidators::isEmail, "gtfs.email", "\"{0}\" must be a valid email"))
+                    c -> whenPresent(c, GtfsStaticValidators::isEmail, "gtfs.email", "\"{1}\" must be a valid email"))
             .build();
 
     private static final Set<String> LOCATION_TYPES_REQUIRING_PARENT = Set.of("2", "3", "4");
@@ -103,7 +107,7 @@ public final class GtfsStaticValidators {
                             c,
                             v -> isWithin(v, -90.0, 90.0),
                             "gtfs.latitude",
-                            "\"{0}\" must be a number between -90 and 90"))
+                            "\"{1}\" must be a number between -90 and 90"))
             ._string(
                     StopRow::stopLon,
                     "stop_lon",
@@ -111,7 +115,7 @@ public final class GtfsStaticValidators {
                             c,
                             v -> isWithin(v, -180.0, 180.0),
                             "gtfs.longitude",
-                            "\"{0}\" must be a number between -180 and 180"))
+                            "\"{1}\" must be a number between -180 and 180"))
             ._string(
                     StopRow::stopUrl,
                     "stop_url",
@@ -160,7 +164,7 @@ public final class GtfsStaticValidators {
                             c,
                             GtfsStaticValidators::isNonNegativeInt,
                             "gtfs.sortOrder",
-                            "\"{0}\" must be a non-negative integer"))
+                            "\"{1}\" must be a non-negative integer"))
             ._string(RouteRow::continuousPickup, "continuous_pickup", c -> oneOf(c, CONTINUOUS_PICKUP_DROP_OFF))
             ._string(RouteRow::continuousDropOff, "continuous_drop_off", c -> oneOf(c, CONTINUOUS_PICKUP_DROP_OFF))
             .constraintOnTarget(
@@ -190,7 +194,7 @@ public final class GtfsStaticValidators {
                             .predicate(
                                     v -> isNonNegativeInt(v),
                                     "gtfs.stopSequence",
-                                    "\"{0}\" must be a non-negative integer"))
+                                    "\"{1}\" must be a non-negative integer"))
             ._string(
                     StopTimeRow::arrivalTime,
                     "arrival_time",
@@ -208,7 +212,7 @@ public final class GtfsStaticValidators {
                             c,
                             v -> isWithin(v, 0.0, Double.MAX_VALUE),
                             "gtfs.shapeDist",
-                            "\"{0}\" must be a non-negative number"))
+                            "\"{1}\" must be a non-negative number"))
             ._string(StopTimeRow::timepoint, "timepoint", c -> oneOf(c, TIMEPOINTS))
             .build();
 
@@ -228,7 +232,7 @@ public final class GtfsStaticValidators {
     /// Constrains a cell to the given closed set of values; absent cells are valid.
     private static <T> CharSequenceConstraint<T, String> oneOf(
             CharSequenceConstraint<T, String> constraint, Set<String> allowed) {
-        return whenPresent(constraint, allowed::contains, "gtfs.enumeration", "\"{0}\" must be one of " + allowed);
+        return whenPresent(constraint, allowed::contains, "gtfs.enumeration", "\"{1}\" must be one of " + allowed);
     }
 
     private static boolean isTimezone(String value) {

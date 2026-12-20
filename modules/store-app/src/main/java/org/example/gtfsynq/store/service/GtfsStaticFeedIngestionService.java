@@ -16,7 +16,8 @@ import org.example.gtfsynq.store.service.metrics.StaticIngestionMetrics;
 /// The order is the contract of this class. Validation gates persistence, so a feed only reaches
 /// the database once it is known good, and the staged archive is released only after the stage that
 /// needed it is done - the persistence stage reads the same bytes the validator accepted, so nothing
-/// has to be fetched or re-verified between them.
+/// has to be fetched or re-verified between them. Rows validation tolerated and skipped travel with
+/// the report's line numbers, and the persistence stage drops exactly those.
 ///
 /// Every outcome ends in a return rather than an exception, and the caller acknowledges the event
 /// either way: the stages are idempotent, so redelivery re-fetches an unchanged archive and reaches
@@ -63,7 +64,8 @@ public class GtfsStaticFeedIngestionService {
                 return;
             }
             run.ifPresent(runId -> runs.advance(runId, Stage.PERSISTING));
-            var persistenceOutcome = persistenceService.persist(event, archive);
+            var persistenceOutcome = persistenceService.persist(
+                    event, archive, validation.report().skippedLines());
             outcome = persistenceOutcome.tag();
             log.debug(
                     "Static feed {} ({}) validation {} and persistence {}",

@@ -40,6 +40,15 @@ import org.example.gtfsynq.shared.validation.StaticValidationReport.FileAccumula
 /// Files are validated in {@link GtfsStaticFile} declaration order, which puts the dimension files
 /// before {@code stop_times} to match foreign-key direction. Stateless and thread-safe, so callers can
 /// run one instance per feed; the id indexes are the only state and live for a single call.
+///
+/// Row-level problems — a bad cell, a dangling reference, a duplicate key — mark their row as
+/// skipped rather than rejecting the archive while the total stays within the caller's tolerance
+/// ({@link #validate(Path, int)}); {@link StaticValidationReport#skippedLines()} then hands the line
+/// numbers to {@link GtfsStaticArchiveReader}, so the load drops exactly the rows validation
+/// counted. A skipped dimension row is deliberately not registered in the id indexes: rows
+/// referencing it fail their foreign-key check and are skipped in turn, which is what the load does
+/// too, so both stages agree on the skip set by construction. File-level problems (a missing file or
+/// column, an unreadable CSV) and decreasing stop sequences always reject the archive.
 public final class GtfsStaticArchiveValidator {
 
     private final int maxTrackedTrips;
@@ -62,15 +71,28 @@ public final class GtfsStaticArchiveValidator {
         this.maxTrackedIds = maxTrackedIds;
     }
 
-    /// Validates one archive.
+    /// Validates one archive, strictly: any violation rejects it.
     ///
     /// @param archive staged GTFS zip on local disk
     /// @return bounded per-file outcome; violation details are capped, counts are not
     /// @throws IOException if the archive cannot be opened or read
     public StaticValidationReport validate(Path archive) throws IOException {
+        return validate(archive, 0);
+    }
+
+    /// Validates one archive, tolerating up to {@code maxSkippedRows} bad rows.
+    ///
+    /// @param archive staged GTFS zip on local disk
+    /// @param maxSkippedRows how many skipped rows still accept the archive; 0 is strict
+    /// @return bounded per-file outcome; violation details are capped, counts are not
+    /// @throws IOException if the archive cannot be opened or read
+    public StaticValidationReport validate(Path archive, int maxSkippedRows) throws IOException {
+        if (maxSkippedRows < 0) {
+            throw new IllegalArgumentException("maxSkippedRows must not be negative: " + maxSkippedRows);
+        }
         var outcomes = new EnumMap<GtfsStaticFile, FileAccumulator>(GtfsStaticFile.class);
         for (var file : GtfsStaticFile.values()) {
-            outcomes.put(file, new FileAccumulator());
+            outcomes.put(file, new FileAccumulator(maxSkippedRows));
         }
 
         var ids = new ReferencedIds(maxTrackedIds);
@@ -98,7 +120,7 @@ public final class GtfsStaticArchiveValidator {
             });
         }
 
-        return StaticValidationReport.of(toReportKeyed(outcomes), rowsChecked);
+        return StaticValidationReport.of(toReportKeyed(outcomes), rowsChecked, maxSkippedRows);
     }
 
     /// Reports are keyed by file name, which is what callers and logs speak in.
@@ -150,29 +172,45 @@ public final class GtfsStaticArchiveValidator {
         var line = record.getStartingLineNumber();
         switch (columns.file()) {
             case AGENCY ->
-                reportViolations(
+                skipIfInvalid(
                         outcome, AGENCY, line, GtfsStaticValidators.AGENCY.validate(AgencyRow.from(record, columns)));
             case STOPS -> {
                 var row = StopRow.from(record, columns);
-                reportViolations(outcome, STOPS, line, GtfsStaticValidators.STOP.validate(row));
-                registerPrimaryKey(outcome, STOPS, line, "stop_id", row.stopId(), ids.stops);
+                if (skipIfInvalid(outcome, STOPS, line, GtfsStaticValidators.STOP.validate(row))) {
+                    // A skipped stop is not registered, so rows referencing it fail their foreign-key
+                    // check and are skipped in turn — exactly what the load will drop.
+                    return;
+                }
+                if (registerPrimaryKey(outcome, STOPS, line, "stop_id", row.stopId(), ids.stops)) {
+                    outcome.skipRow(line);
+                }
             }
             case ROUTES -> {
                 var row = RouteRow.from(record, columns);
-                reportViolations(outcome, ROUTES, line, GtfsStaticValidators.ROUTE.validate(row));
-                registerPrimaryKey(outcome, ROUTES, line, "route_id", row.routeId(), ids.routes);
+                if (skipIfInvalid(outcome, ROUTES, line, GtfsStaticValidators.ROUTE.validate(row))) {
+                    return;
+                }
+                if (registerPrimaryKey(outcome, ROUTES, line, "route_id", row.routeId(), ids.routes)) {
+                    outcome.skipRow(line);
+                }
             }
             case TRIPS -> {
                 var row = TripRow.from(record, columns);
-                reportViolations(outcome, TRIPS, line, GtfsStaticValidators.TRIP.validate(row));
-                registerPrimaryKey(outcome, TRIPS, line, "trip_id", row.tripId(), ids.trips);
+                if (skipIfInvalid(outcome, TRIPS, line, GtfsStaticValidators.TRIP.validate(row))) {
+                    return;
+                }
+                if (registerPrimaryKey(outcome, TRIPS, line, "trip_id", row.tripId(), ids.trips)) {
+                    outcome.skipRow(line);
+                    return;
+                }
                 if (row.routeId() != null && !ids.routes.truncated() && !ids.routes.contains(row.routeId())) {
                     // routes.txt is streamed before trips.txt, so this reference is exact.
-                    outcome.add(
+                    outcome.addRow(
                             TRIPS,
                             line,
                             "route_id",
                             "foreign key violation: route_id \"" + row.routeId() + "\" not found in routes.txt");
+                    outcome.skipRow(line);
                 }
             }
             // Reachable only if a non-dimension file is routed here, which the kind switch prevents.
@@ -225,24 +263,31 @@ public final class GtfsStaticArchiveValidator {
             StopSequenceCheck sequence) {
         var line = record.getStartingLineNumber();
         var row = StopTimeRow.from(record, columns);
-        reportViolations(outcome, STOP_TIMES, line, GtfsStaticValidators.STOP_TIME.validate(row));
+        if (skipIfInvalid(outcome, STOP_TIMES, line, GtfsStaticValidators.STOP_TIME.validate(row))) {
+            return;
+        }
         if (row.tripId() != null && !ids.trips.truncated() && !ids.trips.contains(row.tripId())) {
-            outcome.add(
+            outcome.addRow(
                     STOP_TIMES,
                     line,
                     "trip_id",
                     "foreign key violation: trip_id \"" + row.tripId() + "\" not found in trips.txt");
+            outcome.skipRow(line);
+            return;
         }
         if (row.stopId() != null && !ids.stops.truncated() && !ids.stops.contains(row.stopId())) {
-            outcome.add(
+            outcome.addRow(
                     STOP_TIMES,
                     line,
                     "stop_id",
                     "foreign key violation: stop_id \"" + row.stopId() + "\" not found in stops.txt");
+            outcome.skipRow(line);
+            return;
         }
         // Mirrors gtfs-validator decreasing_or_equal on stop_sequence: a decreasing sequence within a
-        // trip is an error. The check keeps O(1) state for grouped feeds and only escalates when the
-        // file proves not to be grouped.
+        // trip is an error. Unlike row-level problems it stays fatal — which row of the trip is wrong
+        // is ambiguous — and only rows that will load reach the tracker, so it never holds a row the
+        // load drops.
         if (row.tripId() == null || row.stopSequence() == null) {
             return;
         }
@@ -360,23 +405,35 @@ public final class GtfsStaticArchiveValidator {
         return true;
     }
 
-    private void reportViolations(
+    /// Reports a row's violations and marks the row skipped when it has any.
+    ///
+    /// @return true when the row was marked skipped, so the caller must not process it further
+    private static boolean skipIfInvalid(
             FileAccumulator outcome, GtfsStaticFile file, long line, List<ConstraintViolation> violations) {
         for (var violation : violations) {
-            outcome.add(file, line, violation.name(), violation.message());
+            outcome.addRow(file, line, violation.name(), violation.message());
         }
+        if (violations.isEmpty()) {
+            return false;
+        }
+        outcome.skipRow(line);
+        return true;
     }
 
-    private void registerPrimaryKey(
+    /// Registers a dimension row's primary key.
+    ///
+    /// @return true when the id was already present, making this row a duplicate that is skipped
+    private static boolean registerPrimaryKey(
             FileAccumulator outcome, GtfsStaticFile file, long line, String field, String id, HashedIdIndex index) {
         if (id == null) {
             // A missing id is the row validator's problem, not something the index can resolve.
-            return;
+            return false;
         }
-        var slot = index.add(id);
-        if (slot == HashedIdIndex.IdSlot.PRESENT) {
-            outcome.add(file, line, field, "duplicate key: " + field + " \"" + id + "\" appears more than once");
+        if (index.add(id) == HashedIdIndex.IdSlot.PRESENT) {
+            outcome.addRow(file, line, field, "duplicate key: " + field + " \"" + id + "\" appears more than once");
+            return true;
         }
+        return false;
     }
 
     /// Ids collected from the dimension pass, used for referential checks in later files.

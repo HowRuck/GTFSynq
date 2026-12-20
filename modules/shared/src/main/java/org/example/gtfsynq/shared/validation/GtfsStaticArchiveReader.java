@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.zip.ZipFile;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.AgencyRow;
@@ -33,7 +35,9 @@ import org.example.gtfsynq.shared.validation.GtfsStaticRows.TripRow;
 ///
 /// Cells are handed over as read, blanks normalised to {@code null}: the row shapes are the same
 /// ones the validator checks, so this is not a parsing variant of the validation pass but the
-/// results of it. Callers that need typed values parse them at the boundary they store them.
+/// results of it. Rows the validation pass marked as skipped are dropped by line number (see
+/// {@link #read(Path, int, Map, StaticRowSink)}), so what reaches the sink is exactly what
+/// validation accepted. Callers that need typed values parse them at the boundary they store them.
 public final class GtfsStaticArchiveReader {
 
     /// Rows handed to a sink per callback; sized so a batch costs a single JDBC round trip.
@@ -75,19 +79,36 @@ public final class GtfsStaticArchiveReader {
     /// @param sink receives the batches, called only for files present in the archive
     /// @throws IOException if the archive cannot be opened or an entry cannot be read
     public void read(Path archive, int batchSize, StaticRowSink sink) throws IOException {
+        read(archive, batchSize, Map.of(), sink);
+    }
+
+    /// Reads an archive, dropping the rows validation marked as skipped.
+    ///
+    /// @param archive staged GTFS zip on local disk
+    /// @param batchSize rows per callback, must be positive
+    /// @param skippedLines line numbers to drop, keyed by GTFS file name as {@link
+    ///        StaticValidationReport#skippedLines()} hands them over; the lines are the CSV starting
+    ///        line numbers, which this pass and the validation pass compute identically from the
+    ///        same bytes, so both stages agree on exactly which rows are dropped
+    /// @param sink receives the batches, called only for files present in the archive
+    /// @throws IOException if the archive cannot be opened or an entry cannot be read
+    public void read(Path archive, int batchSize, Map<String, Set<Long>> skippedLines, StaticRowSink sink)
+            throws IOException {
         if (batchSize < 1) {
             throw new IllegalArgumentException("batch size must be positive: " + batchSize);
         }
         try (var zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
             for (var file : GtfsStaticFile.values()) {
+                var skipped = skippedLines.getOrDefault(file.fileName(), Set.of());
                 switch (file) {
-                    case AGENCY -> read(zip, file, batchSize, AgencyRow::from, sink::onAgency);
-                    case STOPS -> read(zip, file, batchSize, StopRow::from, sink::onStops);
-                    case ROUTES -> read(zip, file, batchSize, RouteRow::from, sink::onRoutes);
-                    case TRIPS -> read(zip, file, batchSize, TripRow::from, sink::onTrips);
-                    case STOP_TIMES -> read(zip, file, batchSize, StopTimeRow::from, sink::onStopTimes);
-                    case CALENDAR -> read(zip, file, batchSize, CalendarRow::from, sink::onCalendar);
-                    case CALENDAR_DATES -> read(zip, file, batchSize, CalendarDateRow::from, sink::onCalendarDates);
+                    case AGENCY -> read(zip, file, batchSize, skipped, AgencyRow::from, sink::onAgency);
+                    case STOPS -> read(zip, file, batchSize, skipped, StopRow::from, sink::onStops);
+                    case ROUTES -> read(zip, file, batchSize, skipped, RouteRow::from, sink::onRoutes);
+                    case TRIPS -> read(zip, file, batchSize, skipped, TripRow::from, sink::onTrips);
+                    case STOP_TIMES -> read(zip, file, batchSize, skipped, StopTimeRow::from, sink::onStopTimes);
+                    case CALENDAR -> read(zip, file, batchSize, skipped, CalendarRow::from, sink::onCalendar);
+                    case CALENDAR_DATES ->
+                        read(zip, file, batchSize, skipped, CalendarDateRow::from, sink::onCalendarDates);
                 }
             }
         }
@@ -95,7 +116,12 @@ public final class GtfsStaticArchiveReader {
 
     /// Streams one entry, batching rows so neither side has to hold a whole file.
     private <T> void read(
-            ZipFile zip, GtfsStaticFile file, int batchSize, RowMapper<T> mapper, Consumer<List<T>> consumer)
+            ZipFile zip,
+            GtfsStaticFile file,
+            int batchSize,
+            Set<Long> skipped,
+            RowMapper<T> mapper,
+            Consumer<List<T>> consumer)
             throws IOException {
         var entry = GtfsStaticEntries.find(zip, file);
         if (entry == null) {
@@ -111,10 +137,15 @@ public final class GtfsStaticArchiveReader {
             }
             var first = iterator.next();
             var columns = GtfsStaticColumns.of(file, first.getHeader());
-            batch.add(mapper.map(first, columns));
+            if (!skipped.contains(first.getStartingLineNumber())) {
+                batch.add(mapper.map(first, columns));
+            }
             while (iterator.hasNext()) {
-                var row = mapper.map(iterator.next(), columns);
-                batch.add(row);
+                var record = iterator.next();
+                if (skipped.contains(record.getStartingLineNumber())) {
+                    continue;
+                }
+                batch.add(mapper.map(record, columns));
                 if (batch.size() >= batchSize) {
                     consumer.accept(List.copyOf(batch));
                     batch.clear();
