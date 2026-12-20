@@ -12,6 +12,7 @@ import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.Stop;
 import org.example.gtfsynq.shared.protocol.query.Trip;
+import org.example.gtfsynq.shared.protocol.query.ValidationSample;
 import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
@@ -144,6 +145,25 @@ public final class Columns {
                 .setSortable(true);
         grid.addColumn(trip -> trip.hasDirectionId() ? String.valueOf(trip.getDirectionId()) : UiFormat.NOT_AVAILABLE)
                 .setHeader(grid.getTranslation("column.direction"));
+    }
+
+    /// Columns of the validation detail dialog: one row per retained sample of a feed's latest
+    /// ingestion run. The message column carries the full text as a tooltip, since a validation
+    /// message is often longer than the column is wide.
+    public static void validationSamples(Grid<ValidationSample> grid) {
+        grid.addColumn(sample -> UiFormat.text(sample.getFile()))
+                .setHeader(grid.getTranslation("column.file"))
+                .setKey("file");
+        grid.addColumn(sample -> String.valueOf(sample.getLine()))
+                .setHeader(grid.getTranslation("column.line"))
+                .setKey("line");
+        grid.addColumn(sample -> UiFormat.text(sample.getField()))
+                .setHeader(grid.getTranslation("column.field"))
+                .setKey("field");
+        grid.addColumn(sample -> UiFormat.text(sample.getMessage()))
+                .setHeader(grid.getTranslation("column.message"))
+                .setKey("message")
+                .setTooltipGenerator(ValidationSample::getMessage);
     }
 
     /// Columns of the live trip table.

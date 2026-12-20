@@ -814,12 +814,6 @@ vaadin-grid::part(active-trip first-column-cell) {
   cursor: pointer;
 }
 
-/* One retained validation sample in the detail dialog. */
-.validation-sample {
-  font-size: var(--aura-font-size-s);
-  overflow-wrap: anywhere;
-}
-
 /* Breakdown line under a KPI value, such as the health of the feeds behind a count. */
 .stat-detail {
   color: var(--vaadin-text-color-secondary);

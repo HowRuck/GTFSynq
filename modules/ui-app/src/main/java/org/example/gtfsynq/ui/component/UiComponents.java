@@ -8,10 +8,10 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.dom.DomEvent;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
+import org.example.gtfsynq.ui.component.grid.ValidationSamplesGrid;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// Small presentational building blocks used inside grid cells and cards.
@@ -133,21 +133,12 @@ public final class UiComponents {
         }
     }
 
-    /// Dialog listing the retained validation samples of a feed's latest ingestion run.
+    /// Dialog listing the retained validation samples of a feed's latest ingestion run, one row
+    /// per sample in a grid.
     static Dialog validationDialog(Component context, StaticFeed feed) {
         var dialog = new Dialog();
         dialog.setHeaderTitle(context.getTranslation("feed.validation.title", feed.getFeedId()));
-        var lines = new VerticalLayout();
-        lines.setPadding(false);
-        lines.setSpacing(false);
-        lines.getStyle().set("overflow-y", "auto").set("max-height", "60vh");
-        for (var sample : feed.getValidationSamplesList()) {
-            var line = new Span(
-                    sample.getFile() + ":" + sample.getLine() + " " + sample.getField() + ": " + sample.getMessage());
-            line.addClassName("validation-sample");
-            lines.add(line);
-        }
-        dialog.add(lines);
+        dialog.add(new ValidationSamplesGrid(feed.getValidationSamplesList()));
         dialog.setWidth("42em");
         return dialog;
     }
