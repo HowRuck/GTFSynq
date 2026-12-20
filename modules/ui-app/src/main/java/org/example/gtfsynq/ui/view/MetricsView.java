@@ -33,8 +33,9 @@ import org.example.gtfsynq.ui.viewmodel.MetricsViewModel.PanelState;
 /// Charts a few cluster-wide metrics from VictoriaMetrics.
 ///
 /// Every app pushes its metrics to the monitoring stack over OTLP, so VictoriaMetrics is the one
-/// place where ingest, validation, Kafka and JVM values from all apps can be read. The queries below
-/// are the same expressions the provisioned Grafana dashboards use.
+/// place where ingest, validation, Kafka and JVM values from all apps can be read. Most queries
+/// below are the same expressions the provisioned Grafana dashboards use; the two deduplication
+/// panels read the {@code gtfs.live.updates} funnel directly, one line per stage.
 ///
 /// The cards, labels and translations are the view's; `MetricsViewModel` loads the queries and
 /// decides what each reply means, and each chart renders whatever its panel signal holds. Every
@@ -58,6 +59,14 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
                     "metrics.panel.stopTimes",
                     "metrics.unit.entities",
                     "sum by (type) (rate(gtfs.sink.entities.count_sum{type=\"stop_times\"}[5m]))"),
+            new PanelDefinition(
+                    "metrics.panel.tripUpdatesDedup",
+                    "metrics.unit.entities",
+                    "sum by (stage) (rate(gtfs.live.updates{kind=\"trip_update\"}[5m]))"),
+            new PanelDefinition(
+                    "metrics.panel.stopTimesDedup",
+                    "metrics.unit.entities",
+                    "sum by (stage) (rate(gtfs.live.updates{kind=\"stop_time_update\"}[5m]))"),
             new PanelDefinition(
                     "metrics.panel.kafkaLag",
                     "metrics.unit.messages",

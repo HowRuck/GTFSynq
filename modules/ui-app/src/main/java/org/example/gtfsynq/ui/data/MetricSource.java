@@ -38,7 +38,7 @@ public interface MetricSource {
         }
 
         private static final List<String> NAME_LABELS =
-                List.of("outcome", "result", "type", "op", "consumergroup", "application");
+                List.of("outcome", "result", "type", "op", "kind", "stage", "consumergroup", "application");
 
         public String name() {
             for (var label : NAME_LABELS) {

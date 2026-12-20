@@ -62,6 +62,17 @@ class MetricsClientTest {
     }
 
     @Test
+    void namesASeriesAfterItsStageLabel() {
+        var series = MetricsClient.parse("""
+            {"status":"success","data":{"resultType":"matrix","result":[
+              {"metric":{"stage":"after_stream"},"values":[[1700000000,"12"]]}
+            ]}}
+            """);
+
+        assertEquals("after_stream", series.get(0).name());
+    }
+
+    @Test
     void asksForTheWindowItWasGiven() {
         var window = new MetricWindow(Instant.ofEpochSecond(1700000000), Instant.ofEpochSecond(1700003600));
 
