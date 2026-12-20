@@ -75,6 +75,27 @@ class GtfsPropertiesMappingTest {
     }
 
     @Test
+    void mapsRealtimeHeaderAuthWithScheme() {
+        var properties = map(
+                "gtfs.sources.opentransportdata.realtime-config.urls",
+                "https://example.com/trip-updates",
+                "gtfs.sources.opentransportdata.realtime-config.auth-header-name",
+                "Authorization",
+                "gtfs.sources.opentransportdata.realtime-config.auth-header-scheme",
+                "Bearer",
+                "gtfs.sources.opentransportdata.realtime-config.api-key",
+                "secret");
+
+        var auth =
+                properties.sources().get("opentransportdata").realtimeConfig().feedAuth();
+
+        assertTrue(auth.isPresent());
+        assertEquals(Optional.of("Authorization"), auth.headerName());
+        assertEquals(Optional.of("Bearer"), auth.headerScheme());
+        assertEquals(Optional.of("secret"), auth.apiKey());
+    }
+
+    @Test
     void rejectsAnIncompleteAuthConfiguration() {
         var properties = map(
                 "gtfs.sources.broken.realtime-config.urls",

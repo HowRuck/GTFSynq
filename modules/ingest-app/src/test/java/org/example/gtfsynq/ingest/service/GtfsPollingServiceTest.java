@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -39,6 +40,8 @@ class GtfsPollingServiceTest {
 
     private final AtomicReference<String> receivedAcceptEncoding = new AtomicReference<>();
 
+    private final AtomicReference<String> receivedUserAgent = new AtomicReference<>();
+
     private RecordingNativeFilter filter;
     private RecordingPollProducer producer;
     private HttpServer server;
@@ -49,6 +52,7 @@ class GtfsPollingServiceTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/feed", exchange -> {
             receivedAcceptEncoding.set(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
+            receivedUserAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
             var body = new byte[] {1, 2, 3};
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
@@ -105,6 +109,28 @@ class GtfsPollingServiceTest {
     }
 
     @Test
+    void sendsTheConfiguredUserAgent() {
+        var service = newService(GtfsPollingService.DEFAULT_ACCEPT_ENCODING, "GTFSynq-Test/1.0");
+
+        service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
+
+        assertEquals("GTFSynq-Test/1.0", receivedUserAgent.get());
+    }
+
+    @Test
+    void fallsBackToTheJdkDefaultUserAgentWhenTheConfiguredValueIsBlank() {
+        var service = newService(GtfsPollingService.DEFAULT_ACCEPT_ENCODING, " ");
+
+        service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
+
+        // Blank omits our header, and the JDK HttpClient injects its own default — which is
+        // exactly why the configurable header exists.
+        assertTrue(
+                receivedUserAgent.get().startsWith("Java-http-client/"),
+                () -> "unexpected User-Agent: " + receivedUserAgent.get());
+    }
+
+    @Test
     void streamsGzipResponsesDirectlyIntoTheParser() throws Exception {
         var service = newService("gzip");
 
@@ -128,13 +154,18 @@ class GtfsPollingServiceTest {
     }
 
     private GtfsPollingService newService(String acceptEncoding) {
+        return newService(acceptEncoding, GtfsPollingService.DEFAULT_USER_AGENT);
+    }
+
+    private GtfsPollingService newService(String acceptEncoding, String userAgent) {
         var httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(2_000))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         filter = new RecordingNativeFilter();
         producer = new RecordingPollProducer();
-        return new GtfsPollingService(httpClient, new HttpTimeouts(2_000, 5_000), filter, producer, acceptEncoding);
+        return new GtfsPollingService(
+                httpClient, new HttpTimeouts(2_000, 5_000), filter, producer, acceptEncoding, userAgent);
     }
 
     private static byte[] gzip(byte[] data) throws IOException {

@@ -93,6 +93,11 @@ public interface GtfsProperties {
         /// uses query-parameter auth.
         Optional<String> authHeaderName();
 
+        /// Scheme prefixing the key in the auth header, e.g. `Bearer` so the header reads
+        /// `Authorization: Bearer <key>` (opentransportdata.swiss). Empty when the header
+        /// carries the bare key. Only valid together with {@link #authHeaderName()}.
+        Optional<String> authHeaderScheme();
+
         /// Name of the query parameter that carries the API key, for providers that expect the
         /// key in the URL (Trafiklab uses `key`). Empty when the feed is public or uses header
         /// auth.
@@ -106,7 +111,7 @@ public interface GtfsProperties {
         /// @throws IllegalArgumentException when the parts are inconsistent; startup validation
         /// reports this before the first poll
         default FeedAuth feedAuth() {
-            return new FeedAuth(authHeaderName(), authQueryParamName(), apiKey());
+            return new FeedAuth(authHeaderName(), authHeaderScheme(), authQueryParamName(), apiKey());
         }
     }
 
@@ -121,6 +126,11 @@ public interface GtfsProperties {
 
         /// Name of the HTTP header to use for authentication. Empty when the feed is public.
         Optional<String> authHeaderName();
+
+        /// Scheme prefixing the key in the auth header, e.g. `Bearer` so the header reads
+        /// `Authorization: Bearer <key>` (opentransportdata.swiss). Empty when the header
+        /// carries the bare key. Only valid together with {@link #authHeaderName()}.
+        Optional<String> authHeaderScheme();
 
         /// Name of the query parameter that carries the API key, for providers that expect the
         /// key in the URL (Trafiklab uses `key`). Empty when the feed is public or uses header
@@ -141,7 +151,7 @@ public interface GtfsProperties {
         /// @throws IllegalArgumentException when the parts are inconsistent; startup validation
         /// reports this before the first poll
         default FeedAuth feedAuth() {
-            return new FeedAuth(authHeaderName(), authQueryParamName(), apiKey());
+            return new FeedAuth(authHeaderName(), authHeaderScheme(), authQueryParamName(), apiKey());
         }
 
         /// Checks if authentication is required for this realtime feed

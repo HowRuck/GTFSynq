@@ -51,6 +51,11 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 /// the realtime polls use. Some origins refuse requests without it — Samtrafiken answers
 /// 406 Not Acceptable — and an origin that compresses the archive anyway is decoded on the fly
 /// through {@link ContentDecoder}, so the digest always covers the archive bytes.
+///
+/// Requests also carry a `User-Agent` header from `gtfsynq.http.user-agent` (default
+/// {@link #DEFAULT_USER_AGENT}), the same property the realtime polls use. Left blank, the JDK
+/// HttpClient's own `Java-http-client/<version>` shows through, which names the runtime rather
+/// than the application; some origins refuse generic agents, so the default identifies GTFSynq.
 @ApplicationScoped
 @Slf4j
 public class GtfsStaticFeedDownloader {
@@ -73,6 +78,13 @@ public class GtfsStaticFeedDownloader {
 
     private static final String ACCEPT_ENCODING = "Accept-Encoding";
 
+    private static final String USER_AGENT = "User-Agent";
+
+    /// The User-Agent default, shared with the realtime polls. Left unset, the JDK HttpClient
+    /// sends `Java-http-client/<version>`, which names the runtime rather than the application;
+    /// this default identifies GTFSynq and links to its repository.
+    static final String DEFAULT_USER_AGENT = "GTFSynq (+https://github.com/HowRuck/GTFSynq)";
+
     private static final String CONTENT_ENCODING = "Content-Encoding";
 
     private static final int NOT_MODIFIED = 304;
@@ -85,16 +97,20 @@ public class GtfsStaticFeedDownloader {
 
     private final String acceptEncoding;
 
+    private final String userAgent;
+
     public GtfsStaticFeedDownloader(
             HttpClient httpClient,
             HttpTimeouts httpTimeouts,
             @ConfigProperty(
                             name = "gtfsynq.http.accept-encoding",
                             defaultValue = ContentDecoder.ACCEPT_ENCODING_DEFAULT)
-                    String acceptEncoding) {
+                    String acceptEncoding,
+            @ConfigProperty(name = "gtfsynq.http.user-agent", defaultValue = DEFAULT_USER_AGENT) String userAgent) {
         this.httpClient = httpClient;
         this.httpTimeouts = httpTimeouts;
         this.acceptEncoding = acceptEncoding;
+        this.userAgent = userAgent;
     }
 
     /// Downloads a static feed to a temporary file, revalidating it against the given validators.
@@ -211,6 +227,10 @@ public class GtfsStaticFeedDownloader {
                 .GET();
 
         auth.applyHeader(builder);
+
+        if (!userAgent.isBlank()) {
+            builder.header(USER_AGENT, userAgent);
+        }
 
         if (!acceptEncoding.isBlank()) {
             builder.header(ACCEPT_ENCODING, acceptEncoding);

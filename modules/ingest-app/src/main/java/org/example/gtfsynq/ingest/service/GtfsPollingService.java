@@ -42,6 +42,11 @@ import org.example.gtfsynq.shared.util.SizeFormat;
 /// poll outcome's digest and size are metered over the decoded bytes as the parser consumes
 /// them.
 ///
+/// Requests also carry a `User-Agent` header from `gtfsynq.http.user-agent` (default
+/// {@link #DEFAULT_USER_AGENT}). Left blank, the JDK HttpClient's own `Java-http-client/<version>`
+/// shows through, which names the runtime rather than the application; some origins refuse
+/// generic agents, so the default here identifies GTFSynq.
+///
 /// A parse failure mid-stream cannot be retried on the same bytes — the stream is consumed —
 /// so a failed poll is retried by the next scheduled poll instead of within this one.
 @ApplicationScoped
@@ -52,11 +57,17 @@ public class GtfsPollingService {
     /// compress and the poll decodes on the fly; identity remains as the fallback.
     static final String DEFAULT_ACCEPT_ENCODING = "gzip, deflate, identity";
 
+    /// The User-Agent default. Left unset, the JDK HttpClient sends `Java-http-client/<version>`,
+    /// which names the runtime rather than the application; this default identifies GTFSynq and
+    /// links to its repository. Any value satisfies the origins that demand the header.
+    static final String DEFAULT_USER_AGENT = "GTFSynq (+https://github.com/HowRuck/GTFSynq)";
+
     private final HttpClient httpClient;
     private final HttpTimeouts httpTimeouts;
     private final GtfsNativeFilter nativeFilter;
     private final GtfsFeedPollKafkaProducer feedPollProducer;
     private final String acceptEncoding;
+    private final String userAgent;
 
     public GtfsPollingService(
             HttpClient httpClient,
@@ -64,12 +75,14 @@ public class GtfsPollingService {
             GtfsNativeFilter nativeFilter,
             GtfsFeedPollKafkaProducer feedPollProducer,
             @ConfigProperty(name = "gtfsynq.http.accept-encoding", defaultValue = DEFAULT_ACCEPT_ENCODING)
-                    String acceptEncoding) {
+                    String acceptEncoding,
+            @ConfigProperty(name = "gtfsynq.http.user-agent", defaultValue = DEFAULT_USER_AGENT) String userAgent) {
         this.httpClient = httpClient;
         this.httpTimeouts = httpTimeouts;
         this.nativeFilter = nativeFilter;
         this.feedPollProducer = feedPollProducer;
         this.acceptEncoding = acceptEncoding;
+        this.userAgent = userAgent;
     }
 
     /// ETag / Last-Modified of the last successfully parsed response per feed. Kept in memory only:
@@ -224,6 +237,9 @@ public class GtfsPollingService {
                 .timeout(Duration.ofMillis(httpTimeouts.readMs()))
                 .GET();
         auth.applyHeader(builder);
+        if (!userAgent.isBlank()) {
+            builder.header("User-Agent", userAgent);
+        }
         if (!acceptEncoding.isBlank()) {
             builder.header("Accept-Encoding", acceptEncoding);
         }

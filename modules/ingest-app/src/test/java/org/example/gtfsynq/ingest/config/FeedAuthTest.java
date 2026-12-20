@@ -89,4 +89,32 @@ class FeedAuthTest {
 
         assertTrue(builder.build().headers().map().isEmpty());
     }
+
+    @Test
+    void prefixesTheHeaderValueWithTheScheme() {
+        var auth = new FeedAuth(
+                Optional.of("Authorization"), Optional.of("Bearer"), Optional.empty(), Optional.of("secret"));
+        var builder = HttpRequest.newBuilder(URI.create("https://example.com/feed"));
+
+        auth.applyHeader(builder);
+
+        assertEquals(Optional.of("Bearer secret"), builder.build().headers().firstValue("Authorization"));
+    }
+
+    @Test
+    void rejectsASchemeWithoutAHeaderName() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new FeedAuth(Optional.empty(), Optional.of("Bearer"), Optional.empty(), Optional.of("secret")));
+    }
+
+    @Test
+    void blankSchemeCountsAsAbsent() {
+        var auth = new FeedAuth(Optional.of("X-Api-Key"), Optional.of(" "), Optional.empty(), Optional.of("secret"));
+        var builder = HttpRequest.newBuilder(URI.create("https://example.com/feed"));
+
+        auth.applyHeader(builder);
+
+        assertEquals(Optional.of("secret"), builder.build().headers().firstValue("X-Api-Key"));
+    }
 }

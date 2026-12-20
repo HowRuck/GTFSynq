@@ -44,7 +44,11 @@ class GtfsStaticFeedDownloaderTest {
 
     private final AtomicReference<String> receivedApiKeyHeader = new AtomicReference<>();
 
+    private final AtomicReference<String> receivedAuthorizationHeader = new AtomicReference<>();
+
     private final AtomicReference<String> receivedAcceptEncoding = new AtomicReference<>();
+
+    private final AtomicReference<String> receivedUserAgent = new AtomicReference<>();
 
     private final AtomicReference<String> receivedQuery = new AtomicReference<>();
 
@@ -93,7 +97,10 @@ class GtfsStaticFeedDownloaderTest {
                 .build();
 
         downloader = new GtfsStaticFeedDownloader(
-                httpClient, new HttpTimeouts(2_000, 5_000), ContentDecoder.ACCEPT_ENCODING_DEFAULT);
+                httpClient,
+                new HttpTimeouts(2_000, 5_000),
+                ContentDecoder.ACCEPT_ENCODING_DEFAULT,
+                GtfsStaticFeedDownloader.DEFAULT_USER_AGENT);
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
@@ -123,6 +130,7 @@ class GtfsStaticFeedDownloaderTest {
         assertNull(receivedIfNoneMatch.get());
         assertNull(receivedIfModifiedSince.get());
         assertEquals(ContentDecoder.ACCEPT_ENCODING_DEFAULT, receivedAcceptEncoding.get());
+        assertEquals(GtfsStaticFeedDownloader.DEFAULT_USER_AGENT, receivedUserAgent.get());
     }
 
     @Test
@@ -245,6 +253,22 @@ class GtfsStaticFeedDownloaderTest {
     }
 
     @Test
+    void sendsTheApiKeyWithItsSchemeWhenHeaderAuthHasOne() throws Exception {
+        var auth = new FeedAuth(
+                Optional.of("Authorization"), Optional.of("Bearer"), Optional.empty(), Optional.of("secret"));
+
+        var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
+
+        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        try {
+            assertEquals("Bearer secret", receivedAuthorizationHeader.get());
+            assertNull(receivedQuery.get(), "header auth must not touch the URL");
+        } finally {
+            downloader.discard(downloaded.feed());
+        }
+    }
+
+    @Test
     void sendsTheApiKeyAsAQueryParameterWhenQueryParameterAuthIsConfigured() throws Exception {
         var auth = new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("secret"));
 
@@ -263,7 +287,9 @@ class GtfsStaticFeedDownloaderTest {
         receivedIfNoneMatch.set(exchange.getRequestHeaders().getFirst("If-None-Match"));
         receivedIfModifiedSince.set(exchange.getRequestHeaders().getFirst("If-Modified-Since"));
         receivedApiKeyHeader.set(exchange.getRequestHeaders().getFirst("X-Api-Key"));
+        receivedAuthorizationHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
         receivedAcceptEncoding.set(exchange.getRequestHeaders().getFirst("Accept-Encoding"));
+        receivedUserAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
         receivedQuery.set(exchange.getRequestURI().getRawQuery());
 
         if (ETAG.equals(receivedIfNoneMatch.get())) {
