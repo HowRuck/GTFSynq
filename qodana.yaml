@@ -140,3 +140,9 @@ exclude:
       - modules/ui-app/src/main/resources/vaadin-i18n
       # Grouped by topic with explanatory comments, so alphabetical order would scatter them.
       - gradle.properties
+  # @NullMarked already makes these interface parameters non-null; Qodana does not propagate
+  # the package-level annotation to parameter-level override checks, so it reports them falsely.
+  - name: NullableProblems
+    paths:
+      - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/LiveTripSource.java
+      - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/MetricSource.java
