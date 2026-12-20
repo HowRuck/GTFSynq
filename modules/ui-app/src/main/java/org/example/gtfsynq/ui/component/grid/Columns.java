@@ -45,6 +45,9 @@ public final class Columns {
                 .setKey("pollStatus")
                 .setSortProperty("pollStatus")
                 .setSortable(true);
+        grid.addComponentColumn(feed -> UiComponents.ingestionStatus(grid, feed))
+                .setHeader(grid.getTranslation("column.ingestion"))
+                .setKey("ingestion");
         grid.addColumn(feed -> UiFormat.shortHash(feed.getSha256())).setHeader(grid.getTranslation("column.sha256"));
         grid.addColumn(feed -> UiFormat.bytes(feed.getSizeBytes()))
                 .setHeader(grid.getTranslation("column.size"))

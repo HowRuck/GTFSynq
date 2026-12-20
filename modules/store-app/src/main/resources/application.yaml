@@ -27,9 +27,9 @@ quarkus:
     # Connection pool metrics (agroal_*) for the Grafana dashboards.
     metrics:
       enabled: true
-    # Separate tiny pool for feed poll state upserts, so a long-running static-feed
-    # transaction (multi-minute COPY on the main pool) can never starve the poll-state
-    # writes that the Feeds view's last_polled_at depends on.
+    # Separate tiny pool for feed poll state upserts and ingestion-run writes, so a
+    # long-running static-feed transaction (multi-minute COPY on the main pool) can never
+    # starve the status writes the Feeds view depends on (last_polled_at, in-progress runs).
     "feed-poll-state":
       db-kind: postgresql
       username: postgres

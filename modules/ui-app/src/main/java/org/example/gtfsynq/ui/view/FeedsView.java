@@ -15,6 +15,7 @@ import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
+import org.example.gtfsynq.ui.data.PagedResult;
 
 /// Static feeds (current revision) and polled realtime feeds (latest poll).
 @Route(value = "feeds", layout = MainLayout.class)
@@ -23,24 +24,34 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
     /// Feed poll outcomes change on the same cadence as the live view.
     private static final int POLL_INTERVAL_MS = 60_000;
 
+    /// While any loaded feed is mid-ingestion the grid refreshes on this cadence instead, so the
+    /// ingestion badge moves through its stages without waiting a full minute per step.
+    private static final int INGESTING_POLL_INTERVAL_MS = 5_000;
+
     private final LazyGrid<StaticFeed> table;
 
     private Registration pollRegistration;
 
     private String kind;
 
+    private int pollIntervalMs = POLL_INTERVAL_MS;
+
     @Inject
     public FeedsView(GtfsQueryClient client) {
         table = new LazyGrid<StaticFeed>(
-                query -> client.staticFeeds(
-                        query.page(),
-                        query.size(),
-                        true,
-                        query.feedId(),
-                        query.search(),
-                        kind,
-                        query.sort(),
-                        query.direction()),
+                query -> {
+                    var page = client.staticFeeds(
+                            query.page(),
+                            query.size(),
+                            true,
+                            query.feedId(),
+                            query.search(),
+                            kind,
+                            query.sort(),
+                            query.direction());
+                    trackActiveIngestions(page);
+                    return page;
+                },
                 "loadedAt",
                 SortDirection.DESCENDING,
                 Columns::feeds);
@@ -61,7 +72,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
         var ui = attachEvent.getUI();
-        ui.setPollInterval(POLL_INTERVAL_MS);
+        ui.setPollInterval(pollIntervalMs);
         pollRegistration = ui.addPollListener(event -> table.refresh());
     }
 
@@ -78,5 +89,22 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
     @Override
     public String getPageTitle() {
         return getTranslation("document.title", getTranslation("page.feeds.title"));
+    }
+
+    /// Narrows the poll interval while any loaded feed is mid-ingestion and restores the slow
+    /// cadence once none is. Only the loaded page is inspected, so a run on another page keeps
+    /// the slow cadence until it scrolls into view. Runs on the request thread that fetched the
+    /// page, which holds the session lock, so the UI may be touched directly.
+    ///
+    /// @param page page the grid just loaded
+    private void trackActiveIngestions(PagedResult<StaticFeed> page) {
+        var ingesting =
+                page.items().stream().anyMatch(feed -> feed.hasIngestionStage() && !feed.hasIngestionFinishedAt());
+        var interval = ingesting ? INGESTING_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
+        if (interval == pollIntervalMs) {
+            return;
+        }
+        pollIntervalMs = interval;
+        getUI().ifPresent(ui -> ui.setPollInterval(interval));
     }
 }

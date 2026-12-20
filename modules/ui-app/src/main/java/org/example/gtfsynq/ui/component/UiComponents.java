@@ -61,6 +61,36 @@ public final class UiComponents {
         return badge;
     }
 
+    /// Latest ingestion run of a static feed: a primary badge with the stage while the run is in
+    /// progress, an error badge with the outcome when the run failed, and an empty cell otherwise.
+    /// Feeds with no recorded run show nothing, and successful outcomes (loaded, unchanged) stay
+    /// quiet - the loaded revision already speaks for them.
+    public static Component ingestionStatus(Component context, StaticFeed feed) {
+        if (!feed.hasIngestionStage()) {
+            return new Span("");
+        }
+        if (!feed.hasIngestionFinishedAt()) {
+            var badge = new Badge(context.getTranslation(
+                    "feed.ingestion.stage." + feed.getIngestionStage().name()));
+            badge.addThemeVariants(BadgeVariant.SMALL);
+            badge.getElement()
+                    .setAttribute(
+                            "title",
+                            context.getTranslation(
+                                    "feed.ingestion.started", UiFormat.dateTime(feed.getIngestionStartedAt())));
+            return badge;
+        }
+        var outcome = feed.hasIngestionOutcome() ? feed.getIngestionOutcome() : "";
+        return switch (outcome) {
+            case "invalid", "checksum_mismatch", "fetch_failed", "failed", "error", "interrupted" -> {
+                var badge = new Badge(context.getTranslation("feed.ingestion.outcome." + outcome));
+                badge.addThemeVariants(BadgeVariant.SMALL, BadgeVariant.ERROR);
+                yield badge;
+            }
+            default -> new Span("");
+        };
+    }
+
     public static Component sourceLink(StaticFeed feed) {
         if (!feed.hasSourceUrl() || feed.getSourceUrl().isBlank()) {
             return new Span(UiFormat.NOT_AVAILABLE);

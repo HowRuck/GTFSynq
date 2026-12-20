@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import org.example.gtfsynq.api.dto.FeedHealthDto;
 import org.example.gtfsynq.api.dto.OverviewDto;
@@ -17,6 +18,7 @@ import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.shared.protocol.PollStatus;
 import org.example.gtfsynq.shared.protocol.query.FeedHealthCounts;
+import org.example.gtfsynq.shared.protocol.query.IngestionStage;
 import org.example.gtfsynq.shared.protocol.query.OverviewReply;
 import org.example.gtfsynq.shared.protocol.query.PageInfo;
 import org.example.gtfsynq.shared.protocol.query.Route;
@@ -81,6 +83,13 @@ final class GtfsQueryMapper {
             setIfPresent(feed.sourceLastModified(), item::setSourceLastModified);
             setIfPresent(feed.pollStatus(), status -> item.setPollStatus(PollStatus.valueOf("POLL_STATUS_" + status)));
             setIfPresent(feed.lastPolledAt(), at -> item.setLastPolledAt(timestamp(at)));
+            setIfPresent(
+                    feed.ingestionStage(),
+                    stage -> item.setIngestionStage(
+                            IngestionStage.valueOf("INGESTION_STAGE_" + stage.toUpperCase(Locale.ROOT))));
+            setIfPresent(feed.ingestionStartedAt(), at -> item.setIngestionStartedAt(timestamp(at)));
+            setIfPresent(feed.ingestionFinishedAt(), at -> item.setIngestionFinishedAt(timestamp(at)));
+            setIfPresent(feed.ingestionOutcome(), item::setIngestionOutcome);
             reply.addItems(item);
         }
         return reply.build();

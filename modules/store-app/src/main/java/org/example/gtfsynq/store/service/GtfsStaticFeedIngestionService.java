@@ -1,10 +1,14 @@
 package org.example.gtfsynq.store.service;
 
+import io.quarkus.runtime.StartupEvent;
+import jakarta.enterprise.event.Observes;
 import jakarta.inject.Singleton;
 import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
+import org.example.gtfsynq.store.adapter.outbound.database.StaticIngestionRunRepository;
+import org.example.gtfsynq.store.adapter.outbound.database.StaticIngestionRunRepository.Stage;
 import org.example.gtfsynq.store.service.metrics.StaticIngestionMetrics;
 
 /// Runs a GTFS static feed revision through its stages: fetch, validate, persist.
@@ -18,6 +22,10 @@ import org.example.gtfsynq.store.service.metrics.StaticIngestionMetrics;
 /// either way: the stages are idempotent, so redelivery re-fetches an unchanged archive and reaches
 /// the same conclusion. The database is left holding either the new revision in full or the previous
 /// one, never a mixture.
+///
+/// Each run is also recorded in {@code static_ingestion_runs} from take-up to outcome, so the
+/// console can show which feed is ingesting and at which stage; that bookkeeping is best-effort
+/// and never fails the ingestion itself.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
@@ -29,6 +37,15 @@ public class GtfsStaticFeedIngestionService {
 
     private final StaticIngestionMetrics metrics;
 
+    private final StaticIngestionRunRepository runs;
+
+    /// Marks runs a previous stop left unfinished as interrupted, so the console never shows a
+    /// stale in-progress badge after a restart. The store app runs as a single instance, so no
+    /// other process can own a running run at startup.
+    void onStart(@Observes StartupEvent event) {
+        runs.interruptOrphanedRuns();
+    }
+
     /// Takes one ingestion event through fetch, validation and persistence.
     ///
     /// @param event ingestion event naming the archive in object storage
@@ -36,6 +53,7 @@ public class GtfsStaticFeedIngestionService {
         var sample = metrics.start();
         var outcome = "error";
         Path archive = null;
+        var run = runs.begin(event);
         try {
             metrics.recordEventMetadata(event.getSizeBytes(), event.getIngestedAtEpochSeconds());
             var validation = validationService.stage(event);
@@ -44,6 +62,7 @@ public class GtfsStaticFeedIngestionService {
                 outcome = validation.outcome().tag();
                 return;
             }
+            run.ifPresent(runId -> runs.advance(runId, Stage.PERSISTING));
             var persistenceOutcome = persistenceService.persist(event, archive);
             outcome = persistenceOutcome.tag();
             log.debug(
@@ -56,6 +75,9 @@ public class GtfsStaticFeedIngestionService {
             try {
                 validationService.discard(archive);
             } finally {
+                if (run.isPresent()) {
+                    runs.complete(run.getAsLong(), outcome);
+                }
                 metrics.complete(sample, outcome);
             }
         }

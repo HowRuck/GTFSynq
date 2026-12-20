@@ -102,6 +102,13 @@ message PageInfo {
   int32 total_pages = 4;
 }
 
+// Stage of a static-feed ingestion run, as recorded in static_ingestion_runs.
+enum IngestionStage {
+  INGESTION_STAGE_UNSPECIFIED = 0;
+  INGESTION_STAGE_VALIDATING = 1;
+  INGESTION_STAGE_PERSISTING = 2;
+}
+
 message StaticFeed {
   string feed_id = 1;
   string sha256 = 2;
@@ -129,6 +136,16 @@ message StaticFeed {
   optional gtfsynq.poll.PollStatus poll_status = 14;
   // When the feed was last polled, whatever the outcome. Set for static and realtime feeds alike.
   optional google.protobuf.Timestamp last_polled_at = 15;
+  // Latest ingestion run recorded for a static feed; absent when no run was tracked.
+  // The run is in progress while ingestion_finished_at is absent.
+  optional IngestionStage ingestion_stage = 16;
+  // When the latest run started; set together with ingestion_stage.
+  optional google.protobuf.Timestamp ingestion_started_at = 17;
+  // When the latest run finished; absent while the run is still in progress.
+  optional google.protobuf.Timestamp ingestion_finished_at = 18;
+  // Outcome tag of the latest run once it finished: loaded, unchanged, invalid,
+  // checksum_mismatch, fetch_failed, disabled, failed, error or interrupted.
+  optional string ingestion_outcome = 19;
 }
 
 message StaticFeedsRequest {

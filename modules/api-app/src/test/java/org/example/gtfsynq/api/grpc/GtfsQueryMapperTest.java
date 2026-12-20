@@ -15,6 +15,7 @@ import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.shared.protocol.PollStatus;
+import org.example.gtfsynq.shared.protocol.query.IngestionStage;
 import org.junit.jupiter.api.Test;
 
 class GtfsQueryMapperTest {
@@ -223,6 +224,10 @@ class GtfsQueryMapperTest {
                 List.of(),
                 "realtime",
                 "NOT_MODIFIED",
+                null,
+                null,
+                null,
+                null,
                 null);
         var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
                 .getItems(0);
@@ -230,6 +235,56 @@ class GtfsQueryMapperTest {
         assertEquals("realtime", item.getKind());
         assertEquals(PollStatus.POLL_STATUS_NOT_MODIFIED, item.getPollStatus());
         assertEquals("\"etag\"", item.getSourceEtag());
+    }
+
+    @Test
+    void mapsAnInProgressIngestionRun() {
+        var started = OffsetDateTime.parse("2026-12-20T10:00:00Z");
+        var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(
+                        List.of(staticFeedWithIngestion("persisting", started, null, null)), 0, 25, 1, 1))
+                .getItems(0);
+
+        assertEquals(IngestionStage.INGESTION_STAGE_PERSISTING, item.getIngestionStage());
+        assertEquals(started.toEpochSecond(), item.getIngestionStartedAt().getSeconds());
+        assertFalse(item.hasIngestionFinishedAt(), "a run without a finish time is still in progress");
+        assertFalse(item.hasIngestionOutcome());
+    }
+
+    @Test
+    void mapsAFinishedIngestionRunWithItsOutcome() {
+        var started = OffsetDateTime.parse("2026-12-20T10:00:00Z");
+        var finished = OffsetDateTime.parse("2026-12-20T10:05:00Z");
+        var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(
+                        List.of(staticFeedWithIngestion("validating", started, finished, "invalid")), 0, 25, 1, 1))
+                .getItems(0);
+
+        assertEquals(IngestionStage.INGESTION_STAGE_VALIDATING, item.getIngestionStage());
+        assertEquals(finished.toEpochSecond(), item.getIngestionFinishedAt().getSeconds());
+        assertEquals("invalid", item.getIngestionOutcome());
+    }
+
+    private static StaticFeedDto staticFeedWithIngestion(
+            String stage, OffsetDateTime startedAt, OffsetDateTime finishedAt, String outcome) {
+        return new StaticFeedDto(
+                "feed",
+                "sha256",
+                "bucket",
+                "object-key",
+                null,
+                null,
+                null,
+                null,
+                1024,
+                startedAt,
+                null,
+                List.of(),
+                "static",
+                null,
+                null,
+                stage,
+                startedAt,
+                finishedAt,
+                outcome);
     }
 
     private static TripUpdateDto tripUpdateWithPosition(double lat, double lon, String stopName) {
@@ -276,6 +331,10 @@ class GtfsQueryMapperTest {
                 OffsetDateTime.parse("2026-10-23T10:01:00Z"),
                 agencyNames,
                 "static",
+                null,
+                null,
+                null,
+                null,
                 null,
                 null);
         return new PageResponse<>(List.of(feed), 0, 25, 1, 1);

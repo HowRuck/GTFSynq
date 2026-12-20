@@ -348,11 +348,15 @@ public class GtfsQueryRepository {
                         stringList(rs, "agency_names"),
                         rs.getString("kind"),
                         rs.getString("poll_status"),
-                        rs.getObject("last_polled_at", OffsetDateTime.class)));
+                        rs.getObject("last_polled_at", OffsetDateTime.class),
+                        rs.getString("ingestion_stage"),
+                        offsetDateTime(rs, "ingestion_started_at"),
+                        offsetDateTime(rs, "ingestion_finished_at"),
+                        rs.getString("ingestion_outcome")));
     }
 
-    /// The rows the feed list pages over: the static archive rows, plus the polled realtime feeds
-    /// when they are asked for.
+    /// The rows the feed list pages over: the static archive rows with their latest poll and
+    /// latest ingestion run, plus the polled realtime feeds when they are asked for.
     ///
     /// @param includeRealtime whether realtime feeds are listed even when no kind filter asks for them
     /// @param kind the requested feed kind, or {@code null} to leave it unfiltered
@@ -364,7 +368,8 @@ public class GtfsQueryRepository {
             SELECT f.feed_id::text, f.sha256, f.bucket, f.object_key, f.source_url,
                    f.object_etag, f.source_etag, f.source_last_modified, f.size_bytes,
                    f.ingested_at, f.loaded_at, a.agency_names,
-                   'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at
+                   'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at,
+                   i.ingestion_stage, i.ingestion_started_at, i.ingestion_finished_at, i.ingestion_outcome
             FROM static_feeds f
             LEFT JOIN LATERAL (
                 SELECT last_status, last_polled_at
@@ -378,6 +383,14 @@ public class GtfsQueryRepository {
                 FROM static_agency
                 WHERE feed_id = f.feed_id
             ) a ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT r.stage::text AS ingestion_stage, r.started_at AS ingestion_started_at,
+                       r.finished_at AS ingestion_finished_at, r.outcome AS ingestion_outcome
+                FROM static_ingestion_runs r
+                WHERE r.feed_id = f.feed_id::text
+                ORDER BY r.started_at DESC
+                LIMIT 1
+            ) i ON TRUE
             """;
         // Polled GTFS-RT feeds have no stored archive: bucket and object key are empty, sha256 is the
         // digest of the last body, ingested_at is the last poll that brought a new body and loaded_at
@@ -388,7 +401,8 @@ public class GtfsQueryRepository {
                 SELECT r.feed_id, COALESCE(r.sha256, ''), '', '', r.source_url,
                        NULL, r.source_etag, r.source_last_modified, r.size_bytes,
                        COALESCE(r.last_changed_at, r.last_polled_at), r.last_polled_at, NULL::text[],
-                       'realtime', r.last_status::text, r.last_polled_at
+                       'realtime', r.last_status::text, r.last_polled_at,
+                       NULL, NULL, NULL, NULL
                 FROM feed_poll_state r
                 WHERE r.kind = 'realtime'
                 """;
