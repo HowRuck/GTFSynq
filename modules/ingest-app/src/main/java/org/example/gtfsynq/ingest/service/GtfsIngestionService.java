@@ -1,74 +1,78 @@
 package org.example.gtfsynq.ingest.service;
 
-import io.opentelemetry.instrumentation.annotations.WithSpan;
-import io.quarkus.scheduler.Scheduled;
+import io.quarkus.runtime.StartupEvent;
+import io.quarkus.scheduler.Scheduler;
+import jakarta.enterprise.event.Observes;
 import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.GtfsProperties;
 
-/// Service responsible for processing GTFS feeds at regular intervals
+/// Registers and runs the realtime GTFS feed polls.
+///
+/// Every realtime feed URL gets its own programmatic scheduler job on its source's
+/// `poll-interval-seconds` cadence, registered at startup. This replaces the previous single
+/// global tick, which polled every URL on every fire regardless of the configured interval.
+///
+/// A feed whose previous poll is still running when its job fires again is skipped (not
+/// queued): real-time GTFS data is ephemeral, and backpressure via skip is preferred over
+/// falling further behind on every fire.
 @Singleton
 @Slf4j
 @RequiredArgsConstructor
 public class GtfsIngestionService {
 
+    /// Identity prefix of the programmatic realtime polling jobs.
+    private static final String JOB_PREFIX = "gtfs-realtime-";
+
     private final GtfsProperties gtfsConfig;
     private final GtfsIngestionAsyncService ingestionAsyncService;
-    private final AtomicBoolean isRunning = new AtomicBoolean(false);
+    private final Scheduler scheduler;
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 
-    /// Scheduled task to process GTFS feeds at regular intervals.
+    /// Registers one scheduler job per realtime feed URL, each firing on its source's
+    /// configured poll interval.
     ///
-    /// If a previous tick is still running when the next interval fires, this tick
-    /// is skipped entirely (not queued). This is intentional: real-time GTFS data
-    /// is ephemeral, and backpressure via skip is preferred over falling further
-    /// behind on every tick.
-    @Scheduled(every = "{gtfsynq.polling.interval}")
-    @WithSpan
-    public void process() {
-        if (!isRunning.compareAndSet(false, true)) {
-            log.info("Previous polling is still running, skipping this iteration");
+    /// The scheduler starts before regular StartupEvent observers, so the jobs can be
+    /// registered directly here. When the scheduler is not started — disabled via
+    /// `quarkus.scheduler.enabled` (the %test profile) — registration is skipped and no feed
+    /// is polled.
+    void registerJobs(@Observes StartupEvent event) {
+        if (!scheduler.isStarted()) {
+            log.info("Scheduler is not started, skipping realtime feed job registration");
             return;
         }
 
-        var startNanos = System.nanoTime();
+        var jobs = 0;
+        for (var source : gtfsConfig.sources().entrySet()) {
+            var realtime = source.getValue().realtimeConfig();
+            var urls = realtime.urls().orElse(List.of());
+            if (urls.isEmpty()) {
+                continue;
+            }
 
-        try {
-            log.debug(
-                    "Starting GTFS ingestion for {} sources",
-                    gtfsConfig.sources().size());
+            var feedId = source.getKey();
+            var auth = realtime.feedAuth();
+            var interval = realtime.pollIntervalSeconds() + "s";
 
-            var futures = gtfsConfig.sources().entrySet().stream()
-                    .flatMap(e -> {
-                        var realtime = e.getValue().realtimeConfig();
-                        var urls = realtime.urls().orElse(List.of());
-
-                        if (urls.isEmpty()) {
-                            return Stream.empty();
-                        }
-
-                        var auth = realtime.feedAuth();
-                        return urls.stream().map(url -> submitFeed(e.getKey(), url, auth));
-                    })
-                    .toList();
-
-            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-
-            log.info("Total processing time: {}ms", (System.nanoTime() - startNanos) / 1_000_000);
-        } catch (Exception e) {
-            log.error("Critical error during ingestion process", e);
-        } finally {
-            isRunning.set(false);
+            for (var i = 0; i < urls.size(); i++) {
+                var url = urls.get(i);
+                scheduler
+                        .newJob(JOB_PREFIX + feedId + "-" + i)
+                        .setInterval(interval)
+                        .setTask(_ -> submitFeed(feedId, url, auth))
+                        .schedule();
+                jobs++;
+            }
         }
+
+        log.info("Registered {} realtime feed polling jobs", jobs);
     }
 
     /// Submits a single feed URL for async processing, bounded by a timeout

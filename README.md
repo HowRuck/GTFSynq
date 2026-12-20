@@ -752,7 +752,7 @@ Important defaults:
   Compose gateway uses `http://localhost:9010` because port 9000 is commonly taken by local
   services such as the Lemonade server
 - Static persistence: enabled, batch size `5000` rows
-- Realtime polling interval: `60s`; static polling interval: `5m`
+- Realtime polling: per-source `poll-interval-seconds` (default `30s`), one programmatic scheduler job per feed URL; static polling interval: `5m`
 - Buffered sink flush interval: `10s`; marker cursor advance every `10s` (batch `5000`); hot data
   retention `1h`
 - Management endpoints: `/q/health` (the apps never start Dev

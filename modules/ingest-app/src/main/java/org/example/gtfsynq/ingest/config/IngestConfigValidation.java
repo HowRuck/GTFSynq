@@ -71,6 +71,11 @@ public class IngestConfigValidation {
                 collect(problems, prefix + ".realtime-config.urls", URL_VALIDATOR.validate(new FeedUrl(url)));
             }
 
+            if (!source.realtimeConfig().urls().orElse(List.of()).isEmpty()
+                    && source.realtimeConfig().pollIntervalSeconds() < 1) {
+                problems.add(prefix + ".realtime-config.poll-interval-seconds: must be at least 1");
+            }
+
             collectAuth(problems, prefix + ".static-config", source.staticConfig()::feedAuth);
             collectAuth(problems, prefix + ".realtime-config", source.realtimeConfig()::feedAuth);
         });
