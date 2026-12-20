@@ -166,11 +166,19 @@ gtfs:
         urls: https://realtime.hsl.fi/realtime/trip-updates/v2/hsl
         poll-interval-seconds: 60
 
+    # OVapi (openOV): the national GTFS zip plus two complementary GTFS-RT feeds, health-checked
+    # 2026-12-20 (HTTP 200, valid GTFS-RT protobuf). tripUpdates.pb carries domestic bus/tram/
+    # metro (KV78turbo-derived: Arriva, Qbuzz, EBS, Connexxion, GVB, RET, HTM, Keolis);
+    # trainUpdates.pb carries the international IFF trains (DB, NMBS, Eurobahn, European Sleeper,
+    # VIAS) whose IFF:* agencies sit in the same static zip. The two feeds share no trip ids.
+    # Domestic NS trains have no GTFS-RT feed on OVapi. Trip-id consistency between the RT feeds
+    # and the static zip is not yet verified - the store enriches stop names from static
+    # stop_times, so watch the first polls.
     ovapi:
       static-config:
         url: https://gtfs.ovapi.nl/nl/gtfs-nl.zip
       realtime-config:
-        urls: https://gtfs.ovapi.nl/nl/tripUpdates.pb
+        urls: https://gtfs.ovapi.nl/nl/tripUpdates.pb,https://gtfs.ovapi.nl/nl/trainUpdates.pb
         poll-interval-seconds: 60
 
     sncf:
