@@ -15,7 +15,9 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPOutputStream;
@@ -38,6 +40,7 @@ class GtfsPollingServiceTest {
     private final AtomicReference<String> receivedAcceptEncoding = new AtomicReference<>();
 
     private RecordingNativeFilter filter;
+    private RecordingPollProducer producer;
     private HttpServer server;
     private String baseUrl;
 
@@ -102,13 +105,16 @@ class GtfsPollingServiceTest {
     }
 
     @Test
-    void decompressesGzipResponsesOnTheFly() {
+    void streamsGzipResponsesDirectlyIntoTheParser() throws Exception {
         var service = newService("gzip");
 
         var entities = service.pollStream("feed", baseUrl + "/gzip", FeedAuth.none());
 
         assertNotNull(entities, "a gzipped response must poll successfully");
         assertArrayEquals(PAYLOAD, filter.parsed, "the parser must receive the decompressed payload");
+        assertEquals(PollStatus.POLL_STATUS_OK, producer.status);
+        assertEquals(PAYLOAD.length, producer.sizeBytes, "the metered size is the decoded payload size");
+        assertEquals(sha256Hex(PAYLOAD), producer.sha256, "the metered digest is over the decoded payload");
     }
 
     @Test
@@ -118,6 +124,7 @@ class GtfsPollingServiceTest {
         var entities = service.pollStream("feed", baseUrl + "/br", FeedAuth.none());
 
         assertNull(entities, "an unsupported encoding must fail the poll instead of parsing compressed bytes");
+        assertEquals(PollStatus.POLL_STATUS_ERROR, producer.status);
     }
 
     private GtfsPollingService newService(String acceptEncoding) {
@@ -126,8 +133,8 @@ class GtfsPollingServiceTest {
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         filter = new RecordingNativeFilter();
-        return new GtfsPollingService(
-                httpClient, new HttpTimeouts(2_000, 5_000), filter, new NoopPollProducer(), acceptEncoding);
+        producer = new RecordingPollProducer();
+        return new GtfsPollingService(httpClient, new HttpTimeouts(2_000, 5_000), filter, producer, acceptEncoding);
     }
 
     private static byte[] gzip(byte[] data) throws IOException {
@@ -138,8 +145,11 @@ class GtfsPollingServiceTest {
         return out.toByteArray();
     }
 
-    /// Records the bytes the parser receives; the poll path only needs a parser that accepts
-    /// the test body.
+    private static String sha256Hex(byte[] data) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+    }
+
+    /// Records the bytes the parser receives.
     /// @Vetoed: the parent is @Singleton, which is @Inherited — without this Arc would
     /// discover the fake as a second bean and the GtfsPollingService injection would be
     /// ambiguous in the @QuarkusTest augmentation.
@@ -163,10 +173,14 @@ class GtfsPollingServiceTest {
         }
     }
 
-    /// Publishes nothing; poll outcomes are irrelevant to these tests.
-    private static final class NoopPollProducer extends GtfsFeedPollKafkaProducer {
+    /// Records the published poll outcome.
+    private static final class RecordingPollProducer extends GtfsFeedPollKafkaProducer {
 
-        private NoopPollProducer() {
+        private PollStatus status;
+        private long sizeBytes;
+        private String sha256;
+
+        private RecordingPollProducer() {
             super(null, "polls");
         }
 
@@ -178,6 +192,10 @@ class GtfsPollingServiceTest {
                 PollStatus status,
                 long sizeBytes,
                 String sha256,
-                StaticFeedValidators validators) {}
+                StaticFeedValidators validators) {
+            this.status = status;
+            this.sizeBytes = sizeBytes;
+            this.sha256 = sha256;
+        }
     }
 }

@@ -1,35 +1,41 @@
 package org.example.gtfsynq.ingest.adapter.inbound.http;
 
-import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.util.Locale;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
-import java.util.zip.ZipException;
 
-/// Decodes a poll response body according to its `Content-Encoding` header.
+/// Wraps a poll response stream with on-the-fly decompression according to its
+/// `Content-Encoding` header, so the parser reads decompressed bytes straight from the socket
+/// at constant memory.
 ///
-/// The JDK HttpClient never decompresses responses, and the native parser reads raw protobuf
-/// bytes, so decoding happens here before parsing. `gzip` (and `x-gzip`) and `deflate` are
-/// supported; `deflate` is tried as a zlib wrapper first (RFC 9110) and retried as a raw
-/// deflate stream, which some servers send despite the specification. `identity` and an
-/// absent header pass the body through unchanged. Any other encoding fails with an
-/// {@link IOException} rather than handing compressed bytes to the parser.
+/// The JDK HttpClient never decompresses responses, so the wrap happens here. `gzip` (and
+/// `x-gzip`) and `deflate` are supported; `identity` and an absent header return the stream
+/// unchanged. Any other encoding fails with an {@link IOException} rather than handing
+/// compressed bytes to the parser.
 ///
-/// Decoding works on the buffered body, so a poll holds the compressed and the decoded payload
-/// briefly at the same time — realtime payloads are small enough for that.
+/// `deflate` is ambiguous in practice: RFC 9110 means a zlib wrapper, but some servers send a
+/// raw deflate stream. The first two bytes are peeked to tell them apart — a zlib stream starts
+/// with a deflate CMF (low nibble 8) and a FLG whose check bits make the big-endian CMF/FLG
+/// value a multiple of 31. A raw stream whose first bytes happen to mimic that header is
+/// misdetected; unlike a buffered decode, a streaming wrap cannot retry after a failed read.
 public final class ContentDecoder {
 
     private ContentDecoder() {}
 
-    /// Returns the decoded body, or the body unchanged when no decoding applies.
+    /// Returns a stream that yields the decoded payload, or the body stream unchanged when no
+    /// decoding applies. The returned stream must be closed by the caller; closing it closes
+    /// the underlying body stream.
     ///
-    /// @param body the raw response body
+    /// @param body the raw response body stream
     /// @param contentEncoding the response's Content-Encoding header value, or null
-    /// @return the payload to parse
-    /// @throws IOException when the body cannot be decoded or the encoding is unsupported
-    public static byte[] decode(byte[] body, String contentEncoding) throws IOException {
+    /// @return the stream to parse
+    /// @throws IOException when the encoding is unsupported or the stream header is corrupt
+    public static InputStream wrap(InputStream body, String contentEncoding) throws IOException {
         if (contentEncoding == null || contentEncoding.isBlank()) {
             return body;
         }
@@ -38,32 +44,45 @@ public final class ContentDecoder {
             return body;
         }
         return switch (encoding) {
-            case "gzip", "x-gzip" -> gunzip(body);
+            case "gzip", "x-gzip" -> new GZIPInputStream(body);
             case "deflate" -> inflate(body);
             default -> throw new IOException("unsupported Content-Encoding: " + contentEncoding);
         };
     }
 
-    private static byte[] gunzip(byte[] body) throws IOException {
-        try (var in = new GZIPInputStream(new ByteArrayInputStream(body))) {
-            return in.readAllBytes();
+    private static InputStream inflate(InputStream body) throws IOException {
+        var peek = new PushbackInputStream(body, 2);
+        var header = peek.readNBytes(2);
+        if (header.length < 2) {
+            throw new IOException("truncated deflate stream");
         }
+        peek.unread(header);
+
+        var cmf = header[0] & 0xFF;
+        var flg = header[1] & 0xFF;
+        var zlibWrapper = (cmf & 0x0F) == 8 && ((cmf << 8) | flg) % 31 == 0;
+
+        return new ReleasingInflaterInputStream(peek, zlibWrapper ? new Inflater() : new Inflater(true));
     }
 
-    private static byte[] inflate(byte[] body) throws IOException {
-        try {
-            return inflateWith(body, new Inflater());
-        } catch (ZipException _) {
-            // Not a zlib wrapper: retry as a raw deflate stream.
-            return inflateWith(body, new Inflater(true));
-        }
-    }
+    /// An InflaterInputStream that also releases the native inflater on close. The JDK only
+    /// ends inflaters it created itself; an externally supplied one would leak native memory.
+    private static final class ReleasingInflaterInputStream extends FilterInputStream {
 
-    private static byte[] inflateWith(byte[] body, Inflater inflater) throws IOException {
-        try (var in = new InflaterInputStream(new ByteArrayInputStream(body), inflater)) {
-            return in.readAllBytes();
-        } finally {
-            inflater.end();
+        private final Inflater inflater;
+
+        private ReleasingInflaterInputStream(InputStream in, Inflater inflater) {
+            super(new InflaterInputStream(in, inflater));
+            this.inflater = inflater;
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                super.close();
+            } finally {
+                inflater.end();
+            }
         }
     }
 }
