@@ -105,6 +105,11 @@ services:
             GTFSYNQ_STORAGE_S3_BUCKET: ${GTFSYNQ_STORAGE_S3_BUCKET:-gtfsynq-static}
             GTFSYNQ_STORAGE_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY must be set (see .env.template)}
             GTFSYNQ_STORAGE_S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set (see .env.template)}
+            # Trafiklab GTFS Sweden (prod profile, active automatically in the built image):
+            # keys from .env; while they are empty the feed's polls fail with 401 until real
+            # keys are set (see .env.template).
+            TRAFIKLAB_STATIC_API_KEY: ${TRAFIKLAB_STATIC_API_KEY:-}
+            TRAFIKLAB_RT_API_KEY: ${TRAFIKLAB_RT_API_KEY:-}
             QUARKUS_OTEL_SDK_DISABLED: ${QUARKUS_OTEL_SDK_DISABLED:-false}
             QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
         ports:

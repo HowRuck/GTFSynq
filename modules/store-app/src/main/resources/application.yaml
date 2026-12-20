@@ -211,7 +211,7 @@ gtfsynq:
       # get them). Validation still reads the whole archive; only the database write shrinks.
       # Changing the list does not reload an already loaded revision (the archive digest is
       # unchanged): new agencies load with the next upstream revision, or force one by clearing
-      # the feed's static_feeds.sha256. The gtfs-sweden entry lives in the "%trafiklab" profile
+      # the feed's static_feeds.sha256. The gtfs-sweden entry lives in the "%prod" profile
       # section below, next to the feed source it filters.
 
   # ---- Buffered sink -------------------------------------------------------
@@ -300,14 +300,15 @@ gtfsynq:
       s3:
         endpoint: http://localhost:9010
 
-# ---- Trafiklab GTFS Sweden agency allowlist (trafiklab profile only) --------
+# ---- Trafiklab GTFS Sweden agency allowlist (prod profile) ------------------
 # Active together with the gtfs-sweden source in ingest-app, which lives in the same profile;
-# the remote server activates both with QUARKUS_PROFILE=prod,trafiklab. Local runs never see
-# this entry. Real agency_id values from the sweden.zip agency.txt (2026-12-20 revision);
+# both activate automatically in prod (running the built artifact), so the remote server needs
+# no QUARKUS_PROFILE override. Local dev and tests never see this entry. Real agency_id values
+# from the sweden.zip agency.txt (2026-12-20 revision);
 # each is the one id per operator that carries routes — the same-named duplicate ids in
 # agency.txt have zero routes. sl=AB Storstockholms Lokaltrafik, skane=Skånetrafiken,
 # otraf=Östgötatrafiken, ul=UL, varm=Värmlandstrafik, krono=Länstrafiken Kronoberg.
-"%trafiklab":
+"%prod":
   gtfsynq:
     static:
       persistence:

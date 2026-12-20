@@ -191,13 +191,14 @@ gtfs:
         urls: https://mkuran.pl/gtfs/polish_trains/updates.pb
         poll-interval-seconds: 60
 
-# ---- Trafiklab GTFS Sweden (trafiklab profile only) ------------------------
-# Active only when the app runs with the trafiklab profile
-# (QUARKUS_PROFILE=prod,trafiklab), which is how the remote server runs it; local dev, tests
-# and the local compose stack never activate it, so the keys are needed only there. Set
-# TRAFIKLAB_STATIC_API_KEY and TRAFIKLAB_RT_API_KEY in the server's environment. Trafiklab
-# issues separate keys per API, so the static download and the realtime polls authenticate
-# independently; point both variables at the same key if the account uses one.
+# ---- Trafiklab GTFS Sweden (prod profile) ----------------------------------
+# Active in the prod profile, which Quarkus applies automatically when running the built
+# artifact, so the remote server needs no QUARKUS_PROFILE override - only
+# TRAFIKLAB_STATIC_API_KEY and TRAFIKLAB_RT_API_KEY in its environment (docker-compose.yaml
+# passes both through from .env). Local dev mode and tests run other profiles and never see
+# this source; a local run of the prod compose stack does activate it and needs the keys.
+# Trafiklab issues separate keys per API, so the static download and the realtime polls
+# authenticate independently; point both variables at the same key if the account uses one.
 # (https://www.trafiklab.se/api/gtfs-datasets/gtfs-sweden/).
 #
 # Cadences: realtime at 600s ≈ 25,900 calls/month (Bronze realtime quota 30,000), static
@@ -212,7 +213,7 @@ gtfs:
 # once (not once per operator) and all RT feeds reference the same static trip ids. Each
 # key travels as the `key` query parameter, added to the request only — the configured
 # URLs stay clean, so the secret never reaches logs or published feed metadata.
-"%trafiklab":
+"%prod":
   gtfs:
     sources:
       gtfs-sweden:
