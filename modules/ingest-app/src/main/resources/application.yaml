@@ -191,6 +191,152 @@ gtfs:
         urls: https://mkuran.pl/gtfs/polish_trains/updates.pb
         poll-interval-seconds: 60
 
+    # French urban, regional and European long-distance feeds published on transport.data.gouv.fr,
+    # the national access point. All health-checked 2026-12-20: HTTP 200, valid GTFS-RT protobuf,
+    # and a paired static GTFS zip in the same dataset. Feeds under proxy.transport.data.gouv.fr
+    # need no key; the proxy serves the producer's payload. Trip-id consistency between each RT
+    # feed and its static zip is not yet verified - the store enriches stop names from static
+    # stop_times, so watch the first polls.
+
+    # STAR Rennes (metro + bus): trip updates, vehicle positions, alerts. The dataset also
+    # publishes an A_VENIR (upcoming service) static zip; EN_COURS is the current one.
+    star-rennes:
+      static-config:
+        url: https://eu.ftp.opendatasoft.com/star/gtfs/GTFS_STAR_BUS_METRO_EN_COURS.zip
+      realtime-config:
+        urls:
+          - https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-trip-update
+          - https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-vehicle-position
+          - https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-alerts
+        poll-interval-seconds: 60
+
+    # TaM Montpellier (tram + bus): trip updates, vehicle positions, alerts, direct from the
+    # operator's GTFS proxy.
+    tam-montpellier:
+      static-config:
+        url: https://gtfsproxy.e-tam.fr/COMMON/GTFS.zip
+      realtime-config:
+        urls:
+          - https://gtfsproxy.e-tam.fr/COMMON/TripUpdate.pb
+          - https://gtfsproxy.e-tam.fr/COMMON/VehiclePosition.pb
+          - https://gtfsproxy.e-tam.fr/COMMON/Alert.pb
+        poll-interval-seconds: 60
+
+    # Lignes d'Azur Nice: trip updates and vehicle positions.
+    lignes-d-azur:
+      static-config:
+        url: https://chouette.enroute.mobi/api/v1/datas/OpendataRLA/gtfs.zip
+      realtime-config:
+        urls:
+          - https://ara-api.enroute.mobi/rla/gtfs/trip-updates
+          - https://ara-api.enroute.mobi/rla/gtfs/vehicle-positions
+        poll-interval-seconds: 60
+
+    # Tisséo Toulouse: one combined feed carrying trip updates and service alerts.
+    tisseo-toulouse:
+      static-config:
+        url: https://data.toulouse-metropole.fr/explore/dataset/tisseo-gtfs/files/fc1dda89077cf37e4f7521760e0ef4e9/download/
+      realtime-config:
+        urls: https://api.tisseo.fr/opendata/gtfsrt/GtfsRt.pb
+        poll-interval-seconds: 60
+
+    # Naolib Nantes: trip updates and alerts via the national proxy.
+    naolib-nantes:
+      static-config:
+        url: https://data.nantesmetropole.fr/explore/dataset/244400404_transports_commun_naolib_nantes_metropole_gtfs/files/0cc0469a72de54ee045cb66d1a21de9e/download/
+      realtime-config:
+        urls:
+          - https://proxy.transport.data.gouv.fr/resource/naolib-nantes-gtfs-rt-trip-update
+          - https://proxy.transport.data.gouv.fr/resource/naolib-nantes-gtfs-rt-alerts
+        poll-interval-seconds: 60
+
+    # ilévia Lille (metro): trip updates only.
+    ilevia-lille:
+      static-config:
+        url: https://media.ilevia.fr/opendata/gtfs.zip
+      realtime-config:
+        urls: https://proxy.transport.data.gouv.fr/resource/ilevia-lille-gtfs-rt
+        poll-interval-seconds: 60
+
+    # Regional aggregates: one static archive plus a few RT feeds cover many operators.
+    # Atoumod Normandy: every urban and interurban network in the region.
+    normandie-atoumod:
+      static-config:
+        url: https://transport.data.gouv.fr/resources/81942/download
+      realtime-config:
+        urls:
+          - https://proxy.transport.data.gouv.fr/resource/atoumod-gtfs-rt-trip-update
+          - https://proxy.transport.data.gouv.fr/resource/atoumod-gtfs-rt-vehicle-position
+        poll-interval-seconds: 60
+
+    # Aléop Pays de la Loire (regional buses): trip updates, vehicle positions, alerts.
+    aleop-pays-de-la-loire:
+      static-config:
+        url: https://donnees.paysdelaloire.fr/data/pdl.zip
+      realtime-config:
+        urls:
+          - https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-trip-update
+          - https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-vehicle-position
+          - https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-alerts
+        poll-interval-seconds: 60
+
+    # liO Occitanie (regional buses): trip updates and vehicle positions. The static download is
+    # Mecatran, whose public open-data key travels as the apiKey query parameter, added to the
+    # request only - the configured URL stays clean. The key is published on the dataset page,
+    # not a secret.
+    lio-occitanie:
+      static-config:
+        url: https://app.mecatran.com/utw/ws/gtfsfeed/static/lio?type=gtfs_lio
+        auth-query-param-name: apiKey
+        api-key: 2b160d626f783808095373766f18714901325e45
+      realtime-config:
+        urls:
+          - https://lio.2cloud.app/api/gtfsrt/2.0/tripupdates/LIO65-6765-2617-7480/bin
+          - https://lio.2cloud.app/api/gtfsrt/2.0/vehiclepositions/LIO65-6765-2617-7480/bin
+        poll-interval-seconds: 60
+
+    # Rémi Centre-Val de Loire (regional buses): trip updates, vehicle positions, alerts. The
+    # alerts feed is Instant System, whose public key travels as the apikey query parameter; the
+    # okina gateway ignores the extra parameter on the other two URLs (verified 2026-12-20).
+    remi-centre-val-de-loire:
+      static-config:
+        url: https://fr.ftp.opendatasoft.com/centrevaldeloire/OKINAGTFS/GTFS_AO/REMI.zip
+      realtime-config:
+        urls:
+          - https://api.okina.fr/gateway/cvl/gtfsrt/trip-updates?useoriginalId=true
+          - https://api.okina.fr/gateway/cvl/gtfsrt/vehicle-positions?useoriginalId=true
+          - https://jvmalin.api.instant-system.com/public/disruptions/gtfs-rt/alert.pb
+        auth-query-param-name: apikey
+        api-key: d7d9ecabc59918182feb8ddb0b3c0ebe
+        poll-interval-seconds: 60
+
+    # European long-distance, complementing sncf.
+    # Renfe AVE (Spain): trip updates and vehicle positions for long-distance trains.
+    renfe-ave:
+      static-config:
+        url: https://ssl.renfe.com/gtransit/Fichero_AV_INT/Renfe_AVE_Int.zip
+      realtime-config:
+        urls:
+          - https://gtfsrt.renfe.com/trip_updates_LD.pb
+          - https://gtfsrt.renfe.com/vehicle_positions_LD.pb
+        poll-interval-seconds: 60
+
+    # Eurostar: one combined feed with trip updates and service alerts.
+    eurostar:
+      static-config:
+        url: https://integration-storage.dm.eurostar.com/gtfs-prod/gtfs_static_commercial_v2.zip
+      realtime-config:
+        urls: https://integration-storage.dm.eurostar.com/gtfs-prod/gtfs_rt_v2.bin
+        poll-interval-seconds: 60
+
+    # FlixBus / FlixTrain: Europe-wide coach trip updates.
+    flixbus:
+      static-config:
+        url: https://gtfs.gis.flix.tech/gtfs_generic_eu.zip
+      realtime-config:
+        urls: https://global.api.flixbus.com/gis/v1/gtfs-rt/flavour/generic/region/eu/agency/bus_train/trip-update
+        poll-interval-seconds: 60
+
 # ---- Trafiklab GTFS Sweden (prod profile) ----------------------------------
 # Active in the prod profile, which Quarkus applies automatically when running the built
 # artifact, so the remote server needs no QUARKUS_PROFILE override - only
