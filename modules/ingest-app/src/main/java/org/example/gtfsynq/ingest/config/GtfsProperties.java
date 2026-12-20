@@ -83,6 +83,12 @@ public interface GtfsProperties {
         @WithDefault("AGENCY,STOPS,ROUTES,TRIPS,STOP_TIMES")
         List<GtfsStaticFeedFile> supportedFiles();
 
+        /// Interval in seconds between polls of this static feed. Defaults to 300 (5 minutes).
+        /// Static feeds are processed sequentially, one download at a time, and a feed's next
+        /// poll is due one interval after its previous poll completed.
+        @WithDefault("300")
+        int pollIntervalSeconds();
+
         /// Name of the HTTP header that carries the API key. Empty when the feed is public or
         /// uses query-parameter auth.
         Optional<String> authHeaderName();

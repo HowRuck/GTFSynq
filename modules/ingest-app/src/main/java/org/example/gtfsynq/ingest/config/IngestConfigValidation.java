@@ -60,6 +60,11 @@ public class IngestConfigValidation {
                     .ifPresent(url ->
                             collect(problems, prefix + ".static-config.url", URL_VALIDATOR.validate(new FeedUrl(url))));
 
+            if (source.staticConfig().url().filter(url -> !url.isBlank()).isPresent()
+                    && source.staticConfig().pollIntervalSeconds() < 1) {
+                problems.add(prefix + ".static-config.poll-interval-seconds: must be at least 1");
+            }
+
             for (var entry : source.staticConfig().fileUrls().entrySet()) {
                 collect(
                         problems,

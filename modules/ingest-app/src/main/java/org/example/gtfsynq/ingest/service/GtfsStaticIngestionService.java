@@ -3,8 +3,13 @@ package org.example.gtfsynq.ingest.service;
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import io.quarkus.scheduler.Scheduled;
 import jakarta.inject.Singleton;
-import java.util.concurrent.CompletableFuture;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,13 +21,17 @@ import org.example.gtfsynq.ingest.config.S3StorageProperties;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics.Outcome;
 
-/// Service responsible for ingesting the static feeds of all configured sources at
-/// regular intervals
+/// Ingests the static feeds of all configured sources, each on its own cadence.
 ///
-/// Static feeds change much less often than realtime data, so they are polled on their own
-/// schedule rather than on the GTFS-RT polling cadence. As the archives are large, a tick
-/// that is still running when the next one fires is skipped entirely instead of queued;
-/// conditional requests keep an unchanged poll down to a header exchange
+/// Every source with a static URL polls on its `static-config.poll-interval-seconds` interval.
+/// A scheduled tick (`gtfsynq.static-polling.interval`) checks which feeds are due and processes
+/// them **sequentially, one download at a time**: static archives are large, so concurrent
+/// downloads would saturate network, disk and object storage. A feed's next poll is due one
+/// interval after its previous poll *completed* (fixed delay), which also staggers the feeds
+/// naturally. A tick that fires while a sequence is still running is skipped, not queued.
+///
+/// Feeds that have never been polled are due immediately, so the first tick after startup
+/// starts the sequence. Conditional requests keep an unchanged poll down to a header exchange.
 @Singleton
 @Slf4j
 public class GtfsStaticIngestionService {
@@ -33,6 +42,9 @@ public class GtfsStaticIngestionService {
     private final S3StorageProperties storageProperties;
     private final boolean staticPollingEnabled;
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
+
+    /// Completion time of each feed's last poll, keyed by feed id. Absent means never polled.
+    private final Map<String, Instant> lastPollAt = new ConcurrentHashMap<>();
 
     public GtfsStaticIngestionService(
             GtfsProperties gtfsConfig,
@@ -48,7 +60,15 @@ public class GtfsStaticIngestionService {
         this.staticPollingEnabled = staticPollingEnabled;
     }
 
-    /// Scheduled task to ingest the static feed of every source that has one configured.
+    /// One configured static feed: where to download, with which auth, and how often.
+    ///
+    /// @param feedId feed source identifier
+    /// @param url URL of the static feed archive
+    /// @param auth authentication material, applied to the request only
+    /// @param interval poll cadence of this feed
+    record StaticFeed(String feedId, String url, FeedAuth auth, Duration interval) {}
+
+    /// Scheduled tick: processes the due static feeds sequentially, one at a time.
     @Scheduled(every = "{gtfsynq.static-polling.interval}")
     @WithSpan
     public void process() {
@@ -66,25 +86,24 @@ public class GtfsStaticIngestionService {
         var startNanos = System.nanoTime();
 
         try {
-            var futures = gtfsConfig.sources().entrySet().stream()
-                    .filter(entry -> hasUrl(entry.getValue()))
-                    .map(entry -> {
-                        var staticConfig = entry.getValue().staticConfig();
-                        return submitStaticFeed(
-                                entry.getKey(), staticConfig.url().orElseThrow(), staticConfig.feedAuth());
-                    })
-                    .toList();
+            var feeds = staticFeeds();
+            metrics.recordFeedsConfigured(feeds.size());
 
-            metrics.recordFeedsConfigured(futures.size());
-
-            if (futures.isEmpty()) {
+            if (feeds.isEmpty()) {
                 log.debug("No static feed sources configured, skipping static ingestion");
                 return;
             }
 
-            log.debug("Starting static ingestion for {} sources", futures.size());
+            var due = dueFeeds(feeds, Instant.now());
+            if (due.isEmpty()) {
+                log.debug("No static feed is due, skipping static ingestion");
+                return;
+            }
 
-            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+            log.debug("Starting sequential static ingestion for {} of {} feeds", due.size(), feeds.size());
+            for (var feed : due) {
+                processOne(feed);
+            }
 
             log.info("Static ingestion finished in {}ms", (System.nanoTime() - startNanos) / 1_000_000);
         } catch (Exception e) {
@@ -95,29 +114,57 @@ public class GtfsStaticIngestionService {
         }
     }
 
-    private static boolean hasUrl(GtfsProperties.FeedSource source) {
-        return source.staticConfig().url().filter(url -> !url.isBlank()).isPresent();
+    /// All configured static feeds, in configuration order.
+    List<StaticFeed> staticFeeds() {
+        var feeds = new ArrayList<StaticFeed>();
+        for (var entry : gtfsConfig.sources().entrySet()) {
+            var staticConfig = entry.getValue().staticConfig();
+            var url = staticConfig.url().filter(u -> !u.isBlank());
+            if (url.isPresent()) {
+                feeds.add(new StaticFeed(
+                        entry.getKey(),
+                        url.get(),
+                        staticConfig.feedAuth(),
+                        Duration.ofSeconds(staticConfig.pollIntervalSeconds())));
+            }
+        }
+        return feeds;
     }
 
-    /// Submits a single static feed for async processing, bounded by a timeout.
+    /// The feeds whose interval has elapsed since their last poll completed. Feeds that have
+    /// never been polled are due immediately.
+    List<StaticFeed> dueFeeds(List<StaticFeed> feeds, Instant now) {
+        return feeds.stream()
+                .filter(feed -> {
+                    var last = lastPollAt.get(feed.feedId());
+                    return last == null || !now.isBefore(last.plus(feed.interval()));
+                })
+                .toList();
+    }
+
+    /// Records a feed's poll completion; its next poll is due one interval later.
+    void markPolled(String feedId, Instant at) {
+        lastPollAt.put(feedId, at);
+    }
+
+    /// Processes one feed to completion before the next starts, bounded by a timeout. One
+    /// feed's failure never aborts the sequence.
     ///
-    /// The timeout releases the cycle but does not interrupt the download, so a timed out
+    /// The timeout releases the sequence but does not interrupt the download, so a timed out
     /// attempt is recorded here rather than left to the download's own — possibly never
-    /// arriving — outcome.
-    ///
-    /// @param feedId The ID of the feed
-    /// @param url    The static feed URL
-    /// @param auth   The authentication material of the feed, applied to the request only
-    /// @return a future that completes when the feed was processed, failed or timed out
-    private CompletableFuture<Void> submitStaticFeed(String feedId, String url, FeedAuth auth) {
-        return ingestionAsyncService
-                .ingestAsync(feedId, url, auth)
-                .orTimeout(gtfsConfig.staticFeedTimeoutSeconds(), TimeUnit.SECONDS)
-                .exceptionally(ex -> {
-                    metrics.recordOutcome(feedId, isTimeout(ex) ? Outcome.TIMEOUT : Outcome.FAILED);
-                    log.error("Static feed {} ({}) failed", feedId, url, ex);
-                    return null;
-                });
+    /// arriving — outcome; that download may still be running when the next feed starts.
+    private void processOne(StaticFeed feed) {
+        try {
+            ingestionAsyncService
+                    .ingestAsync(feed.feedId(), feed.url(), feed.auth())
+                    .orTimeout(gtfsConfig.staticFeedTimeoutSeconds(), TimeUnit.SECONDS)
+                    .join();
+        } catch (Exception e) {
+            metrics.recordOutcome(feed.feedId(), isTimeout(e) ? Outcome.TIMEOUT : Outcome.FAILED);
+            log.error("Static feed {} ({}) failed", feed.feedId(), feed.url(), e);
+        } finally {
+            markPolled(feed.feedId(), Instant.now());
+        }
     }
 
     private static boolean isTimeout(Throwable ex) {
