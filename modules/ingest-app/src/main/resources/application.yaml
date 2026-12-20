@@ -216,7 +216,7 @@ gtfs:
 "%prod":
   gtfs:
     sources:
-      gtfs-sweden:
+      trafiklab:
         static-config:
           url: https://opendata.samtrafiken.se/gtfs-sweden/sweden.zip
           auth-query-param-name: key
