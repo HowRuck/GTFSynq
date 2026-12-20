@@ -3,11 +3,14 @@ package org.example.gtfsynq.store.service;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.shared.util.SizeFormat;
 import org.example.gtfsynq.shared.validation.GtfsStaticArchiveReader;
+import org.example.gtfsynq.shared.validation.GtfsStaticArchiveReader.StaticRowSink;
+import org.example.gtfsynq.store.adapter.outbound.database.AgencyFilterSink;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedRepository;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedWriter;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
@@ -64,7 +67,7 @@ public class GtfsStaticFeedPersistenceService {
                 event.getObjectKey());
         try (var writer = repository.openRevision(event)) {
             if (!writer.unchanged()) {
-                reader.read(archive, properties.batchSize(), writer);
+                reader.read(archive, properties.batchSize(), sinkFor(event.getFeedId(), writer));
             }
             writer.commit();
             if (!writer.unchanged()) {
@@ -95,6 +98,19 @@ public class GtfsStaticFeedPersistenceService {
         } finally {
             metrics.recordLoad(System.nanoTime() - start);
         }
+    }
+
+    /// The sink the archive rows are streamed into: the writer itself, or an agency-filtering
+    /// decorator when the feed has an allowlist configured. The filter follows the reference
+    /// chain (agency → routes → trips → stop times → services), so what reaches the database
+    /// stays referentially complete; validation still reads the whole archive either way.
+    private StaticRowSink sinkFor(String feedId, StaticRowSink writer) {
+        var allowlist = properties.agencyAllowlist().get(feedId);
+        if (allowlist == null || allowlist.isEmpty()) {
+            return writer;
+        }
+        log.info("Static feed {}: loading only the allowlisted agencies {}", feedId, allowlist);
+        return new AgencyFilterSink(writer, Set.copyOf(allowlist));
     }
 
     private void logRevision(StaticFeedIngested event, StaticFeedWriter writer) {

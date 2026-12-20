@@ -204,6 +204,16 @@ gtfsynq:
       enabled: true
       # Rows handed from the archive reader to the database writer per batch.
       batch-size: 5000
+      # Optional per-feed agency allowlist. When a feed id has an entry, only rows of those
+      # agencies are loaded — their routes, trips, stop times and calendar services follow the
+      # reference chain; stops load in full. Feeds without an entry load completely. Values
+      # must match the archive's agency.txt agency_id cells exactly (inspect the file once to
+      # get them). Validation still reads the whole archive; only the database write shrinks.
+      # Changing the list does not reload an already loaded revision (the archive digest is
+      # unchanged): new agencies load with the next upstream revision, or force one by clearing
+      # the feed's static_feeds.sha256.
+      # agency-allowlist:
+      #   gtfs-sweden: "AGENCY_ID_1,AGENCY_ID_2"
 
   # ---- Buffered sink -------------------------------------------------------
   sink:
