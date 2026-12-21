@@ -6,25 +6,21 @@ import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.router.HasDynamicTitle;
-import com.vaadin.flow.router.Route;
 import java.util.List;
-import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.component.ColorField;
 import org.example.gtfsynq.ui.support.ThemeGenerator;
 import org.example.gtfsynq.ui.support.ThemeGenerator.Options;
 
-/// Theme picker: three color fields and an Apply button. Apply generates the WCAG 2.2 AA-checked
-/// theme — accent variants, themed backgrounds and the slight accent gradient, all always on —
-/// injects its CSS straight into this browser tab so the whole console re-themes on the spot, and
-/// fills the background pickers with the colors the theme was generated from. A page reload returns
-/// to the standard theme.
+/// Theme picker panel: three color fields and an Apply button, hosted as the Theme tab of the
+/// settings page. Apply generates the WCAG 2.2 AA-checked theme — accent variants, themed
+/// backgrounds and the slight accent gradient, all always on — injects its CSS straight into this
+/// browser tab so the whole console re-themes on the spot, and fills the background pickers with
+/// the colors the theme was generated from. A page reload returns to the standard theme.
 ///
 /// The two background fields are linked while editing: picking a new background in either fills it
 /// onto both, and the generator derives the per-scheme variants. Each field's x reverts it to its
 /// standard value.
-@Route(value = "theme", layout = MainLayout.class)
-public class ThemePickerView extends VerticalLayout implements HasDynamicTitle {
+public class ThemePickerPanel extends VerticalLayout {
 
     /// The console's own Kanso palette: the standard the x buttons revert to.
     private static final String STANDARD_ACCENT = "#4d699b";
@@ -57,7 +53,7 @@ public class ThemePickerView extends VerticalLayout implements HasDynamicTitle {
             STANDARD_DARK_BACKGROUND,
             getTranslation("theme.field.reset"));
 
-    public ThemePickerView() {
+    public ThemePickerPanel() {
         setSizeFull();
         addClassName("theme-picker");
 
@@ -119,10 +115,5 @@ public class ThemePickerView extends VerticalLayout implements HasDynamicTitle {
                 failing == 0 ? getTranslation("theme.applied") : getTranslation("theme.applied.issues", failing),
                 4000,
                 Notification.Position.BOTTOM_END);
-    }
-
-    @Override
-    public String getPageTitle() {
-        return getTranslation("document.title", getTranslation("page.theme.title"));
     }
 }
