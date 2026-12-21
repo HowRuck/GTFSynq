@@ -24,6 +24,9 @@ dependencies {
     // the JsonNode tree API is used, which needs no reflection in a native image.
     implementation(libs.jackson.databind)
 
+    // CSS color model (parsing, OKLCH records) behind the theme picker's WCAG contrast checks.
+    implementation(libs.virit.color)
+
     implementation(libs.quarkus.grpc)
     // Session-lock diagnostics run on a timer so a wedged lock is reported while it is still held.
     implementation(libs.quarkus.scheduler)

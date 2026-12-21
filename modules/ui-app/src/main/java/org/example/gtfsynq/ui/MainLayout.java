@@ -30,6 +30,7 @@ import org.example.gtfsynq.ui.view.MetricsView;
 import org.example.gtfsynq.ui.view.OverviewView;
 import org.example.gtfsynq.ui.view.RoutesView;
 import org.example.gtfsynq.ui.view.StopsView;
+import org.example.gtfsynq.ui.view.ThemePickerView;
 import org.example.gtfsynq.ui.view.TripsView;
 
 /// Top navigation and router shell shared by all views.
@@ -57,6 +58,7 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
         addTab(getTranslation("nav.trips"), "trips", TripsView.class);
         addTab(getTranslation("nav.live"), "live", LiveUpdatesView.class);
         addTab(getTranslation("nav.metrics"), "metrics", MetricsView.class);
+        addTab(getTranslation("nav.theme"), "theme", ThemePickerView.class);
 
         var navbar = new HorizontalLayout(brand, tabs, new HeaderUsage(metrics), languageSwitcher(), clock());
         navbar.addClassName("app-navbar");

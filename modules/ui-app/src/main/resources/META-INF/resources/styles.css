@@ -858,3 +858,29 @@ vaadin-grid::part(active-trip first-column-cell) {
 .stat-tone-error {
   color: var(--aura-red-text);
 }
+
+/*
+ * Theme picker: the color field composite — native picker, hex text field and the x that reverts
+ * to the standard value. The picked colors themselves are set inline from the generated theme;
+ * everything structural uses Aura tokens.
+ */
+.theme-color-field {
+    display: flex;
+    align-items: center;
+    gap: var(--vaadin-gap-s);
+}
+
+/* The native color input, sized to stay above the WCAG 2.2 SC 2.5.8 24x24 target minimum. */
+.theme-color-picker {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    padding: 0;
+    border: 1px solid var(--vaadin-border-color);
+    border-radius: var(--vaadin-radius-s);
+    background: none;
+    cursor: pointer;
+}
+
+.theme-color-hex {
+    width: 8rem;
+}
