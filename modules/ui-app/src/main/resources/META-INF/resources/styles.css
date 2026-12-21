@@ -884,3 +884,22 @@ vaadin-grid::part(active-trip first-column-cell) {
 .theme-color-hex {
     width: 8rem;
 }
+
+/*
+ * Settings page: the view's own padding is the single inset, the same one every view uses, so the
+ * tab strip and the tab content sit flush at the standard content edge. The TabSheet default
+ * padding is zeroed (it would stack a second inset), the tab band hugs its tabs like the navbar
+ * band instead of stretching the full width, and the content keeps one default gap below the
+ * strip.
+ */
+.settings-page vaadin-tabsheet {
+    --vaadin-tabsheet-padding: 0px;
+}
+
+.settings-page vaadin-tabsheet vaadin-tabs {
+    flex: 0 1 auto;
+}
+
+.settings-page vaadin-tabsheet::part(content) {
+    padding-block-start: var(--vaadin-gap-m);
+}

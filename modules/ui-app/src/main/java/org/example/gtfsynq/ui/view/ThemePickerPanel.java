@@ -56,10 +56,16 @@ public class ThemePickerPanel extends VerticalLayout {
     public ThemePickerPanel() {
         setSizeFull();
         addClassName("theme-picker");
+        // The settings view's own padding is the single inset, the same one every other view
+        // uses; a second padding here would stack insets.
+        setPadding(false);
 
         var form = new FormLayout();
         form.add(accent, lightBackground, darkBackground);
         form.setResponsiveSteps(new FormLayout.ResponsiveStep("0", 1), new FormLayout.ResponsiveStep("36rem", 3));
+        // Equal columns, fields filling them, so the three fields keep equal widths and margins.
+        form.setExpandColumns(true);
+        form.setExpandFields(true);
         form.setWidthFull();
 
         var apply = new Button(getTranslation("theme.apply"), VaadinIcon.CHECK.create());
