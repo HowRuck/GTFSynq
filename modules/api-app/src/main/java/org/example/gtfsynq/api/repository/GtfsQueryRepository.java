@@ -54,6 +54,10 @@ public class GtfsQueryRepository {
 
     private static final long OVERVIEW_CACHE_NANOS = TimeUnit.SECONDS.toNanos(10);
 
+    /// How long a branched filter count is reused before it is counted again. The data provider
+    /// re-counts on the same cadence, so a poll never pays a dense count twice.
+    private static final long COUNT_CACHE_NANOS = TimeUnit.MINUTES.toNanos(2);
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Map<String, String> ROUTE_SORTS = Map.of(
@@ -73,6 +77,98 @@ public class GtfsQueryRepository {
             "feedTs", "h.feed_ts",
             "tripId", "m.trip_id",
             "routeId", "m.route_id");
+
+    /// Unqualified sort-column aliases for the outer query of a branched live page: every branch
+    /// selects the sort columns under these names so the UNION ALL can be ordered and limited.
+    private static final Map<String, String> LIVE_SORT_ALIASES = Map.of(
+            "lastSeenAt", "last_seen_at",
+            "feedTs", "feed_ts",
+            "tripId", "trip_id",
+            "routeId", "route_id");
+
+    /// The descriptor search predicate, shared by the plain and the branched live queries; the
+    /// trigram index on rt_trip_updates_meta mirrors this expression exactly.
+    private static final String SEARCH_CONDITION =
+            "(coalesce(m.entity_id, '') || ' ' || coalesce(m.trip_id, '') || ' ' || coalesce(m.route_id, ''))"
+                    + " ILIKE ? ESCAPE '\\'";
+
+    /// From-clauses of the branched live filter query. A live trip's effective route is its static
+    /// trip's route id when the trip exists in the static schedule (static_trips.route_id is NOT
+    /// NULL), else the route id the feed published; the agency behind a route is the route's
+    /// agency_id, with NULL meaning the feed's single '' agency. Each constant is one resolution
+    /// case, written with plain equality joins so the planner can drive from the selective side;
+    /// the cases are disjoint and combined with UNION ALL (see liveFilterBranches).
+    private static final String BRANCH_FROM_STATIC_TRIP = """
+        FROM static_trips t
+        JOIN rt_trip_updates_meta m ON m.feed_id = t.feed_id AND m.trip_id = t.trip_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id AND h.feed_id = t.feed_id
+        """;
+
+    private static final String BRANCH_FROM_META = """
+        FROM rt_trip_updates_meta m
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
+        """;
+
+    private static final String BRANCH_FROM_ROUTE_TRIP = """
+        FROM static_routes r
+        JOIN static_trips t ON t.feed_id = r.feed_id AND t.route_id = r.route_id
+        JOIN rt_trip_updates_meta m ON m.feed_id = t.feed_id AND m.trip_id = t.trip_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id AND h.feed_id = t.feed_id
+        """;
+
+    private static final String BRANCH_FROM_ROUTE_META = """
+        FROM static_routes r
+        JOIN rt_trip_updates_meta m ON m.feed_id = r.feed_id AND m.route_id = r.route_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
+        """;
+
+    /// Agency branches that join the route row through the agency id, where a NULL agency_id
+    /// (single-agency feeds leave it out of routes.txt) resolves to the feed's '' agency — the
+    /// same COALESCE(r.agency_id, '') the single-query form applied, written as a same-table OR
+    /// so the (feed_id, agency_id) index serves both disjuncts.
+    private static final String BRANCH_FROM_AGENCY_ROUTE_TRIP = """
+        FROM static_agency a
+        JOIN static_routes r ON r.feed_id = a.feed_id
+               AND (r.agency_id = a.agency_id OR (r.agency_id IS NULL AND a.agency_id = ''))
+        JOIN static_trips t ON t.feed_id = r.feed_id AND t.route_id = r.route_id
+        JOIN rt_trip_updates_meta m ON m.feed_id = t.feed_id AND m.trip_id = t.trip_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id AND h.feed_id = t.feed_id
+        """;
+
+    private static final String BRANCH_FROM_AGENCY_ROUTE_META = """
+        FROM static_agency a
+        JOIN static_routes r ON r.feed_id = a.feed_id
+               AND (r.agency_id = a.agency_id OR (r.agency_id IS NULL AND a.agency_id = ''))
+        JOIN rt_trip_updates_meta m ON m.feed_id = r.feed_id AND m.route_id = r.route_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
+        """;
+
+    /// Agency branches for trips whose effective route has no route row: only the feed's ''
+    /// agency can match them, exactly what COALESCE(NULL, '') resolved to before.
+    private static final String BRANCH_FROM_AGENCY_TRIP = """
+        FROM static_agency a
+        JOIN static_trips t ON t.feed_id = a.feed_id
+        JOIN rt_trip_updates_meta m ON m.feed_id = t.feed_id AND m.trip_id = t.trip_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id AND h.feed_id = t.feed_id
+        """;
+
+    private static final String BRANCH_FROM_AGENCY_META = """
+        FROM static_agency a
+        JOIN rt_trip_updates_meta m ON m.feed_id = a.feed_id
+        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
+        """;
+
+    /// Anti-joins that keep the branches disjoint: a trip belongs to the static-trip branches
+    /// exactly when its descriptor matches a static trip, and to the no-route-row agency branches
+    /// exactly when its effective route id has no static_routes row.
+    private static final String NO_STATIC_TRIP =
+            "NOT EXISTS (SELECT 1 FROM static_trips t WHERE t.feed_id = m.feed_id AND t.trip_id = m.trip_id)";
+
+    private static final String NO_ROUTE_ROW_FOR_STATIC_TRIP =
+            "NOT EXISTS (SELECT 1 FROM static_routes r WHERE r.feed_id = t.feed_id AND r.route_id = t.route_id)";
+
+    private static final String NO_ROUTE_ROW_FOR_META =
+            "NOT EXISTS (SELECT 1 FROM static_routes r WHERE r.feed_id = m.feed_id AND r.route_id = m.route_id)";
 
     /// Shared projection of a live trip update, used by the page query and the single-row lookup.
     private static final String LIVE_TRIP_UPDATE_COLUMNS = """
@@ -175,6 +271,9 @@ public class GtfsQueryRepository {
     private volatile OverviewDto cachedOverview;
 
     private volatile long cachedOverviewAt;
+
+    /// The last branched filter count, so polls and the page-form choice reuse it.
+    private volatile FilterCount cachedFilterCount;
 
     @Inject
     public GtfsQueryRepository(
@@ -586,55 +685,384 @@ public class GtfsQueryRepository {
             String sort,
             String direction,
             boolean includeTotal) {
+        var searchTerm = normalizedSearch(search);
+        if (hasText(agency) || hasText(route) || routeType != null) {
+            // Agency, route and route-type filters resolve a trip's effective route through the
+            // static schedule or the published descriptor. The page is answered by one of two
+            // exact forms chosen by the match count (see livePageFiltered): index-driven branches
+            // for selective filters, a sort-ordered walk with semi-join predicates for dense ones.
+            var pageIndex = Math.clamp(page, 0, MAX_PAGE);
+            var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
+            var key = new FilterKey(feedId, searchTerm, agency, route, routeType);
+            return livePageFiltered(
+                    key,
+                    liveFilterBranches(feedId, searchTerm, agency, route, routeType),
+                    sort,
+                    direction,
+                    pageIndex,
+                    pageSize,
+                    includeTotal);
+        }
+
         List<String> conditions = new ArrayList<>();
         List<Object> parameters = new ArrayList<>();
         if (hasText(feedId)) {
             conditions.add("h.feed_id = CAST(? AS feed_id_enum)");
             parameters.add(feedId);
         }
-        var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add(
-                    "(coalesce(m.entity_id, '') || ' ' || coalesce(m.trip_id, '') || ' ' || coalesce(m.route_id, ''))"
-                            + " ILIKE ? ESCAPE '\\'");
+            conditions.add(SEARCH_CONDITION);
             addLike(parameters, searchTerm);
-        }
-        if (hasText(agency)) {
-            conditions.add("a.agency_name = ?");
-            parameters.add(agency);
-        }
-        if (hasText(route)) {
-            conditions.add("coalesce(t.route_id, m.route_id) ILIKE ? ESCAPE '\\'");
-            addLike(parameters, route);
-        }
-        if (routeType != null) {
-            conditions.add("r.route_type = ?");
-            parameters.add(routeType);
         }
 
         // A search term is answered from the descriptor's trigram index, and that needs the
-        // descriptor join to be inner. The other counts keep the outer join: with no predicate on
-        // the descriptor, Postgres then leaves the join out and counts the hot rows, where proving
-        // every descriptor exists costs an index probe per live trip (half a second at three
-        // million).
+        // descriptor join to be inner. With no predicate on the descriptor, Postgres leaves the
+        // join out and counts the hot rows, where proving every descriptor exists costs an index
+        // probe per live trip (half a second at three million).
         var metaJoin = searchTerm == null ? "LEFT JOIN" : "JOIN";
-        // The agency condition reaches static_agency through the trip and route joins; only widen
-        // the count query when that filter is actually in use.
-        var count = hasText(agency) || hasText(route) || routeType != null
-                ? "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin + """
-                     rt_trip_updates_meta m ON m.id = h.trip_update_id
-                    LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
-                    LEFT JOIN static_routes r
-                           ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
-                    LEFT JOIN static_agency a
-                           ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
-                    """
-                : "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin + """
-                     rt_trip_updates_meta m ON m.id = h.trip_update_id
-                    """;
+        var count = "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin
+                + " rt_trip_updates_meta m ON m.id = h.trip_update_id";
         String order =
                 sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction) + ", h.trip_update_id DESC";
         return livePage(count, conditions, parameters, order, page, size, includeTotal);
+    }
+
+    /// The resolution cases of a live page filtered by agency, route id or route type, as disjoint
+    /// branches that the caller combines with UNION ALL. Writing the cases separately is what makes
+    /// the filters fast: the former single query joined the static schedule through
+    /// COALESCE(t.route_id, m.route_id) and COALESCE(r.agency_id, ''), expressions no index can
+    /// serve, so every filter change walked the whole hot table and probed every static partition
+    /// per row. Each branch instead starts from the selective side — the matching static trips,
+    /// routes or agencies — and reaches the hot rows over the existing (feed_id, trip_id) and
+    /// (feed_id, route_id) indexes and the hot primary key, so its cost follows the number of
+    /// matches instead of the number of live trips.
+    ///
+    /// The branches are disjoint by construction (static trip exists or not; route row exists or
+    /// not), so UNION ALL neither drops nor doubles rows. Feed and search conditions are pushed
+    /// into every branch.
+    static List<LiveBranch> liveFilterBranches(
+            String feedId, String searchTerm, String agency, String route, Integer routeType) {
+        var branches = new ArrayList<LiveBranch>();
+        if (hasText(agency)) {
+            // Static trip with a route row: agency -> routes -> trips -> descriptors -> hot rows.
+            var withRouteRow = new BranchBuilder(BRANCH_FROM_AGENCY_ROUTE_TRIP).where("a.agency_name = ?", agency);
+            if (hasText(route)) {
+                withRouteRow.where("t.route_id ILIKE ? ESCAPE '\\'", likePattern(route));
+            }
+            if (routeType != null) {
+                withRouteRow.where("r.route_type = ?", routeType);
+            }
+            branches.add(withRouteRow.common(feedId, searchTerm).build());
+
+            // No static trip, route row via the published route id.
+            var published = new BranchBuilder(BRANCH_FROM_AGENCY_ROUTE_META)
+                    .where("a.agency_name = ?", agency)
+                    .where(NO_STATIC_TRIP);
+            if (hasText(route)) {
+                published.where("m.route_id ILIKE ? ESCAPE '\\'", likePattern(route));
+            }
+            if (routeType != null) {
+                published.where("r.route_type = ?", routeType);
+            }
+            branches.add(published.common(feedId, searchTerm).build());
+
+            if (routeType == null) {
+                // No route row for the effective route id: only the feed's '' agency matches, which
+                // is what COALESCE(r.agency_id, '') resolved to. A route-type filter cannot match
+                // these rows (no route row, no route type), so they only exist without one.
+                var staticNoRouteRow = new BranchBuilder(BRANCH_FROM_AGENCY_TRIP)
+                        .where("a.agency_id = ''")
+                        .where("a.agency_name = ?", agency)
+                        .where(NO_ROUTE_ROW_FOR_STATIC_TRIP);
+                if (hasText(route)) {
+                    staticNoRouteRow.where("t.route_id ILIKE ? ESCAPE '\\'", likePattern(route));
+                }
+                branches.add(staticNoRouteRow.common(feedId, searchTerm).build());
+
+                var publishedNoRouteRow = new BranchBuilder(BRANCH_FROM_AGENCY_META)
+                        .where("a.agency_id = ''")
+                        .where("a.agency_name = ?", agency)
+                        .where(NO_STATIC_TRIP);
+                if (hasText(route)) {
+                    // The substring predicate already excludes a NULL published route id.
+                    publishedNoRouteRow
+                            .where(NO_ROUTE_ROW_FOR_META)
+                            .where("m.route_id ILIKE ? ESCAPE '\\'", likePattern(route));
+                } else {
+                    publishedNoRouteRow.where("(m.route_id IS NULL OR " + NO_ROUTE_ROW_FOR_META + ")");
+                }
+                branches.add(publishedNoRouteRow.common(feedId, searchTerm).build());
+            }
+            return branches;
+        }
+
+        if (hasText(route) && routeType != null) {
+            branches.add(new BranchBuilder(BRANCH_FROM_ROUTE_TRIP)
+                    .where("t.route_id ILIKE ? ESCAPE '\\'", likePattern(route))
+                    .where("r.route_type = ?", routeType)
+                    .common(feedId, searchTerm)
+                    .build());
+            branches.add(new BranchBuilder(BRANCH_FROM_ROUTE_META)
+                    .where("m.route_id ILIKE ? ESCAPE '\\'", likePattern(route))
+                    .where("r.route_type = ?", routeType)
+                    .where(NO_STATIC_TRIP)
+                    .common(feedId, searchTerm)
+                    .build());
+            return branches;
+        }
+
+        if (hasText(route)) {
+            branches.add(new BranchBuilder(BRANCH_FROM_STATIC_TRIP)
+                    .where("t.route_id ILIKE ? ESCAPE '\\'", likePattern(route))
+                    .common(feedId, searchTerm)
+                    .build());
+            branches.add(new BranchBuilder(BRANCH_FROM_META)
+                    .where("m.route_id ILIKE ? ESCAPE '\\'", likePattern(route))
+                    .where(NO_STATIC_TRIP)
+                    .common(feedId, searchTerm)
+                    .build());
+            return branches;
+        }
+
+        // Route type alone.
+        branches.add(new BranchBuilder(BRANCH_FROM_ROUTE_TRIP)
+                .where("r.route_type = ?", routeType)
+                .common(feedId, searchTerm)
+                .build());
+        branches.add(new BranchBuilder(BRANCH_FROM_ROUTE_META)
+                .where("r.route_type = ?", routeType)
+                .where(NO_STATIC_TRIP)
+                .common(feedId, searchTerm)
+                .build());
+        return branches;
+    }
+
+    /// The count over the branches: one UNION ALL of the resolution cases, so the count costs
+    /// the matches instead of the whole hot table.
+    static BoundSql liveCountQuery(List<LiveBranch> branches) {
+        var sql = new StringBuilder("SELECT count(*) FROM (");
+        List<Object> parameters = new ArrayList<>();
+        for (var index = 0; index < branches.size(); index++) {
+            var branch = branches.get(index);
+            sql.append(index == 0 ? "" : " UNION ALL ")
+                    .append("(SELECT h.trip_update_id ")
+                    .append(branch.from())
+                    .append(" WHERE ")
+                    .append(branch.where())
+                    .append(')');
+            parameters.addAll(branch.parameters());
+        }
+        sql.append(") u");
+        return new BoundSql(sql.toString(), List.copyOf(parameters));
+    }
+
+    /// The drive form of a filtered page: each branch carries its own ORDER BY + LIMIT of
+    /// (page + 1) * size rows. Because the branches are disjoint, the global top of any page is
+    /// contained in each branch's own top of the same size, so the outer query only merges and
+    /// cuts them. Cost follows the number of matches, which makes this form right for selective
+    /// filters and wrong for dense ones (it materializes every match before cutting).
+    static BoundSql liveDrivePageQuery(
+            List<LiveBranch> branches, String sort, String direction, int pageIndex, int pageSize) {
+        var innerOrder =
+                sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction) + ", h.trip_update_id DESC";
+        var outerOrder = sortColumn(LIVE_SORT_ALIASES, sort, "last_seen_at") + " " + direction(direction)
+                + ", trip_update_id DESC";
+        var branchLimit = (long) pageIndex * pageSize + pageSize;
+
+        var pageSql = new StringBuilder("SELECT trip_update_id FROM (");
+        List<Object> pageParameters = new ArrayList<>();
+        for (var index = 0; index < branches.size(); index++) {
+            var branch = branches.get(index);
+            pageSql.append(index == 0 ? "" : " UNION ALL ")
+                    .append("(SELECT h.trip_update_id AS trip_update_id, h.last_seen_at AS last_seen_at,")
+                    .append(" h.feed_ts AS feed_ts, m.trip_id AS trip_id, m.route_id AS route_id ")
+                    .append(branch.from())
+                    .append(" WHERE ")
+                    .append(branch.where())
+                    .append(" ORDER BY ")
+                    .append(innerOrder)
+                    .append(" LIMIT ?)");
+            pageParameters.addAll(branch.parameters());
+            pageParameters.add(branchLimit);
+        }
+        pageSql.append(") u ORDER BY ").append(outerOrder).append(" LIMIT ? OFFSET ?");
+        pageParameters.add((long) pageSize);
+        pageParameters.add((long) pageIndex * pageSize);
+        return new BoundSql(pageSql.toString(), List.copyOf(pageParameters));
+    }
+
+    /// The walk form of a filtered page: one query that walks the hot table in sort order and
+    /// evaluates each filter as semi-join predicates, so it stops as soon as the page is full.
+    /// Cost follows the rows walked past, which makes this form right for dense filters and wrong
+    /// for selective ones (it walks the whole table). The predicates mirror the branch cases
+    /// exactly: static trip with or without a route row, published route id with or without one.
+    static BoundSql liveWalkPageQuery(
+            String feedId,
+            String searchTerm,
+            String agency,
+            String route,
+            Integer routeType,
+            String sort,
+            String direction,
+            int pageIndex,
+            int pageSize) {
+        List<String> conditions = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        if (hasText(feedId)) {
+            conditions.add("h.feed_id = CAST(? AS feed_id_enum)");
+            parameters.add(feedId);
+        }
+        if (searchTerm != null) {
+            conditions.add(SEARCH_CONDITION);
+            parameters.add(likePattern(searchTerm));
+        }
+        if (hasText(route)) {
+            conditions.add("""
+                (EXISTS (SELECT 1 FROM static_trips t
+                          WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id
+                            AND t.route_id ILIKE ? ESCAPE '\\')
+                  OR (NOT EXISTS (SELECT 1 FROM static_trips t
+                                  WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id)
+                      AND m.route_id ILIKE ? ESCAPE '\\'))\
+                """);
+            parameters.add(likePattern(route));
+            parameters.add(likePattern(route));
+        }
+        if (routeType != null) {
+            conditions.add("""
+                (EXISTS (SELECT 1 FROM static_trips t
+                          JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
+                          WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND r.route_type = ?)
+                  OR (NOT EXISTS (SELECT 1 FROM static_trips t
+                                  WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id)
+                      AND EXISTS (SELECT 1 FROM static_routes r
+                                  WHERE r.feed_id = h.feed_id AND r.route_id = m.route_id
+                                    AND r.route_type = ?)))\
+                """);
+            parameters.add(routeType);
+            parameters.add(routeType);
+        }
+        if (hasText(agency)) {
+            conditions.add("""
+                (EXISTS (SELECT 1 FROM static_trips t
+                          LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
+                          LEFT JOIN static_agency a ON a.feed_id = t.feed_id
+                                 AND a.agency_id = COALESCE(r.agency_id, '')
+                          WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND a.agency_name = ?)
+                  OR (NOT EXISTS (SELECT 1 FROM static_trips t
+                                  WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id)
+                      AND (EXISTS (SELECT 1 FROM static_routes r
+                                    LEFT JOIN static_agency a ON a.feed_id = r.feed_id
+                                           AND a.agency_id = COALESCE(r.agency_id, '')
+                                    WHERE r.feed_id = h.feed_id AND r.route_id = m.route_id
+                                      AND a.agency_name = ?)
+                          OR (NOT EXISTS (SELECT 1 FROM static_routes r
+                                          WHERE r.feed_id = h.feed_id AND r.route_id = m.route_id)
+                              AND EXISTS (SELECT 1 FROM static_agency a
+                                          WHERE a.feed_id = h.feed_id AND a.agency_id = ''
+                                            AND a.agency_name = ?)))))\
+                """);
+            parameters.add(agency);
+            parameters.add(agency);
+            parameters.add(agency);
+        }
+        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        var order =
+                sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction) + ", h.trip_update_id DESC";
+        var sql = "SELECT h.trip_update_id FROM rt_trip_updates_hot h"
+                + " JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id"
+                + where + " ORDER BY " + order + " LIMIT ? OFFSET ?";
+        parameters.add((long) pageSize);
+        parameters.add((long) pageIndex * pageSize);
+        return new BoundSql(sql, List.copyOf(parameters));
+    }
+
+    /// Executes a filtered live page: the branched count (cached briefly per filter combination),
+    /// then the page of ids in the form the count selects, then the full projection for those ids,
+    /// shared with the plain path.
+    private PageResponse<TripUpdateDto> livePageFiltered(
+            FilterKey key,
+            List<LiveBranch> branches,
+            String sort,
+            String direction,
+            int pageIndex,
+            int pageSize,
+            boolean includeTotal) {
+        try (Connection connection = dataSource.getConnection()) {
+            var count = filterCount(connection, key, branches);
+            var page = count.total() <= driveFormThreshold(count.hotRows())
+                    ? liveDrivePageQuery(branches, sort, direction, pageIndex, pageSize)
+                    : liveWalkPageQuery(
+                            key.feedId(),
+                            key.search(),
+                            key.agency(),
+                            key.route(),
+                            key.routeType(),
+                            sort,
+                            direction,
+                            pageIndex,
+                            pageSize);
+
+            var ids = new ArrayList<Long>();
+            try (PreparedStatement statement = connection.prepareStatement(page.sql())) {
+                bind(statement, page.parameters());
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        ids.add(rs.getLong(1));
+                    }
+                }
+            }
+
+            var items = liveRows(connection, ids);
+            long total = includeTotal ? count.total() : -1;
+            var totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
+            return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to query GTFS data", e);
+        }
+    }
+
+    /// The branched count for a filter combination, reused for {@link #COUNT_CACHE_NANOS} so a
+    /// poll never re-pays a dense count and the page-form choice never needs a second query.
+    private FilterCount filterCount(Connection connection, FilterKey key, List<LiveBranch> branches)
+            throws SQLException {
+        var cached = cachedFilterCount;
+        var now = System.nanoTime();
+        if (cached != null && cached.key().equals(key) && now - cached.countedAt() < COUNT_CACHE_NANOS) {
+            return cached;
+        }
+        var countQuery = liveCountQuery(branches);
+        long total;
+        try (PreparedStatement statement = connection.prepareStatement(countQuery.sql())) {
+            bind(statement, countQuery.parameters());
+            try (ResultSet rs = statement.executeQuery()) {
+                rs.next();
+                total = rs.getLong(1);
+            }
+        }
+        var entry = new FilterCount(key, total, hotRows(connection), now);
+        cachedFilterCount = entry;
+        return entry;
+    }
+
+    /// The planner's own estimate of the hot table size, free to read and fresh enough to scale
+    /// the form-choice threshold with the table.
+    private static long hotRows(Connection connection) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT GREATEST(reltuples, 1)::bigint FROM pg_class WHERE oid = 'rt_trip_updates_hot'::regclass")) {
+            try (ResultSet rs = statement.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    /// The match count below which the drive form pages cheaper than the walk form. The drive
+    /// form costs about one probe per match; the walk form costs one probe per row it walks past
+    /// and walks roughly 50 / density rows for a full page — so the crossover grows with the
+    /// square root of the hot table size.
+    static long driveFormThreshold(long hotRows) {
+        return Math.max(1000, (long) (10 * Math.sqrt(Math.max(hotRows, 1))));
     }
 
     /// Pages the live trip updates in two steps: the ids of the page, then the rows of those ids.
@@ -931,6 +1359,55 @@ public class GtfsQueryRepository {
     private record TripKey(String feedId, String tripId) {}
 
     private record MarkerRow(TripMarkerDto marker, OffsetDateTime stopTime, int stopSequence) {}
+
+    /// One resolution case of a filtered live page: its from-clause, its WHERE predicate (without
+    /// the keyword) and the parameters of its ? placeholders, in textual order.
+    record LiveBranch(String from, String where, List<Object> parameters) {}
+
+    /// A SQL statement with its parameters ready to bind, in textual ? order.
+    record BoundSql(String sql, List<Object> parameters) {}
+
+    /// The filter combination a cached count belongs to.
+    record FilterKey(String feedId, String search, String agency, String route, Integer routeType) {}
+
+    /// A cached branched count and the hot-table size the page-form choice was made against.
+    record FilterCount(FilterKey key, long total, long hotRows, long countedAt) {}
+
+    /// Accumulates one branch's predicate and parameters while the filter combination is decided.
+    private static final class BranchBuilder {
+        private final String from;
+        private final List<String> conditions = new ArrayList<>();
+        private final List<Object> parameters = new ArrayList<>();
+
+        private BranchBuilder(String from) {
+            this.from = from;
+        }
+
+        private BranchBuilder where(String condition) {
+            conditions.add(condition);
+            return this;
+        }
+
+        private BranchBuilder where(String condition, Object parameter) {
+            conditions.add(condition);
+            parameters.add(parameter);
+            return this;
+        }
+
+        private BranchBuilder common(String feedId, String searchTerm) {
+            if (hasText(feedId)) {
+                where("h.feed_id = CAST(? AS feed_id_enum)", feedId);
+            }
+            if (searchTerm != null) {
+                where(SEARCH_CONDITION, likePattern(searchTerm));
+            }
+            return this;
+        }
+
+        private LiveBranch build() {
+            return new LiveBranch(from, String.join(" AND ", conditions), List.copyOf(parameters));
+        }
+    }
 
     /// Stops of one live trip: the whole static schedule with the live stop time updates layered on
     /// top. Both sides are fetched with simple index lookups and merged in Java, so the SQL cannot
@@ -1238,8 +1715,13 @@ public class GtfsQueryRepository {
     }
 
     private static void addLike(List<Object> parameters, String term) {
+        parameters.add(likePattern(term));
+    }
+
+    /// The escaped %term% pattern of the ILIKE predicates; backslash is their ESCAPE character.
+    static String likePattern(String term) {
         var escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        parameters.add("%" + escaped + "%");
+        return "%" + escaped + "%";
     }
 
     private static String sortColumn(Map<String, String> allowed, String requested, String fallback) {
