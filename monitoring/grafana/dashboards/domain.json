@@ -3434,7 +3434,7 @@
           "sort": "desc"
         }
       },
-      "description": "End-to-end static feed poll cycle. Requires percentile histogram buckets."
+      "description": "End-to-end static feed poll cycle."
     },
     {
       "id": 58,
@@ -3509,7 +3509,7 @@
           "sort": "desc"
         }
       },
-      "description": "Time to download a static feed archive. Requires percentile histogram buckets."
+      "description": "Time to download a static feed archive."
     },
     {
       "id": 59,
@@ -3584,7 +3584,7 @@
           "sort": "desc"
         }
       },
-      "description": "Total time to map and persist one drained batch. Requires percentile histogram buckets."
+      "description": "Total time to map and persist one drained batch."
     },
     {
       "id": 60,
@@ -3659,7 +3659,7 @@
           "sort": "desc"
         }
       },
-      "description": "Time to map raw GTFS-RT entities into sink format. Requires percentile histogram buckets."
+      "description": "Time to map raw GTFS-RT entities into sink format."
     },
     {
       "id": 61,
@@ -3734,7 +3734,7 @@
           "sort": "desc"
         }
       },
-      "description": "Time to look up static stop data during a flush. Requires percentile histogram buckets."
+      "description": "Time to look up static stop data during a flush."
     },
     {
       "id": 62,
@@ -3809,7 +3809,7 @@
           "sort": "desc"
         }
       },
-      "description": "End-to-end persistence time for one static feed revision. Requires percentile histogram buckets."
+      "description": "End-to-end persistence time for one static feed revision."
     },
     {
       "id": 63,
@@ -3884,7 +3884,7 @@
           "sort": "desc"
         }
       },
-      "description": "Single database batch insert duration by table. Requires percentile histogram buckets."
+      "description": "Single database batch insert duration by table."
     },
     {
       "id": 64,
@@ -3959,7 +3959,7 @@
           "sort": "desc"
         }
       },
-      "description": "Validation time by stage. Requires percentile histogram buckets."
+      "description": "Validation time by stage."
     },
     {
       "id": 65,
@@ -3977,7 +3977,7 @@
     {
       "id": 66,
       "type": "timeseries",
-      "title": "GTFS-RT feed lag (age of FeedHeader timestamp)",
+      "title": "GTFS-RT feed lag",
       "datasource": {
         "type": "victoriametrics-metrics-datasource",
         "uid": "VictoriaMetrics"
@@ -4015,7 +4015,27 @@
             "axisPlacement": "auto",
             "scaleDistribution": {
               "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
             }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
           }
         },
         "overrides": []
@@ -4035,7 +4055,7 @@
           "sort": "desc"
         }
       },
-      "description": "Seconds since the origin's FeedHeader.timestamp. Grows when the origin stops updating the feed."
+      "description": "Seconds since the origin's FeedHeader.timestamp. Grows when the origin stops updating."
     },
     {
       "id": 67,
@@ -4110,7 +4130,7 @@
           "sort": "desc"
         }
       },
-      "description": "Time to poll one GTFS-RT feed over HTTP, by outcome. Requires percentile histogram buckets."
+      "description": "Time to poll one GTFS-RT feed over HTTP, by outcome."
     },
     {
       "id": 68,
@@ -4248,7 +4268,7 @@
           "sort": "desc"
         }
       },
-      "description": "Duration of GtfsQueryRepository method calls. Requires percentile histogram buckets."
+      "description": "Duration of GtfsQueryRepository method calls."
     },
     {
       "id": 70,

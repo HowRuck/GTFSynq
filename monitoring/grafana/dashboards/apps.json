@@ -1364,7 +1364,7 @@
             "uid": "VictoriaMetrics"
           },
           "editorMode": "code",
-          "expr": "sum by (uri) (rate(http.server.requests_sum{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval])) / sum by (uri) (rate(http.server.requests_count{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval]))",
+          "expr": "1000 * sum by (uri) (rate(http.server.requests_sum{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval])) / sum by (uri) (rate(http.server.requests_count{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval]))",
           "legendFormat": "{{uri}}",
           "range": true,
           "instant": false,
@@ -1373,7 +1373,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "ms",
           "min": 0,
           "custom": {
             "drawStyle": "line",
@@ -1409,14 +1409,14 @@
     {
       "id": 22,
       "type": "timeseries",
-      "title": "Latency p50 by endpoint",
+      "title": "Latency percentiles by endpoint",
       "datasource": {
         "type": "victoriametrics-metrics-datasource",
         "uid": "VictoriaMetrics"
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
+        "w": 12,
         "x": 0,
         "y": 59
       },
@@ -1428,62 +1428,11 @@
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.50, sum by (uri, le) (rate(http.server.requests_bucket{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval])))",
-          "legendFormat": "{{uri}}",
+          "legendFormat": "p50 {{uri}}",
           "range": true,
           "instant": false,
           "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            }
-          }
         },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "description": "Median (p50) request duration by endpoint URI. Requires percentile histogram buckets."
-    },
-    {
-      "id": 23,
-      "type": "timeseries",
-      "title": "Latency p95 by endpoint",
-      "datasource": {
-        "type": "victoriametrics-metrics-datasource",
-        "uid": "VictoriaMetrics"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 59
-      },
-      "targets": [
         {
           "datasource": {
             "type": "victoriametrics-metrics-datasource",
@@ -1491,62 +1440,11 @@
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (uri, le) (rate(http.server.requests_bucket{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval])))",
-          "legendFormat": "{{uri}}",
+          "legendFormat": "p95 {{uri}}",
           "range": true,
           "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0,
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisPlacement": "auto",
-            "scaleDistribution": {
-              "type": "linear"
-            }
-          }
+          "refId": "B"
         },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "description": "95th percentile request duration by endpoint URI. Requires percentile histogram buckets."
-    },
-    {
-      "id": 24,
-      "type": "timeseries",
-      "title": "Latency p99 by endpoint",
-      "datasource": {
-        "type": "victoriametrics-metrics-datasource",
-        "uid": "VictoriaMetrics"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 59
-      },
-      "targets": [
         {
           "datasource": {
             "type": "victoriametrics-metrics-datasource",
@@ -1554,15 +1452,15 @@
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.99, sum by (uri, le) (rate(http.server.requests_bucket{application=~\"$application\", uri!~\"/q/.*\", uri!~\"^/$\"}[$__rate_interval])))",
-          "legendFormat": "{{uri}}",
+          "legendFormat": "p99 {{uri}}",
           "range": true,
           "instant": false,
-          "refId": "A"
+          "refId": "C"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "unit": "ms",
           "min": 0,
           "custom": {
             "drawStyle": "line",
@@ -1593,7 +1491,7 @@
           "sort": "desc"
         }
       },
-      "description": "99th percentile request duration by endpoint URI. Requires percentile histogram buckets."
+      "description": "Request duration percentiles by endpoint URI."
     },
     {
       "id": 25,
@@ -1605,9 +1503,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 67
+        "w": 12,
+        "x": 12,
+        "y": 59
       },
       "targets": [
         {
@@ -1636,9 +1534,29 @@
             "axisPlacement": "auto",
             "scaleDistribution": {
               "type": "linear"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
             }
           },
-          "max": 1
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
         },
         "overrides": []
       },
