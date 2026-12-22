@@ -21,9 +21,12 @@ quarkus:
       # CREATE INDEX can outlive the server's idle-in-transaction timeout and be
       # killed mid-build (every statement then rolls back). Lift that guard for
       # this app's sessions and give index builds room to sort in memory instead
-      # of spilling to disk.
+      # of spilling to disk. maintenance_work_mem is capped at 256MB per connection
+      # (256MB x 10 pooled connections = 2.5GB worst case on the DB server) rather
+      # than 1GB (which could reach 10GB) -- large enough for index sorts, bounded
+      # enough to not threaten the host.
       additional-jdbc-properties:
-        options: "-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB"
+        options: "-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=256MB"
     # Connection pool metrics (agroal_*) for the Grafana dashboards.
     metrics:
       enabled: true
