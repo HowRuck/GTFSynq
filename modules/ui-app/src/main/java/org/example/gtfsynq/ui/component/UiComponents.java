@@ -67,7 +67,7 @@ public final class UiComponents {
 
     /// Latest ingestion run of a static feed: a primary badge with the stage while the run is in
     /// progress, an error badge with the outcome when the run failed, a warning badge with the
-    /// skipped-row count when the run was accepted under the row-level tolerance, and an empty cell
+    /// skipped-row and warning counts when the run was accepted with findings, and an empty cell
     /// otherwise. Badges of runs with retained validation samples open a dialog listing them.
     /// Feeds with no recorded run show nothing, and clean successful outcomes stay quiet - the
     /// loaded revision already speaks for them.
@@ -95,15 +95,28 @@ public final class UiComponents {
             }
             default -> {
                 var skipped = feed.hasValidationSkippedRows() ? feed.getValidationSkippedRows() : 0;
-                if (skipped == 0) {
+                var warnings = feed.hasValidationWarnings() ? feed.getValidationWarnings() : 0;
+                if (skipped == 0 && warnings == 0) {
                     yield new Span("");
                 }
-                // Parameterised: the skipped count varies per row, so this is not cached.
-                var badge = new Badge(context.getTranslation("feed.ingestion.skipped", skipped));
+                // Parameterised: the counts vary per row, so this is not cached.
+                var badge = new Badge(ingestionFindingsLabel(context, skipped, warnings));
                 badge.addThemeVariants(BadgeVariant.SMALL, BadgeVariant.WARNING);
                 yield withValidationDetail(context, badge, feed);
             }
         };
+    }
+
+    /// Badge text for an accepted run with findings: the skipped-row count, the advisory warning
+    /// count, or both.
+    private static String ingestionFindingsLabel(Component context, long skipped, long warnings) {
+        if (skipped > 0 && warnings > 0) {
+            return context.getTranslation("feed.ingestion.skipped.and.warnings", skipped, warnings);
+        }
+        if (warnings > 0) {
+            return context.getTranslation("feed.ingestion.warnings", warnings);
+        }
+        return context.getTranslation("feed.ingestion.skipped", skipped);
     }
 
     /// Makes a badge open the validation detail dialog when the run retained samples; badges
