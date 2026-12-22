@@ -1,11 +1,14 @@
 package org.example.gtfsynq.ui.client;
 
 import io.grpc.StatusRuntimeException;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.grpc.GrpcClient;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,14 +64,35 @@ class MarkerStream {
     private @Nullable Supplier<Iterator<TripMarkersReply>> streamOpener;
 
     @Inject
-    MarkerStream(@GrpcClient("gtfs-api") GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub) {
+    MarkerStream(
+            @GrpcClient("gtfs-api") GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub,
+            Instance<MeterRegistry> registry) {
         this.stub = stub;
+        if (registry.isResolvable()) {
+            bindMetrics(registry.get());
+        }
     }
 
     MarkerStream(Supplier<Iterator<TripMarkersReply>> streamOpener, Duration initialRetry) {
         this.stub = null;
         this.streamOpener = streamOpener;
         this.initialRetry = initialRetry;
+    }
+
+    /// Binds gauges for the cached snapshot's trip count and watcher count so the heap cost
+    /// of the app-wide marker cache is visible in Grafana. Each attached Vaadin session
+    /// additionally holds its own JSON payload of similar size -- the per-session multiplication
+    /// is the dominant memory cost at scale, not this single cached snapshot.
+    private void bindMetrics(MeterRegistry registry) {
+        Gauge.builder("gtfs.ui.markers.cached.count", this, m -> {
+                    var s = m.latest;
+                    return s == null ? 0 : s.trips().size();
+                })
+                .description("Number of trip positions in the cached marker snapshot")
+                .register(registry);
+        Gauge.builder("gtfs.ui.markers.watchers", this, m -> m.watchers.size())
+                .description("Number of Vaadin sessions watching the marker stream")
+                .register(registry);
     }
 
     /// Starts the single application-wide marker watch on a virtual thread, so the live views

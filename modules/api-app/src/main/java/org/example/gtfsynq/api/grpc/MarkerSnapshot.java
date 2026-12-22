@@ -1,6 +1,8 @@
 package org.example.gtfsynq.api.grpc;
 
 import com.google.protobuf.Timestamp;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -56,13 +58,37 @@ public class MarkerSnapshot {
 
     private volatile long refreshedAt;
 
+    private final MeterRegistry registry;
+
     @Inject
     public MarkerSnapshot(
             GtfsQueryRepository repository,
+            MeterRegistry registry,
             @ConfigProperty(name = "gtfsynq.api.markers.refresh-interval", defaultValue = "30s")
                     Duration refreshInterval) {
         this.repository = repository;
+        this.registry = registry;
         this.refreshIntervalNanos = refreshInterval.toNanos();
+        bindMetrics();
+    }
+
+    /// Binds gauges for the snapshot's serialized size and marker count so the heap cost of
+    /// the cached reply is visible in Grafana. The serialized size is a lower bound on the
+    /// heap cost -- the protobuf object graph overhead per marker is several times larger.
+    private void bindMetrics() {
+        Gauge.builder("gtfs.api.markers.snapshot.bytes", this, m -> {
+                    var s = m.snapshot;
+                    return s == null ? 0 : s.getSerializedSize();
+                })
+                .description("Serialized size of the cached TripMarkersReply snapshot")
+                .baseUnit("bytes")
+                .register(registry);
+        Gauge.builder("gtfs.api.markers.snapshot.count", this, m -> {
+                    var s = m.snapshot;
+                    return s == null ? 0 : s.getItemsCount();
+                })
+                .description("Number of trip markers in the cached snapshot")
+                .register(registry);
     }
 
     /// Computes the first snapshot during startup, so the first console load rarely waits for it,

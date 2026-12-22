@@ -93,6 +93,13 @@ quarkus:
 # with per-trip work on the hot table. It runs in the background and both unary readers and the
 # WatchTripMarkers server stream read the snapshot from memory, so a client never waits for the
 # query. Staleness is bounded by this interval, and a failed refresh keeps the previous snapshot.
+#
+# Memory: the cached TripMarkersReply holds one protobuf object per positioned trip (~200-400
+# bytes each in heap). At 500K live trips that is ~100-200 MB in api-app, duplicated again in
+# ui-app's MarkerStream cache, then multiplied once more per Vaadin session as a JSON payload.
+# Monitor gtfs.api.markers.snapshot.bytes and gtfs.api.markers.snapshot.count in Grafana.
+# Raising refresh-interval reduces how often the snapshot is rebuilt but does not reduce its
+# steady-state size; the per-session JSON multiplication in ui-app is the dominant cost at scale.
 gtfsynq:
   api:
     markers:

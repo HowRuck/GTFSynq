@@ -97,6 +97,14 @@ gtfsynq:
       # The console watches the API's marker snapshot over one application-wide server stream and
       # pushes changed markers to each browser session. If the stream ends or fails, reconnect after
       # this delay, doubling up to 30 s.
+      #
+      # Memory: MarkerStream caches one app-wide snapshot (~200-400 bytes per trip in heap).
+      # Each attached Vaadin session additionally holds its own JSON map payload of similar
+      # size -- at 500K trips and 10 browser tabs, the per-session JSON alone can exceed 500 MB.
+      # Monitor gtfs.ui.markers.cached.count and gtfs.ui.markers.watchers in Grafana.
+      # The mem_limit on the ui-app container (512m) is the safety net; if sessions multiply
+      # beyond it, reduce the marker count (shorter retention, smaller feeds) rather than
+      # raising the limit.
       stream-retry: ${GTFS_MARKER_STREAM_RETRY:5s}
     session-lock:
       # A lock wait or hold longer than this is logged at WARN with the stack that took the lock.
