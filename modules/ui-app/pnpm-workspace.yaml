@@ -75,7 +75,7 @@ minimumReleaseAgeExclude:
   - "@vaadin/vaadin-themable-mixin@25.4.0-alpha6 || 25.4.0-rc2 || 25.4.0"
   - "@vaadin/vertical-layout@25.4.0-alpha6 || 25.4.0-rc2 || 25.4.0"
   - "@vaadin/virtual-list@25.4.0-alpha6 || 25.4.0-rc2 || 25.4.0"
-  - maplibre-gl@6.18.0 || 6.19.0 || 6.22.0 || 6.23.0
+  - maplibre-gl@6.18.0 || 6.19.0 || 6.22.0 || 6.23.0 || 6.23.1
 overrides:
   '@vaadin/a11y-base': "$@vaadin/a11y-base"
   '@vaadin/accordion': "25.5.0-alpha1"
