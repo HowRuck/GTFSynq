@@ -3,6 +3,7 @@ package org.example.gtfsynq.api.grpc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.grpc.stub.StreamObserver;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -20,7 +21,8 @@ import org.junit.jupiter.api.Test;
 class GtfsQueryGrpcServiceTest {
 
     private final CountingRepository repository = new CountingRepository();
-    private final MarkerSnapshot markers = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+    private final MarkerSnapshot markers =
+            new MarkerSnapshot(repository, new SimpleMeterRegistry(), Duration.ofSeconds(10));
     private final GtfsQueryGrpcService service = new GtfsQueryGrpcService(repository, markers);
 
     @Test

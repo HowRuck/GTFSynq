@@ -3,6 +3,7 @@ package org.example.gtfsynq.api.grpc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
@@ -15,9 +16,11 @@ class MarkerSnapshotTest {
     private final GtfsQueryGrpcServiceTest.CountingRepository repository =
             new GtfsQueryGrpcServiceTest.CountingRepository();
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @Test
     void computesTheSnapshotOncePerInterval() {
-        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
 
         var first = snapshot.current();
         var second = snapshot.current();
@@ -29,7 +32,7 @@ class MarkerSnapshotTest {
 
     @Test
     void scheduledRefreshRecomputesEvenWithinTheInterval() {
-        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
         snapshot.current();
 
         snapshot.refreshScheduled();
@@ -39,7 +42,7 @@ class MarkerSnapshotTest {
 
     @Test
     void keepsThePreviousSnapshotWhenARefreshFails() {
-        var snapshot = new MarkerSnapshot(repository, Duration.ZERO);
+        var snapshot = new MarkerSnapshot(repository, registry, Duration.ZERO);
         snapshot.refresh();
         repository.failing = true;
 
@@ -51,7 +54,7 @@ class MarkerSnapshotTest {
 
     @Test
     void failsAColdStart() {
-        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
         repository.failing = true;
 
         assertThrows(IllegalStateException.class, snapshot::refresh);
@@ -59,7 +62,7 @@ class MarkerSnapshotTest {
 
     @Test
     void aWatcherReceivesTheCurrentSnapshotAndEachRefresh() throws Exception {
-        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
         var seen = new ArrayList<TripMarkersReply>();
 
         try (var subscription = snapshot.watch(seen::add)) {
@@ -78,7 +81,7 @@ class MarkerSnapshotTest {
 
     @Test
     void dropsAWatcherWhoseStreamFails() {
-        var snapshot = new MarkerSnapshot(repository, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
         var live = new ArrayList<TripMarkersReply>();
         snapshot.watch(reply -> {
             throw new IllegalStateException("stream closed");

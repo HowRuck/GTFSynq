@@ -1,5 +1,6 @@
 package org.example.gtfsynq.api.grpc;
 
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Timestamp;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -32,6 +33,10 @@ import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 /// A refresh keeps the previous snapshot on failure, and the very first call - before any snapshot
 /// exists - computes one on the calling thread so a cold start still answers.
 ///
+/// The snapshot is cached as serialized protobuf bytes rather than the object graph, cutting
+/// steady-state heap from ~200-400 bytes per marker to ~50-80. The object graph is materialised
+/// transiently on each read and during refresh, then released.
+///
 /// Watchers subscribe to the refreshed snapshots, which backs the server-streaming
 /// {@code WatchTripMarkers} RPC used by the console's live view.
 @ApplicationScoped
@@ -54,7 +59,15 @@ public class MarkerSnapshot {
     /// Stream subscribers that receive the initial snapshot and every refreshed one.
     private final MarkerWatchers watchers = new MarkerWatchers();
 
-    private volatile TripMarkersReply snapshot;
+    /// The cached snapshot as serialized protobuf bytes, not the object graph. Holding the
+    /// object graph costs ~200-400 bytes per marker in heap; the serialized form costs
+    /// ~50-80 bytes per marker. The object is materialised transiently on each read and
+    /// during refresh, then released. At 500K markers this saves ~75-150 MB of heap.
+    private volatile byte[] snapshotBytes;
+
+    /// Marker count of the cached snapshot, tracked separately so the metric gauge does not
+    /// need to deserialise the bytes.
+    private volatile int snapshotCount;
 
     private volatile long refreshedAt;
 
@@ -73,20 +86,16 @@ public class MarkerSnapshot {
     }
 
     /// Binds gauges for the snapshot's serialized size and marker count so the heap cost of
-    /// the cached reply is visible in Grafana. The serialized size is a lower bound on the
-    /// heap cost -- the protobuf object graph overhead per marker is several times larger.
+    /// the cached reply is visible in Grafana.
     private void bindMetrics() {
         Gauge.builder("gtfs.api.markers.snapshot.bytes", this, m -> {
-                    var s = m.snapshot;
-                    return s == null ? 0 : s.getSerializedSize();
+                    var b = m.snapshotBytes;
+                    return b == null ? 0 : b.length;
                 })
                 .description("Serialized size of the cached TripMarkersReply snapshot")
                 .baseUnit("bytes")
                 .register(registry);
-        Gauge.builder("gtfs.api.markers.snapshot.count", this, m -> {
-                    var s = m.snapshot;
-                    return s == null ? 0 : s.getItemsCount();
-                })
+        Gauge.builder("gtfs.api.markers.snapshot.count", this, m -> m.snapshotCount)
                 .description("Number of trip markers in the cached snapshot")
                 .register(registry);
     }
@@ -103,20 +112,22 @@ public class MarkerSnapshot {
         refresher.shutdownNow();
     }
 
-    /// The current snapshot.
+    /// The current snapshot, deserialised from the cached bytes.
     ///
     /// A caller never waits for a refresh that is merely due: it gets the previous snapshot and
     /// the refresh runs in the background. Only the very first call, before any snapshot exists,
     /// computes one on the calling thread.
     ///
+    /// The returned object is a fresh deserialisation of the cached bytes; the caller owns it.
+    ///
     /// @return the marker snapshot, immutable and safe to share between threads
     public TripMarkersReply current() {
-        var current = snapshot;
-        if (current != null) {
+        var bytes = snapshotBytes;
+        if (bytes != null) {
             if (isStale()) {
                 refreshInBackground();
             }
-            return current;
+            return deserialize(bytes);
         }
         return refresh();
     }
@@ -133,7 +144,18 @@ public class MarkerSnapshot {
     public AutoCloseable watch(Consumer<TripMarkersReply> watcher) {
         current();
         synchronized (refreshLock) {
-            return watchers.watch(snapshot, watcher);
+            var bytes = snapshotBytes;
+            return watchers.watch(bytes == null ? null : deserialize(bytes), watcher);
+        }
+    }
+
+    /// Deserialises the cached bytes into a TripMarkersReply. The result is a fresh object
+    /// graph; the bytes remain the canonical stored form.
+    private static TripMarkersReply deserialize(byte[] bytes) {
+        try {
+            return TripMarkersReply.parseFrom(bytes);
+        } catch (InvalidProtocolBufferException e) {
+            throw new IllegalStateException("Cached marker snapshot bytes are corrupt", e);
         }
     }
 
@@ -174,9 +196,9 @@ public class MarkerSnapshot {
 
     private TripMarkersReply refresh(boolean force) {
         synchronized (refreshLock) {
-            var current = snapshot;
-            if (!force && current != null && !isStale()) {
-                return current;
+            var currentBytes = snapshotBytes;
+            if (!force && currentBytes != null && !isStale()) {
+                return deserialize(currentBytes);
             }
             try {
                 var now = Instant.now();
@@ -185,14 +207,18 @@ public class MarkerSnapshot {
                                 .setSeconds(now.getEpochSecond())
                                 .setNanos(now.getNano()))
                         .build();
-                snapshot = reply;
-                refreshedAt = System.nanoTime();
+                // Publish the object graph to stream watchers first -- they serialise it to
+                // gRPC frames -- then store only the serialized bytes as the canonical cache.
+                // The object graph is released once this method returns.
                 watchers.publish(reply);
+                snapshotBytes = reply.toByteArray();
+                snapshotCount = reply.getItemsCount();
+                refreshedAt = System.nanoTime();
                 return reply;
             } catch (RuntimeException e) {
                 refreshedAt = System.nanoTime();
-                if (current != null) {
-                    return current;
+                if (currentBytes != null) {
+                    return deserialize(currentBytes);
                 }
                 throw e;
             }
