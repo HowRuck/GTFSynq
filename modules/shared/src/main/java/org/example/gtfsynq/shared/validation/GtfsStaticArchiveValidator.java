@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.AgencyRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.RouteRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopRow;
@@ -49,7 +50,18 @@ import org.example.gtfsynq.shared.validation.StaticValidationReport.FileAccumula
 /// referencing it fail their foreign-key check and are skipped in turn, which is what the load does
 /// too, so both stages agree on the skip set by construction. File-level problems (a missing file or
 /// column, an unreadable CSV) and decreasing stop sequences always reject the archive.
+@Slf4j
 public final class GtfsStaticArchiveValidator {
+
+    /// Bounding box for Europe: roughly 34°N to 72°N latitude, 25°W to 45°E longitude.
+    /// Covers Iceland, Svalbard, the Azores and the European part of Russia/Turkey.
+    private static final double EUROPE_MIN_LAT = 34.0;
+
+    private static final double EUROPE_MAX_LAT = 72.0;
+
+    private static final double EUROPE_MIN_LON = -25.0;
+
+    private static final double EUROPE_MAX_LON = 45.0;
 
     private final int maxTrackedTrips;
 
@@ -181,6 +193,7 @@ public final class GtfsStaticArchiveValidator {
                     // check and are skipped in turn — exactly what the load will drop.
                     return;
                 }
+                warnIfOutsideEurope(line, row);
                 if (registerPrimaryKey(outcome, STOPS, line, "stop_id", row.stopId(), ids.stops)) {
                     outcome.skipRow(line);
                 }
@@ -216,6 +229,30 @@ public final class GtfsStaticArchiveValidator {
             // Reachable only if a non-dimension file is routed here, which the kind switch prevents.
             case STOP_TIMES, CALENDAR, CALENDAR_DATES ->
                 throw new IllegalStateException("not a dimension file: " + columns.file());
+        }
+    }
+
+    /// Logs a warning when a stop's coordinates fall outside the European bounding box.
+    /// This is advisory only: the row is still accepted, since feeds outside Europe are
+    /// legitimate and the operator may simply want to know about them.
+    private static void warnIfOutsideEurope(long line, StopRow row) {
+        if (row.stopLat() == null || row.stopLon() == null) {
+            return;
+        }
+        try {
+            var lat = Double.parseDouble(row.stopLat());
+            var lon = Double.parseDouble(row.stopLon());
+            if (lat < EUROPE_MIN_LAT || lat > EUROPE_MAX_LAT || lon < EUROPE_MIN_LON || lon > EUROPE_MAX_LON) {
+                log.warn(
+                        "stops.txt:{}: stop {} ({}) has coordinates outside Europe (lat={}, lon={})",
+                        line,
+                        row.stopId(),
+                        row.stopName(),
+                        lat,
+                        lon);
+            }
+        } catch (NumberFormatException _) {
+            // Malformed values are already reported by the row validator.
         }
     }
 
