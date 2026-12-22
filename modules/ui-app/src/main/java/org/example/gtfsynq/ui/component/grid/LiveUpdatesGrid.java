@@ -1,15 +1,13 @@
 package org.example.gtfsynq.ui.component.grid;
 
 import com.vaadin.flow.component.UI;
-import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.combobox.ComboBoxVariant;
 import com.vaadin.flow.component.grid.GridSortOrder;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.textfield.TextFieldVariant;
 import com.vaadin.flow.data.provider.SortDirection;
+import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.function.SerializableConsumer;
 import java.text.MessageFormat;
@@ -169,19 +167,23 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
 
     /// Adds the keyboard- and screen-reader-friendly way to open a trip. Row clicks stay for mouse
     /// users; the button makes the same action reachable by tabbing through the grid.
+    ///
+    /// Uses {@link LitRenderer} instead of {@code addComponentColumn}: the button is rendered
+    /// entirely client-side from the template, so no server-side Button component instance is
+    /// created per row. At 50 rows per page that is 50 fewer component instances per render.
+    /// The {@code live-trip-open} CSS class sizes the button to one text line; the {@code title}
+    /// attribute provides a native browser tooltip instead of Vaadin's styled tooltip.
     private void openTripColumn() {
         var openLabel = getTranslation("live.map.openTrip");
-        addComponentColumn(trip -> {
-                    var open = new Button(VaadinIcon.ARROW_RIGHT.create());
-                    open.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
-                    // The button is sized to one text line in styles.css; a default small button
-                    // would add 15px to this table's rows and break the shared row height.
-                    open.addClassName("live-trip-open");
-                    open.setAriaLabel(openLabel);
-                    open.setTooltipText(openLabel);
-                    open.addClickListener(event -> openTripHandler.accept(trip));
-                    return open;
-                })
+        addColumn(LitRenderer.<TripRow>of("""
+                <vaadin-button theme="tertiary small" class="live-trip-open"
+                               aria-label="${ariaLabel}" title="${ariaLabel}"
+                               @click="${openTrip}">
+                    <vaadin-icon icon="vaadin:arrow-right"></vaadin-icon>
+                </vaadin-button>
+                """)
+                .withProperty("ariaLabel", trip -> openLabel)
+                .withFunction("openTrip", trip -> openTripHandler.accept(trip)))
                 .setKey("open")
                 .setWidth("3.5rem")
                 .setFlexGrow(0)
