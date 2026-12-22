@@ -220,6 +220,15 @@ gtfsynq:
     # reject the archive. 0 restores strict all-or-nothing validation.
     validation:
       max-skipped-rows: 100
+      # Memory caps for the validator's id indexes and stop-sequence tracker.
+      # max-tracked-ids: cap per index (stops, routes, trips, services), 4 indexes
+      #   exist. At 4M entries each index uses ~64 MiB (long[] at 50% load),
+      #   ~256 MiB total worst case. Lower for regional-only deployments.
+      # max-tracked-trips: cap for the stop-sequence HashMap when stop_times.txt
+      #   is not grouped by trip. At 1M trips, ~100-150 MiB. Only reached for
+      #   malformed or adversarial archives; well-formed feeds never escalate.
+      max-tracked-ids: 4000000
+      max-tracked-trips: 1000000
     persistence:
       enabled: true
       # Rows handed from the archive reader to the database writer per batch.

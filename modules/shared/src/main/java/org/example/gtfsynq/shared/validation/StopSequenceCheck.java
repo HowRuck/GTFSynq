@@ -25,8 +25,10 @@ import java.util.Map;
 /// #complete()} as {@code false}.
 final class StopSequenceCheck {
 
-    /// Default cap on distinct trips tracked in the escalated mode.
-    static final int DEFAULT_MAX_TRACKED_TRIPS = 2_000_000;
+    /// Default cap on distinct trips tracked in the escalated mode (1M trips, ~100-150 MiB
+    /// in the HashMap). Only reached when stop_times.txt is not grouped by trip. Configurable
+    /// per deployment via {@code gtfsynq.static.validation.max-tracked-trips}.
+    static final int DEFAULT_MAX_TRACKED_TRIPS = 1_000_000;
 
     /// How many closed runs are remembered so escalation can replay them into the per-trip map.
     private static final int RECENT_RUNS = 1024;

@@ -21,8 +21,11 @@ import net.openhft.hashing.LongHashFunction;
 /// {@link #truncated()} tells them when tracking stopped so they can avoid reporting the opposite.
 final class HashedIdIndex {
 
-    /// Default cap on distinct ids tracked in one index (8M ids, ~128 MiB of slots).
-    static final int DEFAULT_MAX_TRACKED_IDS = 8_000_000;
+    /// Default cap on distinct ids tracked in one index (4M ids, ~64 MiB of slots).
+    /// Four indexes exist (stops, routes, trips, services), so the worst case across
+    /// all four is ~256 MiB. Configurable per deployment via
+    /// {@code gtfsynq.static.validation.max-tracked-ids}.
+    static final int DEFAULT_MAX_TRACKED_IDS = 4_000_000;
 
     /// Slot marker for "never written"; a real hash of 0 is remapped away by {@link #spread}.
     private static final long EMPTY = 0L;

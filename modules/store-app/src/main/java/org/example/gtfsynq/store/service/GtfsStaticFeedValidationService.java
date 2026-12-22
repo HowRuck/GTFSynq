@@ -1,5 +1,6 @@
 package org.example.gtfsynq.store.service;
 
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,7 +10,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.shared.util.SizeFormat;
@@ -42,7 +42,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 /// wasteful, which is why this is safe to acknowledge after a failure.
 @Singleton
 @Slf4j
-@RequiredArgsConstructor
 public class GtfsStaticFeedValidationService {
 
     private static final String DIGEST_ALGORITHM = "SHA-256";
@@ -59,7 +58,21 @@ public class GtfsStaticFeedValidationService {
 
     private final StaticValidationMetrics metrics;
 
-    private final GtfsStaticArchiveValidator validator = new GtfsStaticArchiveValidator();
+    private final GtfsStaticArchiveValidator validator;
+
+    @Inject
+    public GtfsStaticFeedValidationService(
+            S3Client s3Client,
+            S3StorageProperties storageProperties,
+            StaticValidationProperties properties,
+            StaticValidationMetrics metrics) {
+        this.s3Client = s3Client;
+        this.storageProperties = storageProperties;
+        this.properties = properties;
+        this.metrics = metrics;
+        this.validator =
+                new GtfsStaticArchiveValidator(properties.maxTrackedTrips(), properties.maxTrackedIds());
+    }
 
     /// Outcome of {@link #stage}, with the staged archive when there is one.
     ///
