@@ -29,17 +29,6 @@ public class ThemePickerPanel extends VerticalLayout {
 
     private static final String STANDARD_DARK_BACKGROUND = "#14171d";
 
-    /// Replaces the injected style element, so repeated applies update instead of stacking.
-    private static final String APPLY_JS = """
-        let style = document.getElementById('gtfsynq-generated-theme');
-        if (!style) {
-            style = document.createElement('style');
-            style.id = 'gtfsynq-generated-theme';
-            document.head.appendChild(style);
-        }
-        style.textContent = $0;
-        """;
-
     private final ColorField accent =
             new ColorField(getTranslation("theme.field.accent"), STANDARD_ACCENT, getTranslation("theme.field.reset"));
 
@@ -110,7 +99,10 @@ public class ThemePickerPanel extends VerticalLayout {
         }
         var theme = ThemeGenerator.generate(
                 accent.getValue(), lightBackground.getValue(), darkBackground.getValue(), Options.DEFAULT);
-        getElement().executeJs(APPLY_JS, theme.css());
+        // The injection lives in settings/generated-theme.ts and runs through GeneratedThemeJs, so no
+        // JavaScript string crosses to the browser and the strict Content Security Policy runs it.
+        getUI().ifPresent(ui ->
+                ui.getPage().executeModuleJs(GeneratedThemeJs.class).applyGeneratedTheme(theme.css()));
         // Fill the pickers with the background colors the theme was generated from, so the fields
         // show the applied theme rather than the raw input. These are server-side sets, so the
         // edit-time linking below does not fire on them.

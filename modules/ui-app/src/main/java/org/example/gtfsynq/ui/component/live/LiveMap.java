@@ -17,7 +17,7 @@ import java.util.List;
 /// live set. The element clusters the markers, so a whole city stays one readable bubble until the
 /// user zooms in.
 ///
-/// The element is a plain custom element ({@code live-map.ts}); markers are passed as a compact
+/// The element is a plain custom element ({@code live/live-map.ts}); markers are passed as a compact
 /// JSON property (one {@code [lat, lon, label, detail, delay, reachedMinutesAgo, tripUpdateId]}
 /// tuple per trip), so a poll only sends the marker list and never re-creates the map, and an
 /// unchanged snapshot is not sent at all. Clustering and the basemap live in the element: it uses
@@ -25,7 +25,7 @@ import java.util.List;
 /// offline deployment shows markers instead of a blank map.
 @Tag("live-map")
 @NpmPackage(value = "maplibre-gl", version = "6.23.1")
-@JsModule("./live-map.ts")
+@JsModule("./live/live-map.ts")
 public class LiveMap extends Component {
 
     /// One trip's latest reported position, label, the update id that opens its detail pane, and the

@@ -156,7 +156,7 @@ the umbrella `postgres` reference), then the broader one for context.
 - Use Aura tokens (`--aura-*`, `--vaadin-*`). Do **not** use `LumoUtility` or `lumo-*` tokens
   with Aura. Do not hardcode colours when a token exists.
 - A chart series names an Aura token instead of a colour (`var(--aura-blue-text)`); Chart.js
-  paints a canvas and cannot read custom properties, so `metrics-chart-theme.ts` resolves the
+  paints a canvas and cannot read custom properties, so `metrics/metrics-chart-theme.ts` resolves the
   token to sRGB before every draw and again when the colour scheme changes. Add a series colour
   to the palette in `aura-theme.css`, never a hex value to the chart payload.
 - Prefer component theme variants (`ButtonVariant`, `BadgeVariant`, `GridVariant`) and shadow

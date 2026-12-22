@@ -14,7 +14,8 @@ import org.example.gtfsynq.ui.format.UiFormat;
 /// The card is driven by signals: the view binds what the card shows and the card reacts, so a
 /// background load writes one value and every card updates through its own effect, on the UI thread.
 /// The count-up runs in the browser so it can check the reduced-motion preference; the server only
-/// sends the target value.
+/// sends the target value. The animation is declared in {@code overview/count-up.ts} and called through
+/// {@link CountUpJs}.
 public class StatCard extends Card {
 
     /// A count to display. {@code value} drives the count-up and the change line, while {@code text}
@@ -24,33 +25,6 @@ public class StatCard extends Card {
 
     /// A text value and the tone that colours it: {@code ok}, {@code warning} or {@code error}.
     public record Text(String text, String tone) {}
-
-    private static final String COUNT_UP = """
-        const from = $0;
-        const to = $1;
-        const finalText = $2;
-        const token = (this.countUpToken || 0) + 1;
-        this.countUpToken = token;
-        if (from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            this.textContent = finalText;
-            return;
-        }
-        const start = performance.now();
-        const frame = (now) => {
-            if (token !== this.countUpToken) {
-                return;
-            }
-            const t = Math.min(1, (now - start) / 450);
-            const eased = 1 - Math.pow(1 - t, 3);
-            this.textContent = t < 1
-                ? Math.round(from + (to - from) * eased).toLocaleString()
-                : finalText;
-            if (t < 1) {
-                requestAnimationFrame(frame);
-            }
-        };
-        requestAnimationFrame(frame);
-        """;
 
     private static final String VALUE_CLASS = "stat-value";
 
@@ -107,7 +81,12 @@ public class StatCard extends Card {
         if (shown == null) {
             amount.setText(count.text());
         } else {
-            amount.getElement().executeJs(COUNT_UP, (double) shown, (double) count.value(), count.text());
+            // The animation lives in overview/count-up.ts and runs through CountUpJs, so no JavaScript
+            // string crosses to the browser and the strict Content Security Policy runs it.
+            amount.getUI()
+                    .ifPresent(ui -> ui.getPage()
+                            .executeModuleJs(CountUpJs.class)
+                            .countUp(amount.getElement(), (double) shown, (double) count.value(), count.text()));
             showChange(count.value() - shown);
         }
         shown = count.value();

@@ -74,6 +74,12 @@ quarkus:
 # that holder visible in the log instead of only the threads waiting for it.
 gtfsynq:
   ui:
+    # Vaadin's Content Security Policy mode: strict enforces the nonce-based policy, warn only
+    # reports what it would block, off disables it. Vaadin reads the mode from the
+    # vaadin.contentSecurityPolicy system property, which the Quarkus extension does not bridge
+    # from the application configuration, so CspModeListener sets that property from this value
+    # before the Vaadin servlet initializes.
+    content-security-policy: ${GTFS_CSP_MODE:strict}
     metrics:
       # VictoriaMetrics base URL used by the Metrics view. The monitoring stack exposes it
       # under this Compose hostname; set GTFS_METRICS_URL to point the console elsewhere.

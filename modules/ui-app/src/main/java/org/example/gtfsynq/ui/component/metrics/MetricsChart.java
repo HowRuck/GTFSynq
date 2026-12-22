@@ -25,11 +25,11 @@ import tools.jackson.databind.ObjectMapper;
 /// serialises POJOs reflectively, which would need reflection registrations in the native image.
 ///
 /// Chart.js draws on a canvas, so it cannot inherit CSS custom properties. The defaults for
-/// text, grid, tick and font are applied by {@code metrics-chart-theme.ts}, which resolves them
+/// text, grid, tick and font are applied by {@code metrics/metrics-chart-theme.ts}, which resolves them
 /// from the Aura theme tokens before a chart is built and refreshes them when the browser
 /// switches between light and dark. Series colours name Aura palette tokens for the same reason;
 /// that module also resolves them, and repaints when the colour scheme changes.
-@JsModule("./metrics-chart-theme.ts")
+@JsModule("./metrics/metrics-chart-theme.ts")
 public class MetricsChart extends ChartContainer {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -40,11 +40,9 @@ public class MetricsChart extends ChartContainer {
     /// would read as the same hour twice.
     private static final DateTimeFormatter DATE_AND_TIME = DateTimeFormatter.ofPattern("dd.MM. HH:mm");
 
-    private static final String APPLY_THEME = "if (window.gtfsynqChartTheme) { window.gtfsynqChartTheme.apply(); }";
-
     /// The Aura palette tokens that colour the series inside one panel, in series order. A series
     /// names its token instead of a colour: Chart.js paints a canvas and cannot read CSS custom
-    /// properties, so {@code metrics-chart-theme.ts} resolves the token to the colour the theme
+    /// properties, so {@code metrics/metrics-chart-theme.ts} resolves the token to the colour the theme
     /// paints, in whichever light or dark scheme is active. The {@code -text} variants are Aura's
     /// contrast-adjusted palette, which keeps every line legible on both chart backgrounds.
     private static final List<String> SERIES_TOKENS = List.of(
@@ -62,8 +60,25 @@ public class MetricsChart extends ChartContainer {
 
     /// Draws one line per series, aligned on their timestamps.
     public void show(List<Series> series) {
-        getElement().executeJs(APPLY_THEME);
         showChart(payload(series));
+    }
+
+    /// Builds the chart through {@link ChartControlJs} instead of the wrapper's string-formatted
+    /// JavaScript, which the strict Content Security Policy refuses to compile. The wrapper's
+    /// own {@code chartControlFunc.js} still builds the chart; {@code metrics/chart-control.ts} calls it.
+    @Override
+    public void showChart(String payloadJson) {
+        clear(true);
+        getChartJSDiv().setVisible(true);
+        getUI().ifPresent(ui -> ui.getPage()
+                .executeModuleJs(ChartControlJs.class)
+                .buildChart(getChartJSDivId(), getChartJSDivId() + "Canvas", payloadJson));
+    }
+
+    @Override
+    protected void tryDestroyChart() {
+        getUI().ifPresent(ui ->
+                ui.getPage().executeModuleJs(ChartControlJs.class).tryDestroyChart(getChartJSDivId() + "Canvas"));
     }
 
     @Override

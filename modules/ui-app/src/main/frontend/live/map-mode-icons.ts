@@ -1,14 +1,14 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { themeColor } from './map-basemap';
-import aerialLiftIcon from './icons/transit-aerial-lift.svg?raw';
-import busIcon from './icons/transit-bus.svg?raw';
-import ferryIcon from './icons/transit-ferry.svg?raw';
-import funicularIcon from './icons/transit-funicular.svg?raw';
-import genericIcon from './icons/transit-generic.svg?raw';
-import monorailIcon from './icons/transit-monorail.svg?raw';
-import railIcon from './icons/transit-rail.svg?raw';
-import subwayIcon from './icons/transit-subway.svg?raw';
-import tramIcon from './icons/transit-tram.svg?raw';
+import aerialLiftIcon from '../icons/transit-aerial-lift.svg?raw';
+import busIcon from '../icons/transit-bus.svg?raw';
+import ferryIcon from '../icons/transit-ferry.svg?raw';
+import funicularIcon from '../icons/transit-funicular.svg?raw';
+import genericIcon from '../icons/transit-generic.svg?raw';
+import monorailIcon from '../icons/transit-monorail.svg?raw';
+import railIcon from '../icons/transit-rail.svg?raw';
+import subwayIcon from '../icons/transit-subway.svg?raw';
+import tramIcon from '../icons/transit-tram.svg?raw';
 
 /**
  * The transit modes the live map draws a glyph for.
@@ -64,7 +64,7 @@ const EXTENDED_MODES: ReadonlyArray<readonly [number, number, TransitMode]> = [
 ];
 
 /**
- * Glyphs from Material Symbols (rounded, weight 400), vendored under `icons/` with their
+ * Glyphs from Material Symbols (rounded, weight 400), vendored under `frontend/icons/` with their
  * Apache-2.0 licence. MapLibre renders images, not icon-font glyphs, so the SVG source is
  * rasterised into the style instead of importing a Vaadin icon component.
  */

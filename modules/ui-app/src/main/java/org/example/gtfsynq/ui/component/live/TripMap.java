@@ -17,7 +17,7 @@ import java.util.List;
 /// live overview map, so a poll replaces a small JSON property instead of rebuilding the element.
 @Tag("trip-map")
 @NpmPackage(value = "maplibre-gl", version = "6.23.1")
-@JsModule("./trip-map.ts")
+@JsModule("./live/trip-map.ts")
 public class TripMap extends Component {
 
     /// How a stop relates to the trip's progress. The order is the wire value.

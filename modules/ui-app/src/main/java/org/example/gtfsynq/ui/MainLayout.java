@@ -102,7 +102,9 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
     }
 
     /// A wall clock that ticks in the browser: formatting there avoids a server round trip every
-    /// second and shows the user's own time zone, matching the timestamps in the tables.
+    /// second and shows the user's own time zone, matching the timestamps in the tables. The
+    /// ticking lives in {@code clock.ts} and is started through {@link ClockJs}, so no JavaScript
+    /// string crosses to the browser and the strict Content Security Policy runs it.
     private static Span clock() {
         var clock = new Span();
         clock.addClassName("app-clock");
@@ -110,17 +112,8 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
         // the user is expected to read in sequence.
         clock.getElement().setAttribute("role", "timer");
         clock.getElement().setAttribute("aria-live", "off");
-        clock.getElement().executeJs("""
-            const clock = this;
-            const formatter = new Intl.DateTimeFormat(undefined, {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit'
-            });
-            const tick = () => clock.textContent = formatter.format(new Date());
-            tick();
-            setInterval(tick, 1000);
-            """);
+        clock.addAttachListener(
+                event -> event.getUI().getPage().executeModuleJs(ClockJs.class).startClock(clock.getElement()));
         return clock;
     }
 
