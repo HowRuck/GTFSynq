@@ -18,6 +18,7 @@ import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.TripStatus;
 import org.example.gtfsynq.ui.format.UiFormat;
+import org.example.gtfsynq.ui.support.Translations;
 
 /// Column definitions for the console tables.
 ///
@@ -36,7 +37,7 @@ public final class Columns {
                 .setSortProperty("feedId")
                 .setSortable(true);
         grid.addColumn(feed ->
-                        grid.getTranslation("feed.kind." + (feed.getKind().isEmpty() ? "static" : feed.getKind())))
+                        Translations.of(grid, "feed.kind." + (feed.getKind().isEmpty() ? "static" : feed.getKind())))
                 .setHeader(grid.getTranslation("column.kind"))
                 .setKey("kind")
                 .setSortProperty("kind")
@@ -233,10 +234,10 @@ public final class Columns {
     }
 
     /// Translated GTFS route type for display. Extended route types have no label in the bundle and
-    /// fall back to the numeric code.
+    /// fall back to the numeric code. Cached because this runs once per row in the live grid.
     public static String routeTypeLabel(Component owner, int routeType) {
         return Filters.ROUTE_TYPES.contains(routeType)
-                ? owner.getTranslation("filter.routeType." + routeType)
+                ? Translations.of(owner, "filter.routeType." + routeType)
                 : String.valueOf(routeType);
     }
 
@@ -247,9 +248,10 @@ public final class Columns {
     }
 
     /// Trip status as a badge; the hover title explains the statuses that are only inferred.
+    /// Translations are cached — this runs once per visible row on every grid render.
     private static Badge tripStatus(Grid<TripRow> grid, TripRow trip) {
         var status = TripStatus.of(trip, Instant.now());
-        var badge = new Badge(grid.getTranslation(status.labelKey()));
+        var badge = new Badge(Translations.of(grid, status.labelKey()));
         badge.addThemeVariants(BadgeVariant.SMALL);
         switch (status) {
             case UNDERWAY -> badge.addThemeVariants(BadgeVariant.SUCCESS);
@@ -260,7 +262,7 @@ public final class Columns {
             }
         }
         if (status.titleKey() != null) {
-            badge.getElement().setAttribute("title", grid.getTranslation(status.titleKey()));
+            badge.getElement().setAttribute("title", Translations.of(grid, status.titleKey()));
         }
         return badge;
     }

@@ -13,6 +13,7 @@ import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.component.grid.ValidationSamplesGrid;
 import org.example.gtfsynq.ui.format.UiFormat;
+import org.example.gtfsynq.ui.support.Translations;
 
 /// Small presentational building blocks used inside grid cells and cards.
 public final class UiComponents {
@@ -51,7 +52,7 @@ public final class UiComponents {
             return new Span(UiFormat.NOT_AVAILABLE);
         }
         var status = feed.getPollStatus();
-        var badge = new Badge(context.getTranslation("feed.pollStatus." + status.name()));
+        var badge = new Badge(Translations.of(context, "feed.pollStatus." + status.name()));
         badge.addThemeVariants(BadgeVariant.SMALL);
         switch (status) {
             case POLL_STATUS_OK -> badge.addThemeVariants(BadgeVariant.SUCCESS);
@@ -75,8 +76,8 @@ public final class UiComponents {
             return new Span("");
         }
         if (!feed.hasIngestionFinishedAt()) {
-            var badge = new Badge(context.getTranslation(
-                    "feed.ingestion.stage." + feed.getIngestionStage().name()));
+            var badge = new Badge(Translations.of(
+                    context, "feed.ingestion.stage." + feed.getIngestionStage().name()));
             badge.addThemeVariants(BadgeVariant.SMALL);
             badge.getElement()
                     .setAttribute(
@@ -88,7 +89,7 @@ public final class UiComponents {
         var outcome = feed.hasIngestionOutcome() ? feed.getIngestionOutcome() : "";
         return switch (outcome) {
             case "invalid", "checksum_mismatch", "fetch_failed", "failed", "error", "interrupted" -> {
-                var badge = new Badge(context.getTranslation("feed.ingestion.outcome." + outcome));
+                var badge = new Badge(Translations.of(context, "feed.ingestion.outcome." + outcome));
                 badge.addThemeVariants(BadgeVariant.SMALL, BadgeVariant.ERROR);
                 yield withValidationDetail(context, badge, feed);
             }
@@ -97,6 +98,7 @@ public final class UiComponents {
                 if (skipped == 0) {
                     yield new Span("");
                 }
+                // Parameterised: the skipped count varies per row, so this is not cached.
                 var badge = new Badge(context.getTranslation("feed.ingestion.skipped", skipped));
                 badge.addThemeVariants(BadgeVariant.SMALL, BadgeVariant.WARNING);
                 yield withValidationDetail(context, badge, feed);
@@ -112,7 +114,7 @@ public final class UiComponents {
             return badge;
         }
         badge.addClassName("clickable");
-        badge.getElement().setAttribute("title", context.getTranslation("feed.ingestion.detail.hint"));
+        badge.getElement().setAttribute("title", Translations.of(context, "feed.ingestion.detail.hint"));
         badge.getElement().setAttribute("role", "button");
         badge.getElement().setAttribute("tabindex", "0");
         badge.getElement()
