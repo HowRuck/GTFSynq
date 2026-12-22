@@ -20,15 +20,12 @@ public class ValidationSamplesGrid extends ConsoleGrid<ValidationSample> {
 
     public ValidationSamplesGrid(List<ValidationSample> samples) {
         super(Columns::validationSamples);
-        // File, line and field size to their content and never grow. Type and severity carry a
-        // filter combo box in the header row, so they get a fixed width the filter stays usable
-        // at. The message column takes all remaining width; its full text stays available as the
-        // cell tooltip.
-        for (var key : List.of("file", "line", "field")) {
+        // Every column except message sizes to its content — header text, filter placeholder and
+        // cell values all factor in — and never grows. The message column takes all remaining
+        // width; its full text stays available as the cell tooltip.
+        for (var key : List.of("file", "line", "field", "type", "severity")) {
             getColumnByKey(key).setFlexGrow(0);
         }
-        getColumnByKey("type").setFlexGrow(0).setAutoWidth(false).setWidth("14em");
-        getColumnByKey("severity").setFlexGrow(0).setAutoWidth(false).setWidth("10em");
         getColumnByKey("message").setAutoWidth(false).setFlexGrow(1);
         setAllRowsVisible(true);
 
