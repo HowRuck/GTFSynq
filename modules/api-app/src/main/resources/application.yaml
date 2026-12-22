@@ -41,6 +41,13 @@ quarkus:
     binder:
       http-server:
         suppress-non-application-uris: false
+    # Publish histogram buckets for HTTP server requests so the Grafana dashboards
+    # can compute per-endpoint latency percentiles (p50/p95/p99) with
+    # histogram_quantile(). Without this only _sum/_count are exported and only
+    # average latency is available.
+    distribution:
+      percentile-histogram:
+        "[http.server.requests]": true
 
   # ---- OpenTelemetry -------------------------------------------------------
   # Traces are on by default; logs are enabled here (tech preview); metrics are
