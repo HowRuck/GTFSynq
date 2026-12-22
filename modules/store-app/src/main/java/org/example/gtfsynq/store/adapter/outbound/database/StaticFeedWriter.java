@@ -352,6 +352,11 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
 
     private static final int SWAP_MAX_ATTEMPTS = 4;
 
+    /// PostgreSQL SQL states that make a swap attempt worth retrying: lock timeout (55P03) and
+    /// deadlock (40P01). A deadlock is detected the moment the lock graph cycles, so the retry
+    /// happens quickly; the conflicting reader or writer has usually moved on by the next attempt.
+    private static final Set<String> RETRYABLE_SQL_STATES = Set.of("55P03", "40P01");
+
     StaticFeedWriter(
             Connection connection,
             StaticFeedIngested event,
@@ -427,8 +432,14 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
     ///
     /// Detach/attach need locks on the parent table and can queue behind long-running readers,
     /// autovacuum or an idle-in-transaction session. Each attempt therefore runs with a lock
-    /// timeout; on lock contention the transaction is rolled back and retried, so a stuck lock
-    /// delays the revision instead of hanging the loader forever.
+    /// timeout; on lock contention or deadlock the transaction is rolled back and retried, so a
+    /// stuck lock delays the revision instead of hanging the loader forever.
+    ///
+    /// Deadlocks (40P01) are retried alongside lock timeouts (55P03): the swap locks tables in
+    /// {@link StaticTable} declaration order while API readers lock them in query order, so a
+    /// reader mid-join can cycle the lock graph. The deadlock victim is chosen by PostgreSQL,
+    /// and the surviving transaction finishes quickly, so a retry with jittered backoff clears
+    /// the contention.
     private void swapRevision() throws SQLException {
         var swapStart = System.nanoTime();
         try (var statement = connection.createStatement()) {
@@ -447,11 +458,18 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
                     return;
                 } catch (SQLException e) {
                     rollbackQuietly();
-                    if (!isLockTimeout(e) || attempt >= SWAP_MAX_ATTEMPTS) {
+                    if (!isRetryable(e) || attempt >= SWAP_MAX_ATTEMPTS) {
                         throw e;
                     }
-                    log.warn("Static feed {}: partition swap attempt {} hit a lock wait; retrying", feedId, attempt);
-                    sleepQuietly(attempt * 2_000L);
+                    log.warn(
+                            "Static feed {}: partition swap attempt {} hit {} (SQL state {}); retrying",
+                            feedId,
+                            attempt,
+                            e.getMessage() == null
+                                    ? "a lock error"
+                                    : e.getMessage().split("\\n")[0],
+                            e.getSQLState());
+                    sleepQuietly(attempt * 2_000L + (long) (Math.random() * 1_000L));
                 }
             }
         } finally {
@@ -492,8 +510,8 @@ public final class StaticFeedWriter implements StaticRowSink, AutoCloseable {
         }
     }
 
-    private static boolean isLockTimeout(SQLException e) {
-        return "55P03".equals(e.getSQLState());
+    private static boolean isRetryable(SQLException e) {
+        return RETRYABLE_SQL_STATES.contains(e.getSQLState());
     }
 
     private static void sleepQuietly(long millis) {
