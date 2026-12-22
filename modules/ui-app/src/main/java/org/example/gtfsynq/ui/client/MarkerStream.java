@@ -1,5 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
+import com.google.protobuf.InvalidProtocolBufferException;
 import io.grpc.StatusRuntimeException;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,9 +28,14 @@ import org.jspecify.annotations.Nullable;
 /// Keeps the console's single marker stream alive and fans each snapshot out to attached views.
 ///
 /// One application-wide server stream is subscribed to api-app on a virtual thread, no matter how
-/// many browser sessions are open. The latest snapshot is cached and delivered immediately to a new
-/// watcher, so an attaching view paints markers without waiting for the next refresh tick. When the
-/// stream ends or fails, it reconnects with bounded backoff.
+/// many browser sessions are open. The latest snapshot is cached as serialized protobuf bytes
+/// (not the object graph) and delivered immediately to a new watcher, so an attaching view paints
+/// markers without waiting for the next refresh tick. When the stream ends or fails, it reconnects
+/// with bounded backoff.
+///
+/// The byte[] cache cuts steady-state heap from ~200-400 bytes per trip to ~50-80. The
+/// MarkerSnapshot object graph is materialised transiently on each publish and each new watcher
+/// subscription, then released.
 @ApplicationScoped
 @Slf4j
 class MarkerStream {
@@ -54,9 +60,20 @@ class MarkerStream {
     /// receives snapshots out of order.
     private final Object watchersLock = new Object();
 
-    /// The latest snapshot received on the marker stream, delivered immediately to a new watcher
-    /// so an attaching view draws markers without waiting for the next refresh tick.
-    private volatile @Nullable MarkerSnapshot latest;
+    /// The latest snapshot received on the marker stream, stored as serialized protobuf bytes
+    /// rather than the converted MarkerSnapshot object graph. The object graph costs ~200-400
+    /// bytes per trip in heap; the serialized form costs ~50-80. The MarkerSnapshot is
+    /// materialised transiently when delivering to watchers, then released. At 500K trips this
+    /// saves ~75-150 MB of heap in the app-wide cache.
+    private volatile @Nullable byte[] latestBytes;
+
+    /// When the latest reply arrived, used as the requestedAt fallback when the reply carries
+    /// no computed_at timestamp.
+    private volatile @Nullable Instant latestReceivedAt;
+
+    /// Marker count of the cached snapshot, tracked separately so the metric gauge does not
+    /// need to deserialise the bytes.
+    private volatile int latestCount;
 
     private volatile @Nullable Thread thread;
 
@@ -79,15 +96,19 @@ class MarkerStream {
         this.initialRetry = initialRetry;
     }
 
-    /// Binds gauges for the cached snapshot's trip count and watcher count so the heap cost
-    /// of the app-wide marker cache is visible in Grafana. Each attached Vaadin session
+    /// Binds gauges for the cached snapshot's size, trip count and watcher count so the heap
+    /// cost of the app-wide marker cache is visible in Grafana. Each attached Vaadin session
     /// additionally holds its own JSON payload of similar size -- the per-session multiplication
     /// is the dominant memory cost at scale, not this single cached snapshot.
     private void bindMetrics(MeterRegistry registry) {
-        Gauge.builder("gtfs.ui.markers.cached.count", this, m -> {
-                    var s = m.latest;
-                    return s == null ? 0 : s.trips().size();
+        Gauge.builder("gtfs.ui.markers.cached.bytes", this, m -> {
+                    var b = m.latestBytes;
+                    return b == null ? 0 : b.length;
                 })
+                .description("Serialized size of the cached marker snapshot")
+                .baseUnit("bytes")
+                .register(registry);
+        Gauge.builder("gtfs.ui.markers.cached.count", this, m -> m.latestCount)
                 .description("Number of trip positions in the cached marker snapshot")
                 .register(registry);
         Gauge.builder("gtfs.ui.markers.watchers", this, m -> m.watchers.size())
@@ -127,9 +148,12 @@ class MarkerStream {
     public AutoCloseable watch(Consumer<MarkerSnapshot> listener) {
         synchronized (watchersLock) {
             watchers.add(listener);
-            var current = latest;
-            if (current != null && !deliver(listener, current)) {
-                watchers.remove(listener);
+            var bytes = latestBytes;
+            if (bytes != null) {
+                var current = toSnapshot(bytes, latestReceivedAt);
+                if (!deliver(listener, current)) {
+                    watchers.remove(listener);
+                }
             }
         }
         return () -> watchers.remove(listener);
@@ -143,7 +167,7 @@ class MarkerStream {
             try {
                 var replies = openStream();
                 while (replies.hasNext()) {
-                    publish(MarkerSnapshots.of(replies.next(), Instant.now()));
+                    publish(replies.next());
                     retry = initialRetry;
                 }
                 log.info("Marker stream ended; reconnecting in {}", retry);
@@ -178,14 +202,33 @@ class MarkerStream {
         return s.watchTripMarkers(TripMarkersRequest.getDefaultInstance());
     }
 
-    private void publish(MarkerSnapshot snapshot) {
+    /// Stores the reply as serialized bytes, then materialises the MarkerSnapshot object graph
+    /// transiently for delivery to watchers. The object graph is released once every watcher
+    /// has received it; only the bytes remain cached.
+    private void publish(TripMarkersReply reply) {
+        var receivedAt = Instant.now();
+        var bytes = reply.toByteArray();
+        var snapshot = MarkerSnapshots.of(reply, receivedAt);
         synchronized (watchersLock) {
-            latest = snapshot;
+            latestBytes = bytes;
+            latestReceivedAt = receivedAt;
+            latestCount = reply.getItemsCount();
             for (var watcher : watchers) {
                 if (!deliver(watcher, snapshot)) {
                     watchers.remove(watcher);
                 }
             }
+        }
+    }
+
+    /// Reconstructs a MarkerSnapshot from the cached bytes. Used when a new watcher subscribes
+    /// and needs the current snapshot delivered immediately.
+    private static MarkerSnapshot toSnapshot(byte[] bytes, @Nullable Instant receivedAt) {
+        try {
+            var reply = TripMarkersReply.parseFrom(bytes);
+            return MarkerSnapshots.of(reply, receivedAt != null ? receivedAt : Instant.now());
+        } catch (InvalidProtocolBufferException e) {
+            throw new IllegalStateException("Cached marker snapshot bytes are corrupt", e);
         }
     }
 
