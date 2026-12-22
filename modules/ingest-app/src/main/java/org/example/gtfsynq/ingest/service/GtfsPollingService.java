@@ -1,5 +1,7 @@
 package org.example.gtfsynq.ingest.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.io.FilterInputStream;
@@ -14,9 +16,11 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ingest.adapter.inbound.http.ContentDecoder;
@@ -66,6 +70,7 @@ public class GtfsPollingService {
     private final HttpTimeouts httpTimeouts;
     private final GtfsNativeFilter nativeFilter;
     private final GtfsFeedPollKafkaProducer feedPollProducer;
+    private final MeterRegistry registry;
     private final String acceptEncoding;
     private final String userAgent;
 
@@ -74,6 +79,7 @@ public class GtfsPollingService {
             HttpTimeouts httpTimeouts,
             GtfsNativeFilter nativeFilter,
             GtfsFeedPollKafkaProducer feedPollProducer,
+            MeterRegistry registry,
             @ConfigProperty(name = "gtfsynq.http.accept-encoding", defaultValue = DEFAULT_ACCEPT_ENCODING)
                     String acceptEncoding,
             @ConfigProperty(name = "gtfsynq.http.user-agent", defaultValue = DEFAULT_USER_AGENT) String userAgent) {
@@ -81,6 +87,7 @@ public class GtfsPollingService {
         this.httpTimeouts = httpTimeouts;
         this.nativeFilter = nativeFilter;
         this.feedPollProducer = feedPollProducer;
+        this.registry = registry;
         this.acceptEncoding = acceptEncoding;
         this.userAgent = userAgent;
     }
@@ -143,6 +150,7 @@ public class GtfsPollingService {
                             known.etag(),
                             known.lastModified());
                     publishState(feedId, feedUrl, PollStatus.POLL_STATUS_NOT_MODIFIED, 0, null, known);
+                    recordPollDuration(feedId, PollStatus.POLL_STATUS_NOT_MODIFIED, startNanos);
                     return List.of();
                 }
 
@@ -156,12 +164,14 @@ public class GtfsPollingService {
                             Optional.ofNullable(retryAfter).orElse("unknown"));
 
                     publishState(feedId, feedUrl, PollStatus.POLL_STATUS_RATE_LIMITED, 0, null, null);
+                    recordPollDuration(feedId, PollStatus.POLL_STATUS_RATE_LIMITED, startNanos);
                     return null;
                 }
 
                 if (statusCode < 200 || statusCode >= 300) {
                     log.warn("Unexpected HTTP {} for {}", statusCode, feedId);
                     publishState(feedId, feedUrl, PollStatus.POLL_STATUS_HTTP_ERROR, 0, null, null);
+                    recordPollDuration(feedId, PollStatus.POLL_STATUS_HTTP_ERROR, startNanos);
                     return null;
                 }
 
@@ -188,6 +198,7 @@ public class GtfsPollingService {
                             metered.count(),
                             HexFormat.of().formatHex(metered.digest()),
                             received);
+                    recordPollDuration(feedId, PollStatus.POLL_STATUS_OK, startNanos);
                     return entities;
                 } finally {
                     log.debug("Processed {} in {} ms", feedId, (System.nanoTime() - startNanos) / 1_000_000);
@@ -196,20 +207,39 @@ public class GtfsPollingService {
         } catch (IOException e) {
             log.error("I/O error polling feed {}: {}", feedId, e.getMessage());
             publishState(feedId, feedUrl, PollStatus.POLL_STATUS_ERROR, 0, null, null);
+            recordPollDuration(feedId, PollStatus.POLL_STATUS_ERROR, startNanos);
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.error("Interrupted while polling feed {}: {}", feedId, e.getMessage());
+            recordPollDuration(feedId, PollStatus.POLL_STATUS_ERROR, startNanos);
             return null;
         } catch (GtfsIngestionException e) {
             log.error("Ingestion error polling feed {}: {}", feedId, e.getMessage());
             publishState(feedId, feedUrl, PollStatus.POLL_STATUS_ERROR, 0, null, null);
+            recordPollDuration(feedId, PollStatus.POLL_STATUS_ERROR, startNanos);
             return null;
         } catch (RuntimeException e) {
             log.error("Unexpected error polling feed {}: {}", feedId, e.getMessage(), e);
             publishState(feedId, feedUrl, PollStatus.POLL_STATUS_ERROR, 0, null, null);
+            recordPollDuration(feedId, PollStatus.POLL_STATUS_ERROR, startNanos);
             return null;
         }
+    }
+
+    /// Records the duration of one realtime poll, tagged by feed and outcome.
+    ///
+    /// The outcome tag is derived from the {@link PollStatus} enum name with the
+    /// {@code POLL_STATUS_} prefix stripped and lowercased, so the timer and the published
+    /// poll state can never disagree about what an outcome is called.
+    private void recordPollDuration(String feedId, PollStatus status, long startNanos) {
+        var outcome = status.name().replace("POLL_STATUS_", "").toLowerCase(Locale.ROOT);
+        Timer.builder("gtfs.realtime.poll.duration")
+                .description("Time to poll one GTFS-RT feed over HTTP")
+                .tags("feed", feedId, "outcome", outcome)
+                .publishPercentileHistogram()
+                .register(registry)
+                .record(System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
     }
 
     private void publishState(

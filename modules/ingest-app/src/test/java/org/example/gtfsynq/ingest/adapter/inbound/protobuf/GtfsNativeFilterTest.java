@@ -14,6 +14,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
 import java.util.Locale;
+import org.example.gtfsynq.ingest.service.metrics.RealtimeFeedMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Kind;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Stage;
@@ -47,7 +48,8 @@ class GtfsNativeFilterTest {
                 new OffHeapFileScribe(directory.resolve("state.bin").toString())));
         store.init();
         registry = new SimpleMeterRegistry();
-        filter = new GtfsNativeFilter(store, registry, new LiveUpdateMetrics(registry), 8);
+        filter = new GtfsNativeFilter(
+                store, registry, new LiveUpdateMetrics(registry), new RealtimeFeedMetrics(registry), 8);
     }
 
     @AfterEach

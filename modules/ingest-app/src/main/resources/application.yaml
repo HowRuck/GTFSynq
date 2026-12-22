@@ -34,6 +34,7 @@ quarkus:
         "[http.server.requests]": true
         "[gtfs.static.cycle.duration]": true
         "[gtfs.static.download.duration]": true
+        "[gtfs.realtime.poll.duration]": true
 
   # ---- OpenTelemetry -------------------------------------------------------
   # Traces are on by default; logs are enabled here (tech preview); metrics are

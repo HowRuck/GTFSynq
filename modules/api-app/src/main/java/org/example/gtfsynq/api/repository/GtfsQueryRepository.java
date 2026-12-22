@@ -32,6 +32,7 @@ import org.example.gtfsynq.api.dto.TripDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.dto.ValidationSampleDto;
+import org.example.gtfsynq.api.observability.Timed;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -41,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 /// existing schema mixes TimescaleDB hypertables, composite primary keys and PostgreSQL enums, and
 /// the UI only needs to list and filter rows.
 @ApplicationScoped
+@Timed
 public class GtfsQueryRepository {
 
     private static final int MAX_PAGE_SIZE = 200;

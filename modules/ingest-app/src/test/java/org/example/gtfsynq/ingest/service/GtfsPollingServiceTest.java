@@ -27,6 +27,7 @@ import org.example.gtfsynq.ingest.adapter.inbound.protobuf.GtfsNativeFilter;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
 import org.example.gtfsynq.ingest.config.FeedAuth;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
+import org.example.gtfsynq.ingest.service.metrics.RealtimeFeedMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
 import org.example.gtfsynq.shared.protocol.BinaryFeedEntityWithMetadata;
 import org.example.gtfsynq.shared.protocol.FeedKind;
@@ -166,7 +167,13 @@ class GtfsPollingServiceTest {
         filter = new RecordingNativeFilter();
         producer = new RecordingPollProducer();
         return new GtfsPollingService(
-                httpClient, new HttpTimeouts(2_000, 5_000), filter, producer, acceptEncoding, userAgent);
+                httpClient,
+                new HttpTimeouts(2_000, 5_000),
+                filter,
+                producer,
+                new SimpleMeterRegistry(),
+                acceptEncoding,
+                userAgent);
     }
 
     private static byte[] gzip(byte[] data) throws IOException {
@@ -191,7 +198,12 @@ class GtfsPollingServiceTest {
         private byte[] parsed;
 
         private RecordingNativeFilter() {
-            super(null, new SimpleMeterRegistry(), new LiveUpdateMetrics(new SimpleMeterRegistry()), 8);
+            super(
+                    null,
+                    new SimpleMeterRegistry(),
+                    new LiveUpdateMetrics(new SimpleMeterRegistry()),
+                    new RealtimeFeedMetrics(new SimpleMeterRegistry()),
+                    8);
         }
 
         @Override

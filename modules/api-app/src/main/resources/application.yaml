@@ -48,6 +48,7 @@ quarkus:
     distribution:
       percentile-histogram:
         "[http.server.requests]": true
+        "[gtfs.api.query.duration]": true
 
   # ---- OpenTelemetry -------------------------------------------------------
   # Traces are on by default; logs are enabled here (tech preview); metrics are

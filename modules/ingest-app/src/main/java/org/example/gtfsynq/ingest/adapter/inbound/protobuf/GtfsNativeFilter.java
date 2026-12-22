@@ -16,6 +16,7 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import net.openhft.hashing.LongHashFunction;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.example.gtfsynq.ingest.service.metrics.RealtimeFeedMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Kind;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Stage;
@@ -31,6 +32,7 @@ public class GtfsNativeFilter {
 
     private final OffHeapHashStore stateStore;
     private final LiveUpdateMetrics liveMetrics;
+    private final RealtimeFeedMetrics realtimeFeedMetrics;
     private final Counter skippedInvalidCounter;
     private final int readBufferSizeMb;
 
@@ -38,9 +40,11 @@ public class GtfsNativeFilter {
             OffHeapHashStore stateStore,
             MeterRegistry registry,
             LiveUpdateMetrics liveMetrics,
+            RealtimeFeedMetrics realtimeFeedMetrics,
             @ConfigProperty(name = "gtfsynq.read-buffer-size", defaultValue = "8") int readBufferSizeMb) {
         this.stateStore = stateStore;
         this.liveMetrics = liveMetrics;
+        this.realtimeFeedMetrics = realtimeFeedMetrics;
         this.skippedInvalidCounter = Counter.builder("gtfs.ingest.skipped.invalid")
                 .description("Feed entities skipped due to missing id or type")
                 .register(registry);
@@ -69,6 +73,30 @@ public class GtfsNativeFilter {
 
         stateStore.put(headerKey, headerHash);
         return true;
+    }
+
+    /// GTFS-RT {@code FeedHeader} field numbers. The timestamp is the origin's own generation
+    /// time as a POSIX epoch second; comparing it against the local clock yields the feed lag.
+    private static final int HEADER_FIELD_TIMESTAMP = 3;
+
+    /// Parses the {@code FeedHeader} protobuf and records its timestamp for the lag gauge.
+    /// Feeds that omit the timestamp leave no series rather than reporting a misleading zero.
+    private void recordFeedHeaderTimestamp(String feedId, byte[] headerBytes) {
+        try {
+            var headerCis = CodedInputStream.newInstance(headerBytes);
+            while (!headerCis.isAtEnd()) {
+                var tag = headerCis.readTag();
+                var fieldNumber = WireFormat.getTagFieldNumber(tag);
+                if (fieldNumber == HEADER_FIELD_TIMESTAMP) {
+                    var epochSeconds = headerCis.readUInt64();
+                    realtimeFeedMetrics.recordFeedTimestamp(feedId, epochSeconds * 1000L);
+                    return;
+                }
+                headerCis.skipField(tag);
+            }
+        } catch (IOException e) {
+            log.debug("Failed to parse FeedHeader timestamp for feed {}", feedId, e);
+        }
     }
 
     /// Process a single feed entity and return a
@@ -154,6 +182,8 @@ public class GtfsNativeFilter {
                 break;
             } else if (fieldNumber == 1) {
                 var headerBytes = cis.readByteArray();
+
+                recordFeedHeaderTimestamp(feedId, headerBytes);
 
                 if (!checkHeaderChanged(feedId, feedUrl, headerBytes)) {
                     log.info("Header hash match for feed {}[{}]", feedId, feedUrl);
