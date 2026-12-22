@@ -27,6 +27,13 @@ quarkus:
     binder:
       http-server:
         suppress-non-application-uris: false
+    # Histogram buckets for HTTP and custom timers so Grafana can compute
+    # percentiles (p50/p95/p99) with histogram_quantile().
+    distribution:
+      percentile-histogram:
+        "[http.server.requests]": true
+        "[gtfs.static.cycle.duration]": true
+        "[gtfs.static.download.duration]": true
 
   # ---- OpenTelemetry -------------------------------------------------------
   # Traces are on by default; logs are enabled here (tech preview); metrics are

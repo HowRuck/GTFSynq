@@ -28,6 +28,11 @@ quarkus:
     binder:
       http-server:
         suppress-non-application-uris: false
+    # Histogram buckets for HTTP so Grafana can compute percentiles
+    # (p50/p95/p99) with histogram_quantile().
+    distribution:
+      percentile-histogram:
+        "[http.server.requests]": true
 
   otel:
     # Set QUARKUS_OTEL_SDK_DISABLED=true when the app runs without the
