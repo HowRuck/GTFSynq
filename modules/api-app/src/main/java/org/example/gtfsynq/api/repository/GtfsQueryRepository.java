@@ -461,6 +461,7 @@ public class GtfsQueryRepository {
                         rs.getString("ingestion_outcome"),
                         rs.getObject("validation_violations", Long.class),
                         rs.getObject("validation_skipped_rows", Long.class),
+                        rs.getObject("validation_warnings", Long.class),
                         validationSamples(rs)));
     }
 
@@ -479,7 +480,7 @@ public class GtfsQueryRepository {
                    f.ingested_at, f.loaded_at, a.agency_names,
                    'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at,
                    i.ingestion_stage, i.ingestion_started_at, i.ingestion_finished_at, i.ingestion_outcome,
-                   i.validation_violations, i.validation_skipped_rows, i.validation_samples
+                   i.validation_violations, i.validation_skipped_rows, i.validation_warnings, i.validation_samples
             FROM static_feeds f
             LEFT JOIN LATERAL (
                 SELECT last_status, last_polled_at
@@ -497,8 +498,10 @@ public class GtfsQueryRepository {
                 SELECT r.stage::text AS ingestion_stage, r.started_at AS ingestion_started_at,
                        r.finished_at AS ingestion_finished_at, r.outcome AS ingestion_outcome,
                        r.violations AS validation_violations, r.skipped_rows AS validation_skipped_rows,
+                       r.warnings AS validation_warnings,
                        COALESCE((SELECT jsonb_agg(jsonb_build_object(
-                           'file', v.file, 'line', v.line, 'field', v.field, 'message', v.message)
+                           'file', v.file, 'line', v.line, 'field', v.field, 'message', v.message,
+                           'type', v.type, 'severity', v.severity::text)
                            ORDER BY v.file, v.line)
                            FROM static_ingestion_violations v
                            WHERE v.run_id = r.run_id), '[]'::jsonb) AS validation_samples
@@ -518,7 +521,7 @@ public class GtfsQueryRepository {
                        NULL, r.source_etag, r.source_last_modified, r.size_bytes,
                        COALESCE(r.last_changed_at, r.last_polled_at), r.last_polled_at, NULL::text[],
                        'realtime', r.last_status::text, r.last_polled_at,
-                       NULL, NULL, NULL, NULL, NULL, NULL, NULL
+                       NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
                 FROM feed_poll_state r
                 WHERE r.kind = 'realtime'
                 """;
@@ -1603,7 +1606,9 @@ public class GtfsQueryRepository {
                         node.get("file").stringValue(),
                         node.get("line").asLong(),
                         node.get("field").stringValue(),
-                        node.get("message").stringValue()));
+                        node.get("message").stringValue(),
+                        node.path("type").stringValue(),
+                        node.path("severity").stringValue()));
             }
             return samples;
         } catch (JacksonException e) {

@@ -66,13 +66,13 @@ public class StaticIngestionRunRepository {
 
     private static final String RECORD_VALIDATION_SQL = """
         UPDATE static_ingestion_runs
-        SET violations = ?, skipped_rows = ?
+        SET violations = ?, warnings = ?, skipped_rows = ?
         WHERE run_id = ?
         """;
 
     private static final String INSERT_SAMPLE_SQL = """
-        INSERT INTO static_ingestion_violations (run_id, file, line, field, message)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO static_ingestion_violations (run_id, file, line, field, message, type, severity)
+        VALUES (?, ?, ?, ?, ?, ?, CAST(? AS validation_severity))
         """;
 
     private final DataSource dataSource;
@@ -146,8 +146,9 @@ public class StaticIngestionRunRepository {
             connection.setAutoCommit(false);
             try (var update = connection.prepareStatement(RECORD_VALIDATION_SQL)) {
                 update.setLong(1, report.violations());
-                update.setLong(2, report.skippedRows());
-                update.setLong(3, runId);
+                update.setLong(2, report.warnings());
+                update.setLong(3, report.skippedRows());
+                update.setLong(4, runId);
                 update.executeUpdate();
             }
             try (var insert = connection.prepareStatement(INSERT_SAMPLE_SQL)) {
@@ -158,6 +159,8 @@ public class StaticIngestionRunRepository {
                         insert.setLong(3, sample.line());
                         insert.setString(4, sample.field());
                         insert.setString(5, sample.message());
+                        insert.setString(6, sample.type());
+                        insert.setString(7, sample.severity().name());
                         insert.addBatch();
                     }
                 }

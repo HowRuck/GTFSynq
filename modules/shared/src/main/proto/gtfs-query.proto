@@ -147,10 +147,11 @@ message StaticFeed {
   // checksum_mismatch, fetch_failed, disabled, failed, error or interrupted.
   optional string ingestion_outcome = 19;
   // Validation detail of the latest run; absent when the run recorded none. violations counts
-  // every violation the validator found, skipped_rows how many rows were dropped at load under
-  // the row-level tolerance.
+  // every violation the validator found, warnings the advisory findings, skipped_rows how many
+  // rows were dropped at load under the row-level tolerance.
   optional uint64 validation_violations = 20;
   optional uint64 validation_skipped_rows = 21;
+  optional uint64 validation_warnings = 23;
   // Retained violation samples of the latest run, capped per file by the validator.
   repeated ValidationSample validation_samples = 22;
 }
@@ -161,6 +162,11 @@ message ValidationSample {
   int64 line = 2;
   string field = 3;
   string message = 4;
+  // Rule category: the YAVI message key (e.g. "gtfs.latitude") or a ValidationTypes constant
+  // (e.g. "foreign_key", "outside_europe").
+  string type = 5;
+  // "ERROR" or "WARNING"; warnings are advisory and never reject the archive.
+  string severity = 6;
 }
 
 message StaticFeedsRequest {

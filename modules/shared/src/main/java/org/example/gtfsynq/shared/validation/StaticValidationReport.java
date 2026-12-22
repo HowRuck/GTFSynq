@@ -24,11 +24,16 @@ import java.util.TreeMap;
 /// #skippedLines()} hands the line numbers to the archive reader so the load drops exactly the rows
 /// validation counted. File-level problems — a missing file or column, an unreadable CSV — and
 /// decreasing stop sequences always reject the archive and never appear as skips.
+///
+/// Each finding carries a {@link ValidationSeverity} and a type string (see {@link ValidationTypes}
+/// and the YAVI message keys). {@link ValidationSeverity#WARNING} findings are advisory: they are
+/// retained as samples and counted separately, but never affect {@link #valid()}.
 public record StaticValidationReport(
         boolean valid,
         Map<String, FileOutcome> files,
         long rowsChecked,
         long violations,
+        long warnings,
         long skippedRows,
         Map<String, Set<Long>> skippedLines) {
 
@@ -46,12 +51,14 @@ public record StaticValidationReport(
         skippedLines = Collections.unmodifiableSortedMap(lines);
     }
 
-    public record Violation(String file, long line, String field, String message) {}
+    public record Violation(
+            String file, long line, String field, String message, String type, ValidationSeverity severity) {}
 
     public record FileOutcome(
             boolean present,
             long rows,
             long violations,
+            long warnings,
             long droppedViolations,
             List<Violation> samples,
             boolean complete) {
@@ -68,6 +75,7 @@ public record StaticValidationReport(
         boolean present;
         long rows;
         long violations;
+        long warnings;
         long rowViolations;
         long skippedRows;
         boolean complete = true;
@@ -79,22 +87,42 @@ public record StaticValidationReport(
         }
 
         /// A file-level problem: always rejects the archive, whatever the skip tolerance.
-        void add(GtfsStaticFile file, long line, String message) {
-            add(file, line, file.fileName(), message);
+        void add(GtfsStaticFile file, long line, String type, String message) {
+            add(file, line, file.fileName(), type, message);
         }
 
-        void add(GtfsStaticFile file, long line, String field, String message) {
-            violations++;
+        void add(GtfsStaticFile file, long line, String field, String type, String message) {
+            add(file, line, field, type, message, ValidationSeverity.ERROR);
+        }
+
+        void add(
+                GtfsStaticFile file,
+                long line,
+                String field,
+                String type,
+                String message,
+                ValidationSeverity severity) {
+            if (severity == ValidationSeverity.WARNING) {
+                warnings++;
+            } else {
+                violations++;
+            }
             if (samples.size() < MAX_VIOLATIONS_PER_FILE) {
-                samples.add(new Violation(file.fileName(), line, field, message));
+                samples.add(new Violation(file.fileName(), line, field, message, type, severity));
             }
         }
 
         /// A row-level problem: counted like any violation, but its row may be skipped instead of
         /// rejecting the archive.
-        void addRow(GtfsStaticFile file, long line, String field, String message) {
-            add(file, line, field, message);
+        void addRow(GtfsStaticFile file, long line, String field, String type, String message) {
+            add(file, line, field, type, message, ValidationSeverity.ERROR);
             rowViolations++;
+        }
+
+        /// An advisory finding: retained as a sample and counted as a warning, but never rejects
+        /// the archive or skips a row.
+        void addWarning(GtfsStaticFile file, long line, String field, String type, String message) {
+            add(file, line, field, type, message, ValidationSeverity.WARNING);
         }
 
         /// Marks one row as skipped. The validator's row handlers call this at most once per row
@@ -108,7 +136,7 @@ public record StaticValidationReport(
         }
 
         FileOutcome outcome() {
-            return new FileOutcome(present, rows, violations, violations - samples.size(), samples, complete);
+            return new FileOutcome(present, rows, violations, warnings, violations - samples.size(), samples, complete);
         }
     }
 
@@ -118,12 +146,14 @@ public record StaticValidationReport(
         var files = new TreeMap<String, FileOutcome>();
         var skippedLines = new TreeMap<String, Set<Long>>();
         var violations = 0L;
+        var warnings = 0L;
         var rowViolations = 0L;
         var skippedRows = 0L;
         for (var entry : accumulators.entrySet()) {
             var accumulator = entry.getValue();
             files.put(entry.getKey(), accumulator.outcome());
             violations += accumulator.violations;
+            warnings += accumulator.warnings;
             rowViolations += accumulator.rowViolations;
             skippedRows += accumulator.skippedRows;
             if (!accumulator.skippedLines.isEmpty()) {
@@ -131,7 +161,8 @@ public record StaticValidationReport(
             }
         }
         // File-level problems always reject; row-level ones reject only beyond the tolerance.
+        // Warnings never affect validity.
         var valid = violations == rowViolations && skippedRows <= maxSkippedRows;
-        return new StaticValidationReport(valid, files, rowsChecked, violations, skippedRows, skippedLines);
+        return new StaticValidationReport(valid, files, rowsChecked, violations, warnings, skippedRows, skippedLines);
     }
 }

@@ -31,6 +31,7 @@ public record StaticFeedDto(
         String ingestionOutcome,
         Long validationViolations,
         Long validationSkippedRows,
+        Long validationWarnings,
         List<ValidationSampleDto> validationSamples) {
 
     /// Copies the lists so a caller cannot change the row through them.

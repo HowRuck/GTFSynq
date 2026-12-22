@@ -161,10 +161,28 @@ public final class Columns {
         grid.addColumn(sample -> UiFormat.text(sample.getField()))
                 .setHeader(grid.getTranslation("column.field"))
                 .setKey("field");
+        grid.addColumn(sample -> UiFormat.text(sample.getType()))
+                .setHeader(grid.getTranslation("column.type"))
+                .setKey("type");
+        grid.addComponentColumn(sample -> severityBadge(grid, sample.getSeverity()))
+                .setHeader(grid.getTranslation("column.severity"))
+                .setKey("severity");
         grid.addColumn(sample -> UiFormat.text(sample.getMessage()))
                 .setHeader(grid.getTranslation("column.message"))
                 .setKey("message")
                 .setTooltipGenerator(ValidationSample::getMessage);
+    }
+
+    /// Severity as a coloured badge: red for errors, orange for advisory warnings.
+    private static Badge severityBadge(Grid<ValidationSample> grid, String severity) {
+        var badge = new Badge(Translations.of(grid, "filter.validationSeverity." + severity));
+        badge.addThemeVariants(BadgeVariant.SMALL);
+        if ("WARNING".equals(severity)) {
+            badge.addThemeVariants(BadgeVariant.WARNING);
+        } else {
+            badge.addThemeVariants(BadgeVariant.ERROR);
+        }
+        return badge;
     }
 
     /// Columns of the live trip table.

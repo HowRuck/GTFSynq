@@ -232,6 +232,7 @@ class GtfsQueryMapperTest {
                 null,
                 null,
                 null,
+                null,
                 List.of());
         var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
                 .getItems(0);
@@ -265,18 +266,27 @@ class GtfsQueryMapperTest {
                 "loaded",
                 16L,
                 16L,
+                3L,
                 List.of(new ValidationSampleDto(
-                        "stops.txt", 108003, "stop_lat", "\"56030846.000000\" must be a number between -90 and 90")));
+                        "stops.txt",
+                        108003,
+                        "stop_lat",
+                        "\"56030846.000000\" must be a number between -90 and 90",
+                        "gtfs.latitude",
+                        "ERROR")));
         var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
                 .getItems(0);
 
         assertEquals(16, item.getValidationViolations());
         assertEquals(16, item.getValidationSkippedRows());
+        assertEquals(3, item.getValidationWarnings());
         assertEquals(1, item.getValidationSamplesCount());
         var sample = item.getValidationSamples(0);
         assertEquals("stops.txt", sample.getFile());
         assertEquals(108003, sample.getLine());
         assertEquals("stop_lat", sample.getField());
+        assertEquals("gtfs.latitude", sample.getType());
+        assertEquals("ERROR", sample.getSeverity());
     }
 
     @Test
@@ -329,6 +339,7 @@ class GtfsQueryMapperTest {
                 outcome,
                 null,
                 null,
+                null,
                 List.of());
     }
 
@@ -376,6 +387,7 @@ class GtfsQueryMapperTest {
                 OffsetDateTime.parse("2026-10-23T10:01:00Z"),
                 agencyNames,
                 "static",
+                null,
                 null,
                 null,
                 null,

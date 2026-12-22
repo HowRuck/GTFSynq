@@ -70,8 +70,7 @@ public class GtfsStaticFeedValidationService {
         this.storageProperties = storageProperties;
         this.properties = properties;
         this.metrics = metrics;
-        this.validator =
-                new GtfsStaticArchiveValidator(properties.maxTrackedTrips(), properties.maxTrackedIds());
+        this.validator = new GtfsStaticArchiveValidator(properties.maxTrackedTrips(), properties.maxTrackedIds());
     }
 
     /// Outcome of {@link #stage}, with the staged archive when there is one.
@@ -195,13 +194,15 @@ public class GtfsStaticFeedValidationService {
 
         if (report.valid()) {
             metrics.recordResult(event.getFeedId(), Result.VALID);
-            if (report.skippedRows() > 0) {
+            if (report.skippedRows() > 0 || report.warnings() > 0) {
                 log.warn(
-                        "Static feed {} ({}) accepted with {} skipped rows (limit {}), dropped at load",
+                        "Static feed {} ({}) accepted with {} skipped rows (limit {}), {} warnings{}",
                         event.getFeedId(),
                         event.getObjectKey(),
                         report.skippedRows(),
-                        properties.maxSkippedRows());
+                        properties.maxSkippedRows(),
+                        report.warnings(),
+                        report.skippedRows() > 0 ? ", dropped at load" : "");
                 logSamples(report);
             } else {
                 log.info(
@@ -216,10 +217,12 @@ public class GtfsStaticFeedValidationService {
 
         metrics.recordResult(event.getFeedId(), Result.INVALID);
         log.warn(
-                "Static feed {} ({}) is invalid: {} violations in {} rows checked, {} rows skipped (limit {}){}",
+                "Static feed {} ({}) is invalid: {} violations, {} warnings in {} rows checked, {} rows skipped (limit"
+                        + " {}){}",
                 event.getFeedId(),
                 event.getObjectKey(),
                 report.violations(),
+                report.warnings(),
                 report.rowsChecked(),
                 report.skippedRows(),
                 properties.maxSkippedRows(),
@@ -230,12 +233,17 @@ public class GtfsStaticFeedValidationService {
         return new Validation(Result.INVALID, null, report);
     }
 
-    /// Logs the retained violation samples; capped per file by the validator, so this cannot flood.
+    /// Logs the retained validation samples; capped per file by the validator, so this cannot flood.
     private static void logSamples(StaticValidationReport report) {
         report.files()
                 .forEach((file, outcome) -> outcome.samples()
-                        .forEach(violation -> log.warn(
-                                "  {}:{} {}: {}", file, violation.line(), violation.field(), violation.message())));
+                        .forEach(sample -> log.warn(
+                                "  {}:{} [{}] {}: {}",
+                                file,
+                                sample.line(),
+                                sample.severity(),
+                                sample.type(),
+                                sample.message())));
     }
 
     /// Names the files whose checks did not run to completion, so a green report is not over-read.

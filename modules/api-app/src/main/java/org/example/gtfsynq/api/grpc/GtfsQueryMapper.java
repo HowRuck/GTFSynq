@@ -93,12 +93,15 @@ final class GtfsQueryMapper {
             setIfPresent(feed.ingestionOutcome(), item::setIngestionOutcome);
             setIfPresent(feed.validationViolations(), item::setValidationViolations);
             setIfPresent(feed.validationSkippedRows(), item::setValidationSkippedRows);
+            setIfPresent(feed.validationWarnings(), item::setValidationWarnings);
             for (var sample : feed.validationSamples()) {
                 item.addValidationSamples(ValidationSample.newBuilder()
                         .setFile(sample.file())
                         .setLine(sample.line())
                         .setField(sample.field())
-                        .setMessage(sample.message()));
+                        .setMessage(sample.message())
+                        .setType(sample.type())
+                        .setSeverity(sample.severity()));
             }
             reply.addItems(item);
         }

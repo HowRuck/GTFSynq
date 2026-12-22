@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.AgencyRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.RouteRow;
 import org.example.gtfsynq.shared.validation.GtfsStaticRows.StopRow;
@@ -50,7 +49,11 @@ import org.example.gtfsynq.shared.validation.StaticValidationReport.FileAccumula
 /// referencing it fail their foreign-key check and are skipped in turn, which is what the load does
 /// too, so both stages agree on the skip set by construction. File-level problems (a missing file or
 /// column, an unreadable CSV) and decreasing stop sequences always reject the archive.
-@Slf4j
+///
+/// Every finding carries a type string — the YAVI message key for row-validator violations, a
+/// {@link ValidationTypes} constant for the inline checks — and a {@link ValidationSeverity}.
+/// Advisory findings such as coordinates outside Europe are recorded as {@link
+/// ValidationSeverity#WARNING} samples: they surface in the report without affecting validity.
 public final class GtfsStaticArchiveValidator {
 
     /// Bounding box for Europe: roughly 34°N to 72°N latitude, 25°W to 45°E longitude.
@@ -146,7 +149,11 @@ public final class GtfsStaticArchiveValidator {
             throws IOException {
         var entry = findEntry(zip, file);
         if (entry == null) {
-            outcome.add(file, 0, "required file \"" + file.fileName() + "\" is missing from the archive");
+            outcome.add(
+                    file,
+                    0,
+                    ValidationTypes.MISSING_FILE,
+                    "required file \"" + file.fileName() + "\" is missing from the archive");
             return 0;
         }
         outcome.present = true;
@@ -156,7 +163,11 @@ public final class GtfsStaticArchiveValidator {
                 var iterator = records.iterator()) {
             if (!iterator.hasNext()) {
                 // Header unobservable without a data row; either way the file carries no payload.
-                outcome.add(file, 1, "file \"" + file.fileName() + "\" is empty or has no header");
+                outcome.add(
+                        file,
+                        1,
+                        ValidationTypes.EMPTY_FILE,
+                        "file \"" + file.fileName() + "\" is empty or has no header");
                 return 0;
             }
             var first = iterator.next();
@@ -173,7 +184,11 @@ public final class GtfsStaticArchiveValidator {
         } catch (CsvParseException e) {
             // Mirrors gtfs-validator csv_parsing_failed / invalid_row_length: the file stops here,
             // the remaining files still validate.
-            outcome.add(file, 0, "CSV parsing failed in \"" + file.fileName() + "\": " + e.getMessage());
+            outcome.add(
+                    file,
+                    0,
+                    ValidationTypes.CSV_PARSE_ERROR,
+                    "CSV parsing failed in \"" + file.fileName() + "\": " + e.getMessage());
         }
         outcome.rows = rows;
         return rows;
@@ -193,7 +208,7 @@ public final class GtfsStaticArchiveValidator {
                     // check and are skipped in turn — exactly what the load will drop.
                     return;
                 }
-                warnIfOutsideEurope(line, row);
+                warnIfOutsideEurope(outcome, line, row);
                 if (registerPrimaryKey(outcome, STOPS, line, "stop_id", row.stopId(), ids.stops)) {
                     outcome.skipRow(line);
                 }
@@ -222,6 +237,7 @@ public final class GtfsStaticArchiveValidator {
                             TRIPS,
                             line,
                             "route_id",
+                            ValidationTypes.FOREIGN_KEY,
                             "foreign key violation: route_id \"" + row.routeId() + "\" not found in routes.txt");
                     outcome.skipRow(line);
                 }
@@ -232,10 +248,10 @@ public final class GtfsStaticArchiveValidator {
         }
     }
 
-    /// Logs a warning when a stop's coordinates fall outside the European bounding box.
-    /// This is advisory only: the row is still accepted, since feeds outside Europe are
-    /// legitimate and the operator may simply want to know about them.
-    private static void warnIfOutsideEurope(long line, StopRow row) {
+    /// Records an advisory warning when a stop's coordinates fall outside the European bounding
+    /// box. The row is still accepted: feeds outside Europe are legitimate, and the warning only
+    /// surfaces in the validation report for the operator to review.
+    private static void warnIfOutsideEurope(FileAccumulator outcome, long line, StopRow row) {
         if (row.stopLat() == null || row.stopLon() == null) {
             return;
         }
@@ -243,13 +259,13 @@ public final class GtfsStaticArchiveValidator {
             var lat = Double.parseDouble(row.stopLat());
             var lon = Double.parseDouble(row.stopLon());
             if (lat < EUROPE_MIN_LAT || lat > EUROPE_MAX_LAT || lon < EUROPE_MIN_LON || lon > EUROPE_MAX_LON) {
-                log.warn(
-                        "stops.txt:{}: stop {} ({}) has coordinates outside Europe (lat={}, lon={})",
+                outcome.addWarning(
+                        STOPS,
                         line,
-                        row.stopId(),
-                        row.stopName(),
-                        lat,
-                        lon);
+                        "stop_lat,stop_lon",
+                        ValidationTypes.OUTSIDE_EUROPE,
+                        "stop \"" + row.stopId() + "\" has coordinates outside Europe (lat=" + lat + ", lon=" + lon
+                                + ")");
             }
         } catch (NumberFormatException _) {
             // Malformed values are already reported by the row validator.
@@ -260,7 +276,11 @@ public final class GtfsStaticArchiveValidator {
             throws IOException {
         var entry = findEntry(zip, file);
         if (entry == null) {
-            outcome.add(file, 0, "required file \"" + file.fileName() + "\" is missing from the archive");
+            outcome.add(
+                    file,
+                    0,
+                    ValidationTypes.MISSING_FILE,
+                    "required file \"" + file.fileName() + "\" is missing from the archive");
             return 0;
         }
         outcome.present = true;
@@ -270,7 +290,11 @@ public final class GtfsStaticArchiveValidator {
         try (var records = open(zip, entry);
                 var iterator = records.iterator()) {
             if (!iterator.hasNext()) {
-                outcome.add(file, 1, "file \"" + file.fileName() + "\" is empty or has no header");
+                outcome.add(
+                        file,
+                        1,
+                        ValidationTypes.EMPTY_FILE,
+                        "file \"" + file.fileName() + "\" is empty or has no header");
                 return 0;
             }
             var first = iterator.next();
@@ -285,7 +309,11 @@ public final class GtfsStaticArchiveValidator {
                 rows++;
             }
         } catch (CsvParseException e) {
-            outcome.add(file, 0, "CSV parsing failed in \"" + file.fileName() + "\": " + e.getMessage());
+            outcome.add(
+                    file,
+                    0,
+                    ValidationTypes.CSV_PARSE_ERROR,
+                    "CSV parsing failed in \"" + file.fileName() + "\": " + e.getMessage());
         }
         outcome.complete &= sequence.complete();
         outcome.rows = rows;
@@ -308,6 +336,7 @@ public final class GtfsStaticArchiveValidator {
                     STOP_TIMES,
                     line,
                     "trip_id",
+                    ValidationTypes.FOREIGN_KEY,
                     "foreign key violation: trip_id \"" + row.tripId() + "\" not found in trips.txt");
             outcome.skipRow(line);
             return;
@@ -317,6 +346,7 @@ public final class GtfsStaticArchiveValidator {
                     STOP_TIMES,
                     line,
                     "stop_id",
+                    ValidationTypes.FOREIGN_KEY,
                     "foreign key violation: stop_id \"" + row.stopId() + "\" not found in stops.txt");
             outcome.skipRow(line);
             return;
@@ -334,6 +364,7 @@ public final class GtfsStaticArchiveValidator {
                         STOP_TIMES,
                         line,
                         "stop_sequence",
+                        ValidationTypes.STOP_SEQUENCE_DECREASING,
                         "stop_sequence decreases within trip \"" + row.tripId() + "\"");
             }
         } catch (NumberFormatException _) {
@@ -348,13 +379,19 @@ public final class GtfsStaticArchiveValidator {
                     .add(
                             GtfsStaticFile.CALENDAR,
                             0,
+                            ValidationTypes.MISSING_CALENDAR,
                             "at least one of calendar.txt or calendar_dates.txt must be present");
             return;
         }
         if (ids.trips.size() > 0 && ids.services.size() == 0) {
             // Trips reference service ids that no calendar file defines.
             outcomes.get(GtfsStaticFile.CALENDAR)
-                    .add(GtfsStaticFile.CALENDAR, 0, "service_id", "no service_id values found in calendar files");
+                    .add(
+                            GtfsStaticFile.CALENDAR,
+                            0,
+                            "service_id",
+                            ValidationTypes.NO_SERVICE_IDS,
+                            "no service_id values found in calendar files");
         }
     }
 
@@ -388,7 +425,11 @@ public final class GtfsStaticArchiveValidator {
                 rows++;
             }
         } catch (CsvParseException e) {
-            outcome.add(file, 0, "CSV parsing failed in \"" + file.fileName() + "\": " + e.getMessage());
+            outcome.add(
+                    file,
+                    0,
+                    ValidationTypes.CSV_PARSE_ERROR,
+                    "CSV parsing failed in \"" + file.fileName() + "\": " + e.getMessage());
         }
         outcome.rows = rows;
         return rows;
@@ -425,6 +466,7 @@ public final class GtfsStaticArchiveValidator {
                     columns.file(),
                     1,
                     String.join(",", missing),
+                    ValidationTypes.MISSING_COLUMN,
                     "missing required columns in \"" + columns.file().fileName() + "\": " + missing);
             return false;
         }
@@ -432,23 +474,29 @@ public final class GtfsStaticArchiveValidator {
         for (var name : names) {
             if (!seen.add(name)) {
                 // Mirrors gtfs-validator duplicated_column.
-                outcome.add(columns.file(), 1, name, "duplicated column \"" + name + "\" in header");
+                outcome.add(
+                        columns.file(),
+                        1,
+                        name,
+                        ValidationTypes.DUPLICATED_COLUMN,
+                        "duplicated column \"" + name + "\" in header");
             }
             if (name.isBlank()) {
                 // Mirrors gtfs-validator empty_column_name.
-                outcome.add(columns.file(), 1, name, "empty column name in header");
+                outcome.add(columns.file(), 1, name, ValidationTypes.EMPTY_COLUMN_NAME, "empty column name in header");
             }
         }
         return true;
     }
 
-    /// Reports a row's violations and marks the row skipped when it has any.
+    /// Reports a row's violations and marks the row skipped when it has any. Each YAVI violation
+    /// carries its message key as the finding type, so the console can filter by rule.
     ///
     /// @return true when the row was marked skipped, so the caller must not process it further
     private static boolean skipIfInvalid(
             FileAccumulator outcome, GtfsStaticFile file, long line, List<ConstraintViolation> violations) {
         for (var violation : violations) {
-            outcome.addRow(file, line, violation.name(), violation.message());
+            outcome.addRow(file, line, violation.name(), violation.messageKey(), violation.message());
         }
         if (violations.isEmpty()) {
             return false;
@@ -467,7 +515,12 @@ public final class GtfsStaticArchiveValidator {
             return false;
         }
         if (index.add(id) == HashedIdIndex.IdSlot.PRESENT) {
-            outcome.addRow(file, line, field, "duplicate key: " + field + " \"" + id + "\" appears more than once");
+            outcome.addRow(
+                    file,
+                    line,
+                    field,
+                    ValidationTypes.DUPLICATE_KEY,
+                    "duplicate key: " + field + " \"" + id + "\" appears more than once");
             return true;
         }
         return false;
