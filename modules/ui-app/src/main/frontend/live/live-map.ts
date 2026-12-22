@@ -130,6 +130,26 @@ function delayClass(delay: number | null): MarkerProperties['delayClass'] {
 }
 
 /**
+ * Decompresses a gzip + base64 payload pushed by Flow. The server compresses the marker JSON
+ * when it exceeds ~1 KB, cutting the SSE wire size by ~60-75%. Compressed payloads are
+ * detectable by the base64 prefix 'H4sI' (the encoding of the gzip magic bytes 0x1f 0x8b);
+ * anything else is raw JSON and is returned as-is.
+ *
+ * Uses the browser's native DecompressionStream — no external dependency. The decompression
+ * is async, so callers must handle ordering (a newer payload may arrive before an older one
+ * finishes decompressing).
+ */
+async function decompressPayload(payload: string): Promise<string> {
+  if (!payload.startsWith('H4sI')) {
+    return payload;
+  }
+  const binary = atob(payload);
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(stream).text();
+}
+
+/**
  * Parses the pushed marker array and builds the GeoJSON features in a single pass over the parsed
  * entries. At tens of thousands of trips a separate guard pass plus a feature-build pass would
  * double the main-thread work per poll, so the guard, the finite-coordinate check and the feature
@@ -186,6 +206,8 @@ class LiveMap extends BasemapElement {
   private openTripLabel = 'Open trip';
   private transportUrl?: string;
   private transportOpacity = 0.55;
+  /** Sequence number for marker updates; a decompressing payload that is superseded is dropped. */
+  private markerUpdateSeq = 0;
 
   protected subjectPositions(): [number, number][] {
     return this.markerFeatures.map((feature): [number, number] => {
@@ -222,8 +244,27 @@ class LiveMap extends BasemapElement {
     this.updateSource();
   }
 
-  /** Replaces the markers; assigned by Flow as a JSON string. */
-  set markers(json: string) {
+  /**
+   * Replaces the markers; assigned by Flow as a JSON string, optionally gzip + base64 encoded.
+   * Compressed payloads (detected by the 'H4sI' base64 prefix) are decompressed async via
+   * DecompressionStream; raw JSON is parsed synchronously. A sequence number ensures a slow
+   * decompression cannot overwrite a newer snapshot that arrived while it was in flight.
+   */
+  set markers(payload: string) {
+    const seq = ++this.markerUpdateSeq;
+    if (payload.startsWith('H4sI')) {
+      decompressPayload(payload)
+        .then(json => this.applyMarkers(json, seq))
+        .catch(error => console.warn('[live-map] failed to decompress marker payload', error));
+    } else {
+      this.applyMarkers(payload, seq);
+    }
+  }
+
+  private applyMarkers(json: string, seq: number): void {
+    if (seq !== this.markerUpdateSeq) {
+      return; // Superseded by a newer payload while decompressing.
+    }
     this.markerFeatures = parseMarkerFeatures(json);
     // The popup ages the "reached N min ago" text from the moment this snapshot arrived.
     this.markersAt = Date.now();

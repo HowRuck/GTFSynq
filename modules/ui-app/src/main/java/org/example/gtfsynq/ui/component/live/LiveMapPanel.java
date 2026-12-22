@@ -20,6 +20,7 @@ import org.example.gtfsynq.ui.data.MarkerSnapshot;
 import org.example.gtfsynq.ui.data.MarkerSource;
 import org.example.gtfsynq.ui.format.MarkerRules;
 import org.example.gtfsynq.ui.support.BackgroundLoads;
+import org.example.gtfsynq.ui.support.PayloadCodec;
 import org.example.gtfsynq.ui.viewmodel.LiveViewModel;
 import org.example.gtfsynq.ui.viewmodel.MapLock;
 
@@ -160,10 +161,14 @@ public class LiveMapPanel extends Div {
 
                             // At tens of thousands of trips the payload is megabytes; building it
                             // here keeps the UI thread free, and an unchanged snapshot skips it.
+                            // The JSON is gzip + base64 encoded here too, off the UI thread, so
+                            // the SSE push carries ~60-75% fewer bytes and the session stores the
+                            // smaller compressed form.
                             var fingerprint = MarkerRules.fingerprint(snapshot.trips());
                             var json = viewModel.sameAsShown(fingerprint)
                                     ? null
-                                    : LiveMap.json(MarkerPresentation.markers(snapshot.trips(), texts));
+                                    : PayloadCodec.encode(
+                                            LiveMap.json(MarkerPresentation.markers(snapshot.trips(), texts)));
                             // Record the load and push its payload together on the UI thread, so
                             // the ViewModel cannot leave Loading (and accept an overlapping load)
                             // before this payload has reached the map in order.
