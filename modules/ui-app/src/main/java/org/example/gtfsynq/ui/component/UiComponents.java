@@ -136,12 +136,15 @@ public final class UiComponents {
     }
 
     /// Dialog listing the retained validation samples of a feed's latest ingestion run, one row
-    /// per sample in a grid.
+    /// per sample in a grid. Sized to fit the six columns comfortably on a desktop viewport and
+    /// capped in height so a run with many retained samples scrolls instead of growing past the
+    /// screen.
     static Dialog validationDialog(Component context, StaticFeed feed) {
         var dialog = new Dialog();
         dialog.setHeaderTitle(context.getTranslation("feed.validation.title", feed.getFeedId()));
         dialog.add(new ValidationSamplesGrid(feed.getValidationSamplesList()));
-        dialog.setWidth("42em");
+        dialog.setWidth("min(92vw, 110em)");
+        dialog.setMaxHeight("85vh");
         return dialog;
     }
 
