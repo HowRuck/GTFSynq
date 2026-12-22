@@ -13,6 +13,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
 import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.flow.router.HasDynamicTitle;
+import com.vaadin.flow.router.PreserveOnRefresh;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
 import jakarta.inject.Inject;
@@ -35,7 +36,14 @@ import org.example.gtfsynq.ui.support.BackgroundLoads;
 import org.example.gtfsynq.ui.viewmodel.DetailViewModel;
 
 /// Live trip updates, refreshed while the view is attached.
+///
+/// {@link PreserveOnRefresh} keeps the view instance across browser refreshes, so the selected
+/// trip, detail pane state, map viewport, split positions and table scroll position survive a
+/// refresh instead of resetting. The marker subscription set up in {@link #onAttach} stays active
+/// because the view is never detached; the app-wide {@code MarkerStream} pushes the next snapshot
+/// to the preserved view without re-subscription.
 @Route(value = "live", layout = MainLayout.class)
+@PreserveOnRefresh
 public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
     /// Viewports up to this width get the detail pane as a dialog overlay instead of a split pane.
