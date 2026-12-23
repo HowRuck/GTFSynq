@@ -146,7 +146,7 @@ async function decompressPayload(payload: string): Promise<string> {
   const binary = atob(payload);
   const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return await new Response(stream).text();
+  return new Response(stream).text();
 }
 
 /**
