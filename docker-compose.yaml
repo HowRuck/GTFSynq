@@ -110,6 +110,9 @@ services:
             # keys are set (see .env.template).
             TRAFIKLAB_STATIC_API_KEY: ${TRAFIKLAB_STATIC_API_KEY:-}
             TRAFIKLAB_RT_API_KEY: ${TRAFIKLAB_RT_API_KEY:-}
+            # Fintraffic Finland national GTFS-RT (prod profile): the ordering ID from the
+            # Fintraffic portal, sent as the x-api-key header (see .env.template).
+            FINTRAFFIC_GTFS_RT_API_KEY: ${FINTRAFFIC_GTFS_RT_API_KEY:-}
             QUARKUS_OTEL_SDK_DISABLED: ${QUARKUS_OTEL_SDK_DISABLED:-false}
             QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
         ports:

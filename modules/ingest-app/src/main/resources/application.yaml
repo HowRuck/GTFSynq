@@ -174,6 +174,19 @@ gtfs:
         urls: https://realtime.hsl.fi/realtime/trip-updates/v2/hsl
         poll-interval-seconds: 60
 
+    # Finland national aggregate (Fintraffic Mobility Database), complementing helsinki-hsl.
+    # Static zip health-checked 2026-12-23 (HTTP 200, 464 MB - poll daily, not the 300s
+    # default). No key needed. The realtime feed is wired under the %prod profile below: the
+    # national GTFS-RT API requires an x-api-key header carrying the ordering ID from the
+    # Fintraffic portal. The Digitraffic rail feed (rata.digitraffic.fi/api/v1/trains/
+    # gtfs-rt-locations, gzip required - the client advertises it, 200 + valid protobuf
+    # verified 2026-12-23) is vehicle positions only, which the store drops:
+    # GtfsTripUpdateSink persists TripUpdate entities only.
+    finland-national:
+      static-config:
+        url: https://mobility.mobility-database.fintraffic.fi/static/finland_gtfs.zip
+        poll-interval-seconds: 86400
+
     # OVapi (openOV): the national GTFS zip plus two complementary GTFS-RT feeds, health-checked
     # 2026-12-20 (HTTP 200, valid GTFS-RT protobuf). tripUpdates.pb carries domestic bus/tram/
     # metro (KV78turbo-derived: Arriva, Qbuzz, EBS, Connexxion, GVB, RET, HTM, Keolis);
@@ -205,6 +218,33 @@ gtfs:
         url: https://mkuran.pl/gtfs/polish_trains.zip
       realtime-config:
         urls: https://mkuran.pl/gtfs/polish_trains/updates.pb
+        poll-interval-seconds: 60
+
+    # Latvia - Riga city transport (Rigas satiksme): realtime on the operator's modus.pv.lv
+    # host, static zip from its saraksti host. Caution, checked 2026-12-23 from a datacenter
+    # IP: modus.pv.lv sits behind Cloudflare and answers 403 to datacenter ranges (re-check
+    # from the deployment server's egress before relying on it), and saraksti.rigassatiksme.lv
+    # did not answer from there at all. A working static mirror is the data.gov.lv resource
+    # (marsrutusaraksti08_2026.zip), but that URL is month-versioned and needs a bump on each
+    # upload. Not configured yet: .../transit_realtime.RealTime/GetFeedVehiclePosition -
+    # the store persists TripUpdate entities only (GtfsTripUpdateSink drops the rest).
+    riga-satiksme:
+      static-config:
+        url: https://saraksti.rigassatiksme.lv/riga/gtfs.zip
+      realtime-config:
+        urls: https://modus.pv.lv/transit_realtime.RealTime/GetFeedTripUpdate
+        poll-interval-seconds: 60
+
+    # Italy national rail (Trenitalia), republished in standard GTFS/GTFS-RT by the BusOne
+    # proxy. Health-checked 2026-12-23: static zip HTTP 200 (24.7 MB, valid GTFS), trip-updates
+    # HTTP 200, valid GTFS-RT protobuf (header v2.0). Not configured yet:
+    # proxy.busone.app/trenitalia/gtfs-rt/vehicle-positions.pb - TripUpdates only, the store
+    # persists TripUpdate entities only (GtfsTripUpdateSink drops the rest).
+    italy-trenitalia:
+      static-config:
+        url: https://proxy.busone.app/trenitalia/gtfs.zip
+      realtime-config:
+        urls: https://proxy.busone.app/trenitalia/gtfs-rt/trip-updates.pb
         poll-interval-seconds: 60
 
     # French urban, regional and European long-distance feeds published on transport.data.gouv.fr,
@@ -369,6 +409,20 @@ gtfs:
 "%prod":
   gtfs:
     sources:
+      # Finland national GTFS-RT API (all Finnish operators), merged into the static-only
+      # finland-national source above. The ordering ID generated in the Fintraffic portal is
+      # sent as the x-api-key header; it comes from FINTRAFFIC_GTFS_RT_API_KEY in .env, passed
+      # through by docker-compose.yaml - like Trafiklab, while it is empty the polls fail with
+      # 401. The feed type is a query parameter (?type=TripUpdate; the API also takes Alert and
+      # VehiclePosition - not configured, the store persists TripUpdates only). Default key
+      # limitations: rate limit 10/s with burst 5, quota 500,000 calls/month; one poll per
+      # 60s is ~43k calls/month, well inside.
+      finland-national:
+        realtime-config:
+          urls: https://mobility-api.mobility-database.fintraffic.fi/gtfs-realtime/v2?type=TripUpdate
+          auth-header-name: x-api-key
+          api-key: ${FINTRAFFIC_GTFS_RT_API_KEY}
+          poll-interval-seconds: 60
       trafiklab:
         static-config:
           url: https://opendata.samtrafiken.se/gtfs-sweden/sweden.zip
