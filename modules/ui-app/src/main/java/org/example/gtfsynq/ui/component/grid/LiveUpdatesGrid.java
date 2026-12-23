@@ -180,13 +180,13 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
     private void openTripColumn() {
         var openLabel = getTranslation("live.map.openTrip").replace("\"", "&quot;");
         addColumn(LitRenderer.<TripRow>of("""
-                <vaadin-button theme="tertiary small" class="live-trip-open"
-                               aria-label="%s" title="%s"
-                               @click=${openTrip}>
-                    <vaadin-icon icon="vaadin:arrow-right"></vaadin-icon>
-                </vaadin-button>
-                """.formatted(openLabel, openLabel))
-                .withFunction("openTrip", trip -> openTripHandler.accept(trip)))
+            <vaadin-button theme="tertiary small" class="live-trip-open"
+                           aria-label="%s" title="%s"
+                           @click=${openTrip}>
+                <vaadin-icon icon="vaadin:arrow-right"></vaadin-icon>
+            </vaadin-button>
+            """.formatted(openLabel, openLabel))
+                        .withFunction("openTrip", trip -> openTripHandler.accept(trip)))
                 .setKey("open")
                 .setWidth("3.5rem")
                 .setFlexGrow(0)
