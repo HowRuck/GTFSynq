@@ -232,6 +232,14 @@ rejected: Quarkus dev mode already restarts on class change, and the Vaadin docs
 other reloading solutions, so the two conflict. Revisit only if in-place redefinition of structural
 changes (new methods, fields) becomes a frequent pain point.
 
+### Dev MCP endpoint
+
+All four apps set `quarkus.dev-mcp.enabled: true` in their `%dev` profiles, which exposes the
+`/q/dev-mcp` endpoint on each app's HTTP port. The `quarkus-agent` MCP server proxies to it via
+`quarkus_searchTools` and `quarkus_callTool` for config queries, log streaming and extension
+inspection. Dev mode only; production builds have no endpoint. See [mcp.md](mcp.md#quarkus-agent)
+for when to reach for it.
+
 ### Java edits
 
 - **Every Java edit and Java code-intelligence question goes through `lathe`**, a one-line change
