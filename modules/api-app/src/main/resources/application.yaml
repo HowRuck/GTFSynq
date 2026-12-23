@@ -121,13 +121,6 @@ gtfsynq:
       sdk:
         disabled: true
 
-    # The Quarkus Gradle plugin puts its LGTM dev resource on the dev-mode classpath. This
-    # project exports to its own monitoring stack, so the dev resource is not used; leaving it
-    # on makes the Dev UI observability endpoint require grafana.endpoint and otel-collector.url,
-    # which nothing provides when LGTM is skipped.
-    observability:
-      enabled: false
-
     # Compose Dev Services is a Dev Services implementation, so dev mode switches the global
     # switch back on (production keeps it off above). The explicit datasource URL keeps the
     # PostgreSQL dev service from starting a container of its own.
@@ -141,7 +134,8 @@ gtfsynq:
     # All apps share one fixed project name: an app that starts while the stack is already up
     # discovers it instead of starting a second copy on the same host ports. stop-services is
     # off so the first app to exit does not tear the stack down under the others, and Ryuk is
-    # off for the same reason (and because it needs the Docker socket under rootless Podman).
+    # off so no app's JVM exit reaps the shared stack. Testcontainers still starts its own
+    # reaper container in dev mode; it leaves the Compose services running.
     compose:
       devservices:
         files: ../../docker-compose.dev.yaml
