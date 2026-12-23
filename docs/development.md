@@ -224,6 +224,14 @@ the umbrella `postgres` reference), then the broader one for context.
 - The console must stay native-image friendly: avoid reflection in JSON/serialization paths,
   and check the native build when adding a library or an API that may reflect.
 
+### Dev-mode live reload
+
+`ui-app` deliberately uses Quarkus's own `quarkus.live-reload.instrumentation=true` (in its `%dev`
+profile) rather than HotswapAgent + JetBrains Runtime. HotswapAgent was evaluated and rejected:
+Quarkus dev mode already restarts on class change, and the Vaadin docs require disabling other
+reloading solutions, so the two conflict. Revisit only if in-place redefinition of structural
+changes (new methods, fields) becomes a frequent pain point.
+
 ### Java edits
 
 - **Every Java edit and Java code-intelligence question goes through `lathe`**, a one-line change
