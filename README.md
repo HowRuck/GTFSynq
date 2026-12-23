@@ -248,6 +248,11 @@ render supplies the 16–64 px `favicon.ico`. Manifest strings are annotation
 constants and cannot be translated, which is why they are the product name and
 the site's one-line description rather than translation keys.
 
+<div align="center">
+  <img src="docs/images/overview.webp" alt="GTFSynq console on the Overview page: row counts for static feeds, routes, stops, trips and live updates, plus the latest feed revisions with their kind and poll status" width="100%" />
+  <p><em>The Overview page: static and realtime row counts and per-feed poll status at a glance</em></p>
+</div>
+
 | Page | Path | Contents |
 |---|---|---|
 | Overview | `/` | Row counts for static feeds, routes, stops, trips and live updates, plus the most recent static feed revisions |
