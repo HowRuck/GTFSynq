@@ -8,7 +8,6 @@
 services:
     kafka:
         image: docker.io/apache/kafka:4.4.0
-        container_name: kafka
         hostname: kafka
         ports:
             - "127.0.0.1:9092:9092"
@@ -44,7 +43,6 @@ services:
 
     kafka-init:
         image: docker.io/apache/kafka:4.4.0
-        container_name: kafka-init
         depends_on:
             kafka:
                 condition: service_healthy
@@ -67,7 +65,6 @@ services:
 
     s3:
         image: docker.io/versity/versitygw:v1.12.0
-        container_name: gtfsynq-s3
         # S3-compatible object store for downloaded GTFS static feed archives.
         # Port 9000 is also used by some local services (the Lemonade server on this
         # machine), so dev uses 9010. The apps' %dev profile points at the same port.
@@ -96,7 +93,6 @@ services:
 
     timescaledb:
         image: docker.io/timescale/timescaledb:2.32.3-pg18
-        container_name: timescaledb
         ports:
             - "127.0.0.1:5432:5432"
         environment:
