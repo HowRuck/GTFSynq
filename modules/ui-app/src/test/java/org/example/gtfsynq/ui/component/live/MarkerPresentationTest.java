@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.component.live;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +20,7 @@ class MarkerPresentationTest {
         var marker =
                 MarkerPresentation.marker(position(3, "10", "Trip 1"), TEXTS).orElseThrow();
 
-        assertEquals("Bus 10 \u00b7 Trip 1", marker.label());
+        assertThat(marker.label()).isEqualTo("Bus 10 \u00b7 Trip 1");
     }
 
     @Test
@@ -30,16 +28,14 @@ class MarkerPresentationTest {
         var marker =
                 MarkerPresentation.marker(position(100, "10", "Trip 1"), TEXTS).orElseThrow();
 
-        assertEquals("100 10 \u00b7 Trip 1", marker.label());
+        assertThat(marker.label()).isEqualTo("100 10 \u00b7 Trip 1");
     }
 
     @Test
     void fallsBackToRouteAndTripIdsWithoutShortNames() {
         var trip = new TripPosition(52.5, 13.4, "route-id", null, null, "trip-id", null, null, null, null, 7);
 
-        assertEquals(
-                "route-id \u00b7 trip-id",
-                MarkerPresentation.marker(trip, TEXTS).orElseThrow().label());
+        assertThat(MarkerPresentation.marker(trip, TEXTS).orElseThrow().label()).isEqualTo("route-id \u00b7 trip-id");
     }
 
     @Test
@@ -49,9 +45,9 @@ class MarkerPresentationTest {
 
         var marker = MarkerPresentation.marker(trip, TEXTS).orElseThrow();
 
-        assertEquals("Central Station \u00b7 delayed +120s", marker.detail());
-        assertEquals(120, marker.delaySeconds());
-        assertEquals(5, marker.reachedMinutesAgo());
+        assertThat(marker.detail()).isEqualTo("Central Station \u00b7 delayed +120s");
+        assertThat(marker.delaySeconds()).isEqualTo(120);
+        assertThat(marker.reachedMinutesAgo()).isEqualTo(5);
     }
 
     @Test
@@ -60,9 +56,8 @@ class MarkerPresentationTest {
         var texts = new MarkerTexts(Map.of(3, "Bus"), "!live.map.delay!");
         var trip = new TripPosition(52.5, 13.4, null, "10", 3, null, "Trip 1", "Central Station", 120, null, 7);
 
-        assertEquals(
-                "Central Station \u00b7 !live.map.delay!",
-                MarkerPresentation.marker(trip, texts).orElseThrow().detail());
+        assertThat(MarkerPresentation.marker(trip, texts).orElseThrow().detail())
+                .isEqualTo("Central Station \u00b7 !live.map.delay!");
     }
 
     @Test
@@ -71,33 +66,40 @@ class MarkerPresentationTest {
 
         var marker = MarkerPresentation.marker(trip, TEXTS).orElseThrow();
 
-        assertEquals("delayed 0s", marker.detail(), "a feed that reports no delay is not early");
-        assertEquals(0, marker.delaySeconds(), "the marker colour needs the delay itself");
+        assertThat(marker.detail())
+                .as("a feed that reports no delay is not early")
+                .isEqualTo("delayed 0s");
+        assertThat(marker.delaySeconds())
+                .as("the marker colour needs the delay itself")
+                .isEqualTo(0);
     }
 
     @Test
     void dropsTripsWithoutFiniteCoordinates() {
         var trip = new TripPosition(Double.NaN, 13.4, null, "10", 3, null, "Trip 1", null, null, null, 7);
 
-        assertTrue(MarkerPresentation.marker(trip, TEXTS).isEmpty());
+        assertThat(MarkerPresentation.marker(trip, TEXTS).isEmpty()).isTrue();
     }
 
     @Test
     void keepsASingleTripAtTheStopCoordinate() {
         var markers = MarkerPresentation.markers(List.of(position(3, "10", "Trip 1")), TEXTS);
 
-        assertEquals(1, markers.size());
-        assertEquals(52.5, markers.getFirst().lat());
-        assertEquals(13.4, markers.getFirst().lon());
-        assertEquals(7, markers.getFirst().tripUpdateId());
-        assertEquals(3, markers.getFirst().routeType(), "the map uses the route type to pick the mode icon");
+        assertThat(markers.size()).isEqualTo(1);
+        assertThat(markers.getFirst().lat()).isEqualTo(52.5);
+        assertThat(markers.getFirst().lon()).isEqualTo(13.4);
+        assertThat(markers.getFirst().tripUpdateId()).isEqualTo(7);
+        assertThat(markers.getFirst().routeType())
+                .as("the map uses the route type to pick the mode icon")
+                .isEqualTo(3);
     }
 
     @Test
     void leavesTheMarkerRouteTypeEmptyWhenTheFeedPublishesNone() {
         var trip = new TripPosition(52.5, 13.4, null, null, null, null, null, null, null, null, 7);
 
-        assertNull(MarkerPresentation.marker(trip, TEXTS).orElseThrow().routeType());
+        assertThat(MarkerPresentation.marker(trip, TEXTS).orElseThrow().routeType())
+                .isNull();
     }
 
     @Test
@@ -107,15 +109,15 @@ class MarkerPresentationTest {
 
         var markers = MarkerPresentation.markers(List.of(first, second), TEXTS);
 
-        assertEquals(2, markers.size());
-        assertTrue(
-                Math.abs(markers.get(0).lat() - markers.get(1).lat()) > 0
-                        || Math.abs(markers.get(0).lon() - markers.get(1).lon()) > 0,
-                "co-located markers must not collapse into one visible dot");
+        assertThat(markers.size()).isEqualTo(2);
+        assertThat(Math.abs(markers.get(0).lat() - markers.get(1).lat()) > 0
+                        || Math.abs(markers.get(0).lon() - markers.get(1).lon()) > 0)
+                .as("co-located markers must not collapse into one visible dot")
+                .isTrue();
         for (var marker : markers) {
             // The spread is a few metres, well below the ~0.1 m coordinate rounding limit.
-            assertTrue(Math.abs(marker.lat() - 52.5) < 0.001);
-            assertTrue(Math.abs(marker.lon() - 13.4) < 0.001);
+            assertThat(Math.abs(marker.lat() - 52.5) < 0.001).isTrue();
+            assertThat(Math.abs(marker.lon() - 13.4) < 0.001).isTrue();
         }
     }
 

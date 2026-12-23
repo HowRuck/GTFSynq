@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.component.metrics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import java.util.List;
@@ -21,21 +20,21 @@ class HeaderUsageTest {
 
         var values = HeaderUsage.latestValues(List.of(cpu, memory));
 
-        assertEquals(12, values.get("app_cpu"));
-        assertEquals(1024, values.get("app_memory"));
+        assertThat(values.get("app_cpu")).isEqualTo(12);
+        assertThat(values.get("app_memory")).isEqualTo(1024);
     }
 
     @Test
     void ignoresSeriesWithoutAMetricLabel() {
         var series = new Series(Map.of(), List.of(new Point(Instant.EPOCH, 1)));
 
-        assertTrue(HeaderUsage.latestValues(List.of(series)).isEmpty());
+        assertThat(HeaderUsage.latestValues(List.of(series)).isEmpty()).isTrue();
     }
 
     @Test
     void ignoresSeriesWithoutPoints() {
         var series = new Series(Map.of("metric", "app_cpu"), List.of());
 
-        assertTrue(HeaderUsage.latestValues(List.of(series)).isEmpty());
+        assertThat(HeaderUsage.latestValues(List.of(series)).isEmpty()).isTrue();
     }
 }

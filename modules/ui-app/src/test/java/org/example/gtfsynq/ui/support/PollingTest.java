@@ -1,6 +1,6 @@
 package org.example.gtfsynq.ui.support;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.PollEvent;
@@ -28,8 +28,12 @@ class PollingTest {
 
             test.show(panel);
 
-            assertEquals(INTERVAL, test.ui().getPollInterval(), "the UI carries the interval, not the view");
-            assertEquals(List.of(test.ui()), runs, "the first load happens on attach, without waiting for a poll");
+            assertThat(test.ui().getPollInterval())
+                    .as("the UI carries the interval, not the view")
+                    .isEqualTo(INTERVAL);
+            assertThat(runs)
+                    .as("the first load happens on attach, without waiting for a poll")
+                    .isEqualTo(List.of(test.ui()));
         }
     }
 
@@ -45,8 +49,8 @@ class PollingTest {
             poll(test.ui());
             poll(test.ui());
 
-            assertEquals(1, attaches.size(), "a poll is not an attach");
-            assertEquals(2, polls.size(), "one run per tick");
+            assertThat(attaches.size()).as("a poll is not an attach").isEqualTo(1);
+            assertThat(polls.size()).as("one run per tick").isEqualTo(2);
         }
     }
 
@@ -60,9 +64,11 @@ class PollingTest {
 
             detach(test.ui(), panel);
 
-            assertEquals(-1, test.ui().getPollInterval(), "a view that is gone must not keep the browser polling");
+            assertThat(test.ui().getPollInterval())
+                    .as("a view that is gone must not keep the browser polling")
+                    .isEqualTo(-1);
             poll(test.ui());
-            assertEquals(1, runs.size(), "the listener went with the view");
+            assertThat(runs.size()).as("the listener went with the view").isEqualTo(1);
         }
     }
 
@@ -77,10 +83,10 @@ class PollingTest {
             detach(test.ui(), panel);
             test.show(panel);
 
-            assertEquals(INTERVAL, test.ui().getPollInterval());
-            assertEquals(2, runs.size(), "each attach loads once");
+            assertThat(test.ui().getPollInterval()).isEqualTo(INTERVAL);
+            assertThat(runs.size()).as("each attach loads once").isEqualTo(2);
             poll(test.ui());
-            assertEquals(3, runs.size(), "the second cycle polls like the first");
+            assertThat(runs.size()).as("the second cycle polls like the first").isEqualTo(3);
         }
     }
 

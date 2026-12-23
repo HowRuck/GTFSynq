@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
@@ -33,25 +32,29 @@ class OverviewSnapshotsTest {
 
         var snapshot = OverviewSnapshots.of(reply, POLLED_AT);
 
-        assertEquals(4, snapshot.staticFeeds());
-        assertEquals(8, snapshot.realtimeFeeds(), "the realtime feeds are the health buckets added up");
-        assertEquals(120, snapshot.routes());
-        assertEquals(800, snapshot.stops());
-        assertEquals(3_000, snapshot.trips());
-        assertEquals(1_200_000, snapshot.liveTripUpdates());
-        assertEquals(4_800_000, snapshot.liveStopTimeUpdates());
-        assertEquals(
-                new org.example.gtfsynq.ui.data.OverviewSnapshot.FeedHealth(5, 1, 0, 2), snapshot.realtimeHealth());
-        assertEquals(POLLED_AT.minusSeconds(30), snapshot.lastTripUpdateAt());
-        assertEquals(POLLED_AT, snapshot.polledAt());
+        assertThat(snapshot.staticFeeds()).isEqualTo(4);
+        assertThat(snapshot.realtimeFeeds())
+                .as("the realtime feeds are the health buckets added up")
+                .isEqualTo(8);
+        assertThat(snapshot.routes()).isEqualTo(120);
+        assertThat(snapshot.stops()).isEqualTo(800);
+        assertThat(snapshot.trips()).isEqualTo(3_000);
+        assertThat(snapshot.liveTripUpdates()).isEqualTo(1_200_000);
+        assertThat(snapshot.liveStopTimeUpdates()).isEqualTo(4_800_000);
+        assertThat(snapshot.realtimeHealth())
+                .isEqualTo(new org.example.gtfsynq.ui.data.OverviewSnapshot.FeedHealth(5, 1, 0, 2));
+        assertThat(snapshot.lastTripUpdateAt()).isEqualTo(POLLED_AT.minusSeconds(30));
+        assertThat(snapshot.polledAt()).isEqualTo(POLLED_AT);
     }
 
     @Test
     void keepsAnAbsentUpdateTimeAbsent() {
         var snapshot = OverviewSnapshots.of(OverviewReply.getDefaultInstance(), POLLED_AT);
 
-        assertNull(snapshot.lastTripUpdateAt(), "the backend never saw a trip update");
-        assertEquals(0, snapshot.realtimeFeeds());
+        assertThat(snapshot.lastTripUpdateAt())
+                .as("the backend never saw a trip update")
+                .isNull();
+        assertThat(snapshot.realtimeFeeds()).isEqualTo(0);
     }
 
     @Test
@@ -62,7 +65,9 @@ class OverviewSnapshotsTest {
                         .build(),
                 POLLED_AT);
 
-        assertNull(snapshot.lastTripUpdateAt(), "1970-01-01 is a protobuf default, not a sighting");
+        assertThat(snapshot.lastTripUpdateAt())
+                .as("1970-01-01 is a protobuf default, not a sighting")
+                .isNull();
     }
 
     private static FeedHealthCounts health(long healthy, long warning, long error, long unknown) {

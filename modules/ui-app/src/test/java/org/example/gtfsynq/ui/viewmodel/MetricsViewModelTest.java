@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.viewmodel;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -33,7 +32,7 @@ class MetricsViewModelTest {
     void nothingIsSaidAboutAPanelBeforeTheFirstLoad() {
         var model = model(new FakeSource(true, _ -> List.of()));
 
-        assertInstanceOf(PanelState.Idle.class, model.panel(0).peek(), "a panel says nothing until asked");
+        assertThat(model.panel(0).peek()).as("a panel says nothing until asked").isInstanceOf(PanelState.Idle.class);
     }
 
     @Test
@@ -42,11 +41,12 @@ class MetricsViewModelTest {
 
         model.load();
 
-        assertEquals(new PanelState.Loaded(series(1, 2)), model.panel(0).peek(), "a series with points is drawn");
-        assertEquals(
-                new PanelState.Empty(),
-                model.panel(1).peek(),
-                "a reply whose series are all empty is a gap, not a failure");
+        assertThat(model.panel(0).peek())
+                .as("a series with points is drawn")
+                .isEqualTo(new PanelState.Loaded(series(1, 2)));
+        assertThat(model.panel(1).peek())
+                .as("a reply whose series are all empty is a gap, not a failure")
+                .isEqualTo(new PanelState.Empty());
     }
 
     @Test
@@ -60,14 +60,12 @@ class MetricsViewModelTest {
 
         model.load();
 
-        assertEquals(
-                new PanelState.Failed("VictoriaMetrics answered HTTP 503"),
-                model.panel(1).peek(),
-                "the failure is reported on the panel whose query failed");
-        assertEquals(
-                new PanelState.Loaded(series(1, 2)),
-                model.panel(0).peek(),
-                "the other panels still show their own reply");
+        assertThat(model.panel(1).peek())
+                .as("the failure is reported on the panel whose query failed")
+                .isEqualTo(new PanelState.Failed("VictoriaMetrics answered HTTP 503"));
+        assertThat(model.panel(0).peek())
+                .as("the other panels still show their own reply")
+                .isEqualTo(new PanelState.Loaded(series(1, 2)));
     }
 
     @Test
@@ -77,9 +75,11 @@ class MetricsViewModelTest {
 
         model.load();
 
-        assertEquals(new PanelState.Disabled(), model.panel(0).peek());
-        assertEquals(new PanelState.Disabled(), model.panel(1).peek());
-        assertEquals(0, source.windows.size(), "a backend that is not configured is not asked");
+        assertThat(model.panel(0).peek()).isEqualTo(new PanelState.Disabled());
+        assertThat(model.panel(1).peek()).isEqualTo(new PanelState.Disabled());
+        assertThat(source.windows.size())
+                .as("a backend that is not configured is not asked")
+                .isEqualTo(0);
     }
 
     @Test
@@ -88,10 +88,9 @@ class MetricsViewModelTest {
 
         model(source).load();
 
-        assertEquals(
-                MetricWindow.last(Duration.ofHours(1), NOW),
-                source.windows.getFirst(),
-                "every panel opens on the detail the Grafana dashboard shows");
+        assertThat(source.windows.getFirst())
+                .as("every panel opens on the detail the Grafana dashboard shows")
+                .isEqualTo(MetricWindow.last(Duration.ofHours(1), NOW));
     }
 
     @Test
@@ -100,8 +99,8 @@ class MetricsViewModelTest {
 
         model(source).load();
 
-        assertEquals(2, source.windows.size(), "one query per panel");
-        assertEquals(source.windows.get(0), source.windows.get(1), "their timestamps have to line up");
+        assertThat(source.windows.size()).as("one query per panel").isEqualTo(2);
+        assertThat(source.windows.get(1)).as("their timestamps have to line up").isEqualTo(source.windows.get(0));
     }
 
     @Test
@@ -111,11 +110,10 @@ class MetricsViewModelTest {
 
         model.showRange(MetricRange.last(Duration.ofDays(7)));
 
-        assertEquals(
-                MetricWindow.last(Duration.ofDays(7), NOW),
-                source.windows.getLast(),
-                "a preset asks for the week up to the moment of the load");
-        assertEquals(new PanelState.Loaded(series(1, 2)), model.panel(0).peek(), "and the panels show it");
+        assertThat(source.windows.getLast())
+                .as("a preset asks for the week up to the moment of the load")
+                .isEqualTo(MetricWindow.last(Duration.ofDays(7), NOW));
+        assertThat(model.panel(0).peek()).as("and the panels show it").isEqualTo(new PanelState.Loaded(series(1, 2)));
     }
 
     @Test
@@ -127,8 +125,10 @@ class MetricsViewModelTest {
         model.load();
         model.load();
 
-        assertEquals(1, executor.pending(), "the second load is dropped, not queued behind the first");
-        assertInstanceOf(PanelState.Loading.class, model.panel(0).peek(), "the panels show the load");
+        assertThat(executor.pending())
+                .as("the second load is dropped, not queued behind the first")
+                .isEqualTo(1);
+        assertThat(model.panel(0).peek()).as("the panels show the load").isInstanceOf(PanelState.Loading.class);
     }
 
     @Test
@@ -141,12 +141,13 @@ class MetricsViewModelTest {
         model.showRange(MetricRange.last(Duration.ofDays(30)));
         executor.runPending();
 
-        assertEquals(2, source.windows.size(), "the range change is not lost while a query is in flight");
-        assertEquals(
-                MetricWindow.last(Duration.ofDays(30), NOW),
-                source.windows.getLast(),
-                "the charts end on the range the user picked, not the one they replaced");
-        assertInstanceOf(PanelState.Loaded.class, model.panel(0).peek());
+        assertThat(source.windows.size())
+                .as("the range change is not lost while a query is in flight")
+                .isEqualTo(2);
+        assertThat(source.windows.getLast())
+                .as("the charts end on the range the user picked, not the one they replaced")
+                .isEqualTo(MetricWindow.last(Duration.ofDays(30), NOW));
+        assertThat(model.panel(0).peek()).isInstanceOf(PanelState.Loaded.class);
     }
 
     @Test
@@ -158,7 +159,7 @@ class MetricsViewModelTest {
         model.load();
         executor.runPending();
 
-        assertEquals(new PanelState.Loaded(series(1, 2)), model.panel(0).peek());
+        assertThat(model.panel(0).peek()).isEqualTo(new PanelState.Loaded(series(1, 2)));
     }
 
     @Test
@@ -168,9 +169,13 @@ class MetricsViewModelTest {
 
         model.load();
 
-        assertEquals(new PanelState.Loaded(series(1, 2)), model.funnel(0).peek());
-        assertEquals(List.of("count[3600s]"), source.instantQueries, "the lookback is the window's span");
-        assertEquals(List.of(NOW), source.instants, "the count is evaluated at the window's end");
+        assertThat(model.funnel(0).peek()).isEqualTo(new PanelState.Loaded(series(1, 2)));
+        assertThat(source.instantQueries)
+                .as("the lookback is the window's span")
+                .isEqualTo(List.of("count[3600s]"));
+        assertThat(source.instants)
+                .as("the count is evaluated at the window's end")
+                .isEqualTo(List.of(NOW));
     }
 
     @Test
@@ -186,15 +191,15 @@ class MetricsViewModelTest {
 
         model.load();
 
-        assertEquals(
-                new PanelState.Failed("VictoriaMetrics answered HTTP 503"),
-                model.funnel(0).peek(),
-                "the failure is reported on the group whose query failed");
-        assertEquals(
-                new PanelState.Loaded(series(1, 2)),
-                model.funnel(1).peek(),
-                "the other group still shows its own reply");
-        assertEquals(new PanelState.Loaded(series(1, 2)), model.panel(0).peek(), "the charts are unaffected");
+        assertThat(model.funnel(0).peek())
+                .as("the failure is reported on the group whose query failed")
+                .isEqualTo(new PanelState.Failed("VictoriaMetrics answered HTTP 503"));
+        assertThat(model.funnel(1).peek())
+                .as("the other group still shows its own reply")
+                .isEqualTo(new PanelState.Loaded(series(1, 2)));
+        assertThat(model.panel(0).peek())
+                .as("the charts are unaffected")
+                .isEqualTo(new PanelState.Loaded(series(1, 2)));
     }
 
     @Test
@@ -204,8 +209,10 @@ class MetricsViewModelTest {
 
         model.load();
 
-        assertEquals(new PanelState.Disabled(), model.funnel(0).peek());
-        assertEquals(0, source.instants.size(), "a backend that is not configured is not asked");
+        assertThat(model.funnel(0).peek()).isEqualTo(new PanelState.Disabled());
+        assertThat(source.instants.size())
+                .as("a backend that is not configured is not asked")
+                .isEqualTo(0);
     }
 
     private static MetricsViewModel model(MetricSource source) {

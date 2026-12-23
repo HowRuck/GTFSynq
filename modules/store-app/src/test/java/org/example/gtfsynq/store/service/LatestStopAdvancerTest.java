@@ -1,7 +1,6 @@
 package org.example.gtfsynq.store.service;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import org.example.gtfsynq.store.adapter.outbound.database.PersistenceException;
@@ -18,7 +17,9 @@ class LatestStopAdvancerTest {
 
         advancer.advanceDueLatestStops();
 
-        assertEquals(250, repository.lastLimit, "the scheduler run must use the configured batch size");
+        assertThat(repository.lastLimit)
+                .as("the scheduler run must use the configured batch size")
+                .isEqualTo(250);
     }
 
     @Test
@@ -27,9 +28,9 @@ class LatestStopAdvancerTest {
         repository.failing = true;
         var advancer = new LatestStopAdvancer(repository, config(250));
 
-        assertDoesNotThrow(
-                advancer::advanceDueLatestStops,
-                "a database fault must not cancel the scheduler and must be retried on the next run");
+        assertThatCode(advancer::advanceDueLatestStops)
+                .as("a database fault must not cancel the scheduler and must be retried on the next run")
+                .doesNotThrowAnyException();
     }
 
     private static LatestStopConfig config(int batchSize) {

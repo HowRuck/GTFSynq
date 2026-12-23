@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ingest.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.smallrye.config.SmallRyeConfigBuilder;
@@ -53,20 +52,20 @@ class GtfsStaticIngestionServiceTest {
     void dueFeedsRespectsPerFeedIntervals() {
         var service = newService(new ControlledAsyncService());
         var feeds = service.staticFeeds();
-        assertEquals(2, feeds.size());
+        assertThat(feeds.size()).isEqualTo(2);
 
         // Never polled: both feeds are due immediately.
-        assertEquals(Set.of("alpha", "beta"), ids(service.dueFeeds(feeds, Instant.now())));
+        assertThat(ids(service.dueFeeds(feeds, Instant.now()))).isEqualTo(Set.of("alpha", "beta"));
 
         var polledAt = Instant.now();
         service.markPolled("alpha", polledAt);
         service.markPolled("beta", polledAt);
 
         // alpha polls every 300s, beta every 600s; due exactly when the interval has elapsed.
-        assertEquals(Set.of(), ids(service.dueFeeds(feeds, polledAt.plusSeconds(299))));
-        assertEquals(Set.of("alpha"), ids(service.dueFeeds(feeds, polledAt.plusSeconds(300))));
-        assertEquals(Set.of("alpha"), ids(service.dueFeeds(feeds, polledAt.plusSeconds(599))));
-        assertEquals(Set.of("alpha", "beta"), ids(service.dueFeeds(feeds, polledAt.plusSeconds(600))));
+        assertThat(ids(service.dueFeeds(feeds, polledAt.plusSeconds(299)))).isEqualTo(Set.of());
+        assertThat(ids(service.dueFeeds(feeds, polledAt.plusSeconds(300)))).isEqualTo(Set.of("alpha"));
+        assertThat(ids(service.dueFeeds(feeds, polledAt.plusSeconds(599)))).isEqualTo(Set.of("alpha"));
+        assertThat(ids(service.dueFeeds(feeds, polledAt.plusSeconds(600)))).isEqualTo(Set.of("alpha", "beta"));
     }
 
     @Test
@@ -77,13 +76,19 @@ class GtfsStaticIngestionServiceTest {
         var thread = new Thread(service::process);
         thread.start();
 
-        assertTrue(async.firstStarted.await(5, TimeUnit.SECONDS), "the first feed must start");
-        assertEquals(1, async.calls.size(), "no second download may start while the first is running");
+        assertThat(async.firstStarted.await(5, TimeUnit.SECONDS))
+                .as("the first feed must start")
+                .isTrue();
+        assertThat(async.calls.size())
+                .as("no second download may start while the first is running")
+                .isEqualTo(1);
 
         async.firstResult.complete(null);
         thread.join(5000);
 
-        assertEquals(2, async.calls.size(), "the second feed follows only after the first completed");
+        assertThat(async.calls.size())
+                .as("the second feed follows only after the first completed")
+                .isEqualTo(2);
     }
 
     @Test
@@ -94,7 +99,9 @@ class GtfsStaticIngestionServiceTest {
 
         service.process();
 
-        assertTrue(async.calls.isEmpty(), "a disabled static polling must not submit any feed");
+        assertThat(async.calls.isEmpty())
+                .as("a disabled static polling must not submit any feed")
+                .isTrue();
     }
 
     private static GtfsStaticIngestionService newService(GtfsStaticIngestionAsyncService async) {

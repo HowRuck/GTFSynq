@@ -1,6 +1,6 @@
 package org.example.gtfsynq.ui.support;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import in.virit.color.HexColor;
 import in.virit.color.OklchColor;
@@ -14,14 +14,14 @@ class SrgbOklabTest {
     @Test
     void whiteIsFullLightnessAndBlackIsZero() {
         var white = SrgbOklab.toOklab(WcagContrast.WHITE);
-        assertEquals(1.0, white.l(), 1e-6);
-        assertEquals(0.0, white.a(), 1e-6);
-        assertEquals(0.0, white.b(), 1e-6);
+        assertThat(white.l()).isCloseTo(1.0, within(1e-6));
+        assertThat(white.a()).isCloseTo(0.0, within(1e-6));
+        assertThat(white.b()).isCloseTo(0.0, within(1e-6));
 
         var black = SrgbOklab.toOklab(WcagContrast.BLACK);
-        assertEquals(0.0, black.l(), 1e-6);
-        assertEquals(0.0, black.a(), 1e-6);
-        assertEquals(0.0, black.b(), 1e-6);
+        assertThat(black.l()).isCloseTo(0.0, within(1e-6));
+        assertThat(black.a()).isCloseTo(0.0, within(1e-6));
+        assertThat(black.b()).isCloseTo(0.0, within(1e-6));
     }
 
     @Test
@@ -30,9 +30,9 @@ class SrgbOklabTest {
             var original = HexColor.of(hex).toRgbColor();
             var oklch = SrgbOklab.toOklab(original).toOklchColor();
             var back = new OklchColor(oklch.l(), oklch.c(), oklch.h()).toRgbColor();
-            assertEquals(original.r(), back.r(), 2, hex + " red channel");
-            assertEquals(original.g(), back.g(), 2, hex + " green channel");
-            assertEquals(original.b(), back.b(), 2, hex + " blue channel");
+            assertThat(back.r()).as(hex + " red channel").isCloseTo(original.r(), within(2));
+            assertThat(back.g()).as(hex + " green channel").isCloseTo(original.g(), within(2));
+            assertThat(back.b()).as(hex + " blue channel").isCloseTo(original.b(), within(2));
         }
     }
 
@@ -40,8 +40,8 @@ class SrgbOklabTest {
     void aMidGraySitsNearHalfLightness() {
         // OKLab is perceptual: sRGB mid gray is not L=0.5 but close to 0.6.
         var gray = SrgbOklab.toOklab(new RgbColor(0x80, 0x80, 0x80));
-        assertEquals(0.6, gray.l(), 0.05);
-        assertEquals(0.0, gray.a(), 1e-6);
-        assertEquals(0.0, gray.b(), 1e-6);
+        assertThat(gray.l()).isCloseTo(0.6, within(0.05));
+        assertThat(gray.a()).isCloseTo(0.0, within(1e-6));
+        assertThat(gray.b()).isCloseTo(0.0, within(1e-6));
     }
 }

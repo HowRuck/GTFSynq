@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ingest.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.junit.jupiter.api.Test;
@@ -12,7 +11,8 @@ class StaticFeedValidatorCacheTest {
 
     @Test
     void returnsEmptyValidatorsForAnUnknownFeed() {
-        assertTrue(cache.get("gtfs-test", "https://example.com/gtfs.zip").isEmpty());
+        assertThat(cache.get("gtfs-test", "https://example.com/gtfs.zip").isEmpty())
+                .isTrue();
     }
 
     @Test
@@ -21,15 +21,16 @@ class StaticFeedValidatorCacheTest {
 
         var validators = cache.get("gtfs-test", "https://example.com/gtfs.zip");
 
-        assertEquals("\"v1\"", validators.etag());
-        assertEquals("date", validators.lastModified());
+        assertThat(validators.etag()).isEqualTo("\"v1\"");
+        assertThat(validators.lastModified()).isEqualTo("date");
     }
 
     @Test
     void ignoresValidatorsOfADifferentUrl() {
         cache.put("gtfs-test", "https://example.com/gtfs.zip", new StaticFeedValidators("\"v1\"", "date"));
 
-        assertTrue(cache.get("gtfs-test", "https://example.com/new-gtfs.zip").isEmpty());
+        assertThat(cache.get("gtfs-test", "https://example.com/new-gtfs.zip").isEmpty())
+                .isTrue();
     }
 
     @Test
@@ -38,7 +39,8 @@ class StaticFeedValidatorCacheTest {
 
         cache.forget("gtfs-test");
 
-        assertTrue(cache.get("gtfs-test", "https://example.com/gtfs.zip").isEmpty());
+        assertThat(cache.get("gtfs-test", "https://example.com/gtfs.zip").isEmpty())
+                .isTrue();
     }
 
     @Test
@@ -47,6 +49,7 @@ class StaticFeedValidatorCacheTest {
 
         cache.put("gtfs-test", "https://example.com/gtfs.zip", StaticFeedValidators.none());
 
-        assertTrue(cache.get("gtfs-test", "https://example.com/gtfs.zip").isEmpty());
+        assertThat(cache.get("gtfs-test", "https://example.com/gtfs.zip").isEmpty())
+                .isTrue();
     }
 }

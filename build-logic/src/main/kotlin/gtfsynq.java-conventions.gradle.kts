@@ -18,6 +18,8 @@ dependencies {
     annotationProcessor(catalog.findLibrary("lombok").get())
     // JSpecify nullness annotations are compile-time only and are not packaged.
     compileOnly(catalog.findLibrary("jspecify").get())
+    // AssertJ is the assertion library for every module's tests.
+    testImplementation(catalog.findLibrary("assertj-core").get())
 }
 
 java {

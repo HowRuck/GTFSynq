@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.page.Meta;
 import com.vaadin.flow.server.PWA;
@@ -27,31 +24,43 @@ class AppShellTest {
 
     @Test
     void declaresManifestNameAndDescription() {
-        assertNotNull(pwa, "AppShell must carry @PWA to serve the web application manifest");
-        assertEquals("GTFSynq", pwa.name());
-        assertFalse(pwa.description().isBlank(), "The manifest description is what an install prompt shows");
+        assertThat(pwa)
+                .as("AppShell must carry @PWA to serve the web application manifest")
+                .isNotNull();
+        assertThat(pwa.name()).isEqualTo("GTFSynq");
+        assertThat(pwa.description().isBlank())
+                .as("The manifest description is what an install prompt shows")
+                .isFalse();
     }
 
     @Test
     void shortNameFitsTheHomeScreen() {
         // Flow silently truncates a longer value, so this has to be checked on the source value.
-        assertEquals("GTFSynq", pwa.shortName());
-        assertTrue(pwa.shortName().length() <= 12, "A home-screen label is limited to 12 characters");
+        assertThat(pwa.shortName()).isEqualTo("GTFSynq");
+        assertThat(pwa.shortName().length() <= 12)
+                .as("A home-screen label is limited to 12 characters")
+                .isTrue();
     }
 
     @Test
     void colorsAreOpaqueHexValues() {
         // A manifest cannot read CSS custom properties: the values have to be literal colours.
-        assertTrue(HEX_COLOR.matcher(pwa.themeColor()).matches(), pwa.themeColor());
-        assertTrue(HEX_COLOR.matcher(pwa.backgroundColor()).matches(), pwa.backgroundColor());
+        assertThat(HEX_COLOR.matcher(pwa.themeColor()).matches())
+                .as(pwa.themeColor())
+                .isTrue();
+        assertThat(HEX_COLOR.matcher(pwa.backgroundColor()).matches())
+                .as(pwa.backgroundColor())
+                .isTrue();
     }
 
     @Test
     void declaresColorSchemeMetaForAndroidWebView() {
         var meta = AppShell.class.getAnnotation(Meta.class);
-        assertNotNull(meta, "Android WebView needs a color-scheme meta tag to use the app's dark theme");
-        assertEquals("color-scheme", meta.name());
-        assertEquals("dark light", meta.content());
+        assertThat(meta)
+                .as("Android WebView needs a color-scheme meta tag to use the app's dark theme")
+                .isNotNull();
+        assertThat(meta.name()).isEqualTo("color-scheme");
+        assertThat(meta.content()).isEqualTo("dark light");
     }
 
     @Test
@@ -60,11 +69,17 @@ class AppShellTest {
         // or undersized file is the difference between the console's own mark and the Vaadin logo.
         var resource = STATIC_WEB_ROOT + pwa.iconPath();
         try (InputStream icon = getClass().getClassLoader().getResourceAsStream(resource)) {
-            assertNotNull(icon, resource + " is missing from the static web resources");
+            assertThat(icon)
+                    .as(resource + " is missing from the static web resources")
+                    .isNotNull();
             var image = ImageIO.read(icon);
-            assertNotNull(image, resource + " is not a readable PNG");
-            assertEquals(image.getWidth(), image.getHeight(), "The icon is scaled to square sizes");
-            assertTrue(image.getWidth() >= 512, "At least 512 px, as the docs require: " + image.getWidth());
+            assertThat(image).as(resource + " is not a readable PNG").isNotNull();
+            assertThat(image.getHeight())
+                    .as("The icon is scaled to square sizes")
+                    .isEqualTo(image.getWidth());
+            assertThat(image.getWidth() >= 512)
+                    .as("At least 512 px, as the docs require: " + image.getWidth())
+                    .isTrue();
         }
     }
 }

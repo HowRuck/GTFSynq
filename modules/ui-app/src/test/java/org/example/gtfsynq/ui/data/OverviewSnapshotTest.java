@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.data;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -15,26 +14,26 @@ class OverviewSnapshotTest {
     void agesTheNewestTripUpdateAgainstTheMomentTheSnapshotWasRead() {
         var snapshot = snapshot(POLLED_AT.minusSeconds(90));
 
-        assertEquals(Duration.ofSeconds(90), snapshot.tripUpdateAge().orElseThrow());
+        assertThat(snapshot.tripUpdateAge().orElseThrow()).isEqualTo(Duration.ofSeconds(90));
     }
 
     @Test
     void hasNoAgeWhenTheBackendNeverSawATripUpdate() {
-        assertTrue(snapshot(null).tripUpdateAge().isEmpty());
+        assertThat(snapshot(null).tripUpdateAge().isEmpty()).isTrue();
     }
 
     @Test
     void countsTheFeedsInEveryHealthBucket() {
-        assertEquals(16, new OverviewSnapshot.FeedHealth(12, 1, 2, 1).total());
-        assertEquals(0, OverviewSnapshot.FeedHealth.NONE.total());
+        assertThat(new OverviewSnapshot.FeedHealth(12, 1, 2, 1).total()).isEqualTo(16);
+        assertThat(OverviewSnapshot.FeedHealth.NONE.total()).isEqualTo(0);
     }
 
     @Test
     void treatsMissingHealthAsAnEmptyBucket() {
         var snapshot = new OverviewSnapshot(0, 0, 0, 0, 0, 0, 0, null, null, null, POLLED_AT);
 
-        assertEquals(OverviewSnapshot.FeedHealth.NONE, snapshot.staticHealth());
-        assertEquals(OverviewSnapshot.FeedHealth.NONE, snapshot.realtimeHealth());
+        assertThat(snapshot.staticHealth()).isEqualTo(OverviewSnapshot.FeedHealth.NONE);
+        assertThat(snapshot.realtimeHealth()).isEqualTo(OverviewSnapshot.FeedHealth.NONE);
     }
 
     private static OverviewSnapshot snapshot(Instant lastTripUpdateAt) {

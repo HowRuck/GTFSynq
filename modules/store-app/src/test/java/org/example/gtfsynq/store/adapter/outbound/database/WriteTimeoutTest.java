@@ -1,8 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
@@ -23,15 +21,22 @@ class WriteTimeoutTest {
     @Test
     void appliesTheRemainingBudgetToTheStatementAndRestoresThePoolTimeout() throws Exception {
         try (var timeout = WriteTimeout.start(connection, Duration.ofSeconds(5))) {
-            assertTrue(networkTimeout.get() > 0 && networkTimeout.get() <= 5_000, "the socket is bounded up front");
+            assertThat(networkTimeout.get() > 0 && networkTimeout.get() <= 5_000)
+                    .as("the socket is bounded up front")
+                    .isTrue();
 
             timeout.beforeExecute(statement);
 
-            assertEquals(5, queryTimeout.get(), "the server query gets the remaining budget in whole seconds");
-            assertTrue(networkTimeout.get() > 0 && networkTimeout.get() <= 5_000);
+            assertThat(queryTimeout.get())
+                    .as("the server query gets the remaining budget in whole seconds")
+                    .isEqualTo(5);
+            assertThat(networkTimeout.get() > 0 && networkTimeout.get() <= 5_000)
+                    .isTrue();
         }
 
-        assertEquals(7_000, networkTimeout.get(), "the pool's network timeout is restored after the write");
+        assertThat(networkTimeout.get())
+                .as("the pool's network timeout is restored after the write")
+                .isEqualTo(7_000);
     }
 
     @Test
@@ -39,10 +44,10 @@ class WriteTimeoutTest {
         try (var timeout = WriteTimeout.start(connection, Duration.ofMillis(20))) {
             Thread.sleep(50);
 
-            assertThrows(SQLTimeoutException.class, () -> timeout.beforeExecute(statement));
+            assertThatThrownBy(() -> timeout.beforeExecute(statement)).isInstanceOf(SQLTimeoutException.class);
         }
 
-        assertEquals(7_000, networkTimeout.get());
+        assertThat(networkTimeout.get()).isEqualTo(7_000);
     }
 
     @Test
@@ -51,8 +56,8 @@ class WriteTimeoutTest {
             timeout.beforeExecute(statement);
         }
 
-        assertEquals(7_000, networkTimeout.get());
-        assertEquals(0, queryTimeout.get());
+        assertThat(networkTimeout.get()).isEqualTo(7_000);
+        assertThat(queryTimeout.get()).isEqualTo(0);
     }
 
     private Connection connection() {

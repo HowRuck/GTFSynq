@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
@@ -32,23 +31,27 @@ class MarkerStreamTest {
 
             queue.put(reply(1));
             await(() -> firstSeen.size() == 1);
-            assertEquals(1, firstSeen.get(0).computedAt().getEpochSecond());
+            assertThat(firstSeen.get(0).computedAt().getEpochSecond()).isEqualTo(1);
 
             var secondSeen = new CopyOnWriteArrayList<MarkerSnapshot>();
             try (var second = stream.watch(secondSeen::add)) {
-                assertEquals(1, secondSeen.size(), "a new watcher gets the cached snapshot immediately");
-                assertEquals(1, secondSeen.get(0).computedAt().getEpochSecond());
+                assertThat(secondSeen.size())
+                        .as("a new watcher gets the cached snapshot immediately")
+                        .isEqualTo(1);
+                assertThat(secondSeen.get(0).computedAt().getEpochSecond()).isEqualTo(1);
 
                 queue.put(reply(2));
                 await(() -> firstSeen.size() == 2 && secondSeen.size() == 2);
-                assertEquals(2, secondSeen.get(1).computedAt().getEpochSecond());
+                assertThat(secondSeen.get(1).computedAt().getEpochSecond()).isEqualTo(2);
             }
 
             first.close();
             queue.put(reply(3));
             await(() -> secondSeen.size() == 2);
             Thread.sleep(100);
-            assertEquals(2, firstSeen.size(), "a closed watcher receives no further snapshots");
+            assertThat(firstSeen.size())
+                    .as("a closed watcher receives no further snapshots")
+                    .isEqualTo(2);
         } finally {
             stream.stop();
         }
@@ -72,8 +75,8 @@ class MarkerStreamTest {
             try (var subscription = stream.watch(seen::add)) {
                 queue.put(reply(5));
                 await(() -> seen.size() == 1);
-                assertEquals(5, seen.get(0).computedAt().getEpochSecond());
-                assertEquals(2, attempts.get(), "the failed stream is retried");
+                assertThat(seen.get(0).computedAt().getEpochSecond()).isEqualTo(5);
+                assertThat(attempts.get()).as("the failed stream is retried").isEqualTo(2);
             }
         } finally {
             stream.stop();
@@ -97,7 +100,9 @@ class MarkerStreamTest {
                 await(() -> seen.size() == 1);
                 queue.put(reply(2));
                 await(() -> seen.size() == 2);
-                assertEquals(1, failedCalls.get(), "a failed watcher is removed after its first failure");
+                assertThat(failedCalls.get())
+                        .as("a failed watcher is removed after its first failure")
+                        .isEqualTo(1);
             }
         } finally {
             stream.stop();

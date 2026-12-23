@@ -1,7 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,9 +32,9 @@ class TripUpdateBatchMapperTest {
 
         var rows = mapper.map(List.of(new TripUpdateDto(null, List.of(stop(tripKey, 3, EARLIER)))));
 
-        assertTrue(rows.descriptors().isEmpty());
-        assertEquals(1, rows.hotStopTimes().size());
-        assertEquals(List.of(tripKey), hotTripIds(rows));
+        assertThat(rows.descriptors().isEmpty()).isTrue();
+        assertThat(rows.hotStopTimes().size()).isEqualTo(1);
+        assertThat(hotTripIds(rows)).isEqualTo(List.of(tripKey));
     }
 
     @Test
@@ -46,10 +45,14 @@ class TripUpdateBatchMapperTest {
                 new TripUpdateDto(descriptor(tripKey, EARLIER), List.of(stop(tripKey, 3, LATER))),
                 new TripUpdateDto(null, List.of(stop(tripKey, 3, EARLIER)))));
 
-        assertEquals(1, rows.descriptors().size());
-        assertEquals(1, rows.hotStopTimes().size(), "duplicate (trip, stop_sequence) rows must collapse");
-        assertEquals(List.of(tripKey), hotTripIds(rows));
-        assertEquals(LATER, rows.hotTripRows().getFirst().feedTs(), "the latest feed timestamp wins");
+        assertThat(rows.descriptors().size()).isEqualTo(1);
+        assertThat(rows.hotStopTimes().size())
+                .as("duplicate (trip, stop_sequence) rows must collapse")
+                .isEqualTo(1);
+        assertThat(hotTripIds(rows)).isEqualTo(List.of(tripKey));
+        assertThat(rows.hotTripRows().getFirst().feedTs())
+                .as("the latest feed timestamp wins")
+                .isEqualTo(LATER);
     }
 
     @Test
@@ -60,8 +63,10 @@ class TripUpdateBatchMapperTest {
         var rows = resolvedMapper.map(
                 List.of(new TripUpdateDto(descriptor(42L, EARLIER), List.of(stop(42L, null, EARLIER)))));
 
-        assertEquals(1, rows.hotStopTimes().size(), "an update without a sequence must still be written");
-        assertEquals(3, rows.hotStopTimes().getFirst().stopSequence().intValue());
+        assertThat(rows.hotStopTimes().size())
+                .as("an update without a sequence must still be written")
+                .isEqualTo(1);
+        assertThat(rows.hotStopTimes().getFirst().stopSequence().intValue()).isEqualTo(3);
     }
 
     @Test
@@ -73,11 +78,10 @@ class TripUpdateBatchMapperTest {
         var rows = effectiveMapper.map(List.of(new TripUpdateDto(
                 descriptor(42L, EARLIER, SERVICE_DATE), List.of(stop(42L, 3, EARLIER, scheduled.plusSeconds(180))))));
 
-        assertEquals(180, rows.hotStopTimes().getFirst().delaySeconds());
-        assertEquals(
-                scheduled.plusSeconds(180),
-                rows.hotStopTimes().getFirst().effectiveArrivalTime(),
-                "a published time is the effective time");
+        assertThat(rows.hotStopTimes().getFirst().delaySeconds()).isEqualTo(180);
+        assertThat(rows.hotStopTimes().getFirst().effectiveArrivalTime())
+                .as("a published time is the effective time")
+                .isEqualTo(scheduled.plusSeconds(180));
     }
 
     private static Map<TripKey, List<StaticStopTime>> schedule(String stopId, int sequence) {

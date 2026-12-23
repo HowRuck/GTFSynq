@@ -1,8 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
@@ -74,23 +72,21 @@ class StaticFeedLoadTest {
     void loadsStreamsAndSwapsANewRevision() throws SQLException {
         var rowsByTable = loadRevision(DIGEST_A);
 
-        assertEquals(7, rowsByTable.size(), "one row per static table");
-        rowsByTable.forEach((table, rows) -> assertEquals(1L, rows, "one row streamed to " + table));
+        assertThat(rowsByTable.size()).as("one row per static table").isEqualTo(7);
+        rowsByTable.forEach((table, rows) ->
+                assertThat(rows).as("one row streamed to " + table).isEqualTo(1L));
         for (var table : StaticTable.values()) {
-            assertEquals(
-                    "1",
-                    single("SELECT count(*)::text FROM " + table.tableName() + " WHERE feed_id = '" + FEED + "'"),
-                    "the swapped partition serves " + table.tableName());
+            assertThat(single("SELECT count(*)::text FROM " + table.tableName() + " WHERE feed_id = '" + FEED + "'"))
+                    .as("the swapped partition serves " + table.tableName())
+                    .isEqualTo("1");
         }
-        assertEquals(
-                DIGEST_A + "|1|1|1",
-                single("SELECT sha256 || '|' || route_count || '|' || stop_count || '|' || trip_count"
-                        + " FROM static_feeds WHERE feed_id = '" + FEED + "'"),
-                "the revision marker carries the digest and the per-table counts");
-        assertEquals(
-                "08:00:00",
-                single("SELECT arrival_time::text FROM static_stop_times WHERE feed_id = '" + FEED + "'"),
-                "the COPY path lands the stop-time row with its parsed time");
+        assertThat(single("SELECT sha256 || '|' || route_count || '|' || stop_count || '|' || trip_count"
+                        + " FROM static_feeds WHERE feed_id = '" + FEED + "'"))
+                .as("the revision marker carries the digest and the per-table counts")
+                .isEqualTo(DIGEST_A + "|1|1|1");
+        assertThat(single("SELECT arrival_time::text FROM static_stop_times WHERE feed_id = '" + FEED + "'"))
+                .as("the COPY path lands the stop-time row with its parsed time")
+                .isEqualTo("08:00:00");
     }
 
     @Test
@@ -98,20 +94,22 @@ class StaticFeedLoadTest {
         loadRevision(DIGEST_A);
 
         try (var writer = repository.openRevision(event(DIGEST_A))) {
-            assertTrue(writer.unchanged(), "the loaded digest opens an unchanged writer");
+            assertThat(writer.unchanged())
+                    .as("the loaded digest opens an unchanged writer")
+                    .isTrue();
             writer.onAgency(List.of(agencyRow()));
-            assertEquals(0, writer.rows(), "rows handed to an unchanged writer are dropped");
+            assertThat(writer.rows())
+                    .as("rows handed to an unchanged writer are dropped")
+                    .isEqualTo(0);
             writer.commit();
         }
 
-        assertEquals(
-                "1",
-                single("SELECT count(*)::text FROM static_agency WHERE feed_id = '" + FEED + "'"),
-                "the redelivery rewrites nothing");
-        assertEquals(
-                DIGEST_A,
-                single("SELECT sha256 FROM static_feeds WHERE feed_id = '" + FEED + "'"),
-                "the revision marker is untouched");
+        assertThat(single("SELECT count(*)::text FROM static_agency WHERE feed_id = '" + FEED + "'"))
+                .as("the redelivery rewrites nothing")
+                .isEqualTo("1");
+        assertThat(single("SELECT sha256 FROM static_feeds WHERE feed_id = '" + FEED + "'"))
+                .as("the revision marker is untouched")
+                .isEqualTo(DIGEST_A);
     }
 
     @Test
@@ -119,31 +117,32 @@ class StaticFeedLoadTest {
         loadRevision(DIGEST_A);
 
         try (var writer = repository.openRevision(event(DIGEST_B))) {
-            assertFalse(writer.unchanged(), "a new digest opens a staging load");
+            assertThat(writer.unchanged())
+                    .as("a new digest opens a staging load")
+                    .isFalse();
             writer.onAgency(List.of(agencyRow()));
             // No commit: close() must roll back and drop the staging schema.
         }
 
-        assertEquals(
-                DIGEST_A,
-                single("SELECT sha256 FROM static_feeds WHERE feed_id = '" + FEED + "'"),
-                "the aborted load leaves the previous revision marker in place");
-        assertEquals(
-                "1",
-                single("SELECT count(*)::text FROM static_agency WHERE feed_id = '" + FEED + "'"),
-                "the aborted load leaves the previous revision's rows in place");
-        assertEquals(
-                "0",
-                single("SELECT count(*)::text FROM pg_namespace WHERE nspname = 'static_stage_" + FEED + "_"
-                        + DIGEST_B.substring(0, 12) + "'"),
-                "the aborted load's staging schema is dropped");
+        assertThat(single("SELECT sha256 FROM static_feeds WHERE feed_id = '" + FEED + "'"))
+                .as("the aborted load leaves the previous revision marker in place")
+                .isEqualTo(DIGEST_A);
+        assertThat(single("SELECT count(*)::text FROM static_agency WHERE feed_id = '" + FEED + "'"))
+                .as("the aborted load leaves the previous revision's rows in place")
+                .isEqualTo("1");
+        assertThat(single("SELECT count(*)::text FROM pg_namespace WHERE nspname = 'static_stage_" + FEED + "_"
+                        + DIGEST_B.substring(0, 12) + "'"))
+                .as("the aborted load's staging schema is dropped")
+                .isEqualTo("0");
     }
 
     /// Streams one row per table through a fresh revision and commits it, returning the
     /// writer's per-table row summary captured before close.
     private Map<String, Long> loadRevision(String digest) throws SQLException {
         try (var writer = repository.openRevision(event(digest))) {
-            assertFalse(writer.unchanged(), "a fresh digest opens a staging load");
+            assertThat(writer.unchanged())
+                    .as("a fresh digest opens a staging load")
+                    .isFalse();
             writer.onAgency(List.of(agencyRow()));
             writer.onStops(List.of(stopRow()));
             writer.onRoutes(List.of(routeRow()));
@@ -152,7 +151,7 @@ class StaticFeedLoadTest {
             writer.onCalendar(List.of(calendarRow()));
             writer.onCalendarDates(List.of(calendarDateRow()));
             var rowsByTable = writer.rowsByTable();
-            assertEquals(7, writer.rows(), "one row per table streamed");
+            assertThat(writer.rows()).as("one row per table streamed").isEqualTo(7);
             writer.commit();
             return rowsByTable;
         }
@@ -318,7 +317,7 @@ class StaticFeedLoadTest {
         try (Connection connection = dataSource.getConnection();
                 var statement = connection.createStatement();
                 var rs = statement.executeQuery(sql)) {
-            assertTrue(rs.next(), "no row for: " + sql);
+            assertThat(rs.next()).as("no row for: " + sql).isTrue();
             return rs.getString(1);
         }
     }

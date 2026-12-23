@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.format;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import com.vaadin.flow.component.UI;
@@ -19,46 +18,51 @@ class UiFormatTest {
 
         var elided = UiFormat.elideId(longId);
 
-        assertEquals(32, elided.length());
-        assertEquals("BRA:ServiceJourney:6228_2606300…", elided);
+        assertThat(elided.length()).isEqualTo(32);
+        assertThat(elided).isEqualTo("BRA:ServiceJourney:6228_2606300…");
     }
 
     @Test
     void keepsShortIdentifiersAndUnsetValues() {
-        assertEquals("62_1060", UiFormat.elideId("62_1060"));
-        assertEquals("N/A", UiFormat.elideId(null));
-        assertEquals("N/A", UiFormat.elideId(" "));
+        assertThat(UiFormat.elideId("62_1060")).isEqualTo("62_1060");
+        assertThat(UiFormat.elideId(null)).isEqualTo("N/A");
+        assertThat(UiFormat.elideId(" ")).isEqualTo("N/A");
     }
 
     @Test
     void elidesTextToTheRequestedLength() {
-        assertEquals("OCESN…", UiFormat.elide("OCESN96514F1187_F:TER", 6));
-        assertEquals("K1+", UiFormat.elide("K1+", 6));
-        assertEquals("N/A", UiFormat.elide(null, 6));
+        assertThat(UiFormat.elide("OCESN96514F1187_F:TER", 6)).isEqualTo("OCESN…");
+        assertThat(UiFormat.elide("K1+", 6)).isEqualTo("K1+");
+        assertThat(UiFormat.elide(null, 6)).isEqualTo("N/A");
     }
 
     @Test
     void rendersTimestampsInCentralEuropeanSummerTime() {
-        assertEquals("2026-07-01 12:00:00", UiFormat.dateTime(timestamp("2026-07-01T10:00:00Z")));
-        assertEquals("12:00:00", UiFormat.time(Instant.parse("2026-07-01T10:00:00Z")));
+        assertThat(UiFormat.dateTime(timestamp("2026-07-01T10:00:00Z"))).isEqualTo("2026-07-01 12:00:00");
+        assertThat(UiFormat.time(Instant.parse("2026-07-01T10:00:00Z"))).isEqualTo("12:00:00");
     }
 
     @Test
     void followsTheDaylightSavingSwitchToCentralEuropeanTime() {
-        assertEquals("2026-01-15 11:00:00", UiFormat.dateTime(timestamp("2026-01-15T10:00:00Z")));
+        assertThat(UiFormat.dateTime(timestamp("2026-01-15T10:00:00Z"))).isEqualTo("2026-01-15 11:00:00");
     }
 
     @Test
     void derivesEventTimesInCentralEuropeanSummerTime() {
         var scheduled = Instant.parse("2026-07-01T10:00:00Z");
 
-        assertEquals("12:02:00", UiFormat.eventTime(new StopEvent(null, scheduled, 120)), "a delay-only feed");
-        assertEquals("12:00:00", UiFormat.eventTime(new StopEvent(null, scheduled, null)), "schedule-only rows");
-        assertEquals(
-                "12:05:00",
-                UiFormat.eventTime(new StopEvent(Instant.parse("2026-07-01T10:05:00Z"), scheduled, 120)),
-                "a prediction wins over the shifted schedule");
-        assertEquals("N/A", UiFormat.eventTime(new StopEvent(null, null, null)), "a stop with no time");
+        assertThat(UiFormat.eventTime(new StopEvent(null, scheduled, 120)))
+                .as("a delay-only feed")
+                .isEqualTo("12:02:00");
+        assertThat(UiFormat.eventTime(new StopEvent(null, scheduled, null)))
+                .as("schedule-only rows")
+                .isEqualTo("12:00:00");
+        assertThat(UiFormat.eventTime(new StopEvent(Instant.parse("2026-07-01T10:05:00Z"), scheduled, 120)))
+                .as("a prediction wins over the shifted schedule")
+                .isEqualTo("12:05:00");
+        assertThat(UiFormat.eventTime(new StopEvent(null, null, null)))
+                .as("a stop with no time")
+                .isEqualTo("N/A");
     }
 
     @Test
@@ -88,8 +92,8 @@ class UiFormatTest {
                     null);
             ui.getInternals().setExtendedClientDetails(details);
 
-            assertEquals(ZoneId.of("America/New_York"), UiFormat.displayZone());
-            assertEquals("2026-07-01 06:00:00", UiFormat.dateTime(timestamp("2026-07-01T10:00:00Z")));
+            assertThat(UiFormat.displayZone()).isEqualTo(ZoneId.of("America/New_York"));
+            assertThat(UiFormat.dateTime(timestamp("2026-07-01T10:00:00Z"))).isEqualTo("2026-07-01 06:00:00");
         } finally {
             UI.setCurrent(null);
         }
@@ -99,32 +103,35 @@ class UiFormatTest {
     void fallsBackToCentralEuropeanTimeWithoutABrowser() {
         UI.setCurrent(null);
 
-        assertEquals(ZoneId.of("Europe/Berlin"), UiFormat.displayZone());
+        assertThat(UiFormat.displayZone()).isEqualTo(ZoneId.of("Europe/Berlin"));
     }
 
     @Test
     void namesARealtimeEndpointAfterItsUrlPath() {
-        assertEquals(
-                "sl", UiFormat.endpointLabel("https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb"));
-        assertEquals("trip-updates", UiFormat.endpointLabel("https://api.entur.io/realtime/v1/gtfs-rt/trip-updates"));
-        assertEquals("hsl", UiFormat.endpointLabel("https://realtime.hsl.fi/realtime/trip-updates/v2/hsl"));
+        assertThat(UiFormat.endpointLabel("https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb"))
+                .isEqualTo("sl");
+        assertThat(UiFormat.endpointLabel("https://api.entur.io/realtime/v1/gtfs-rt/trip-updates"))
+                .isEqualTo("trip-updates");
+        assertThat(UiFormat.endpointLabel("https://realtime.hsl.fi/realtime/trip-updates/v2/hsl"))
+                .isEqualTo("hsl");
     }
 
     @Test
     void namesAFileEndpointAfterItsParentDirectory() {
-        assertEquals("polish_trains", UiFormat.endpointLabel("https://mkuran.pl/gtfs/polish_trains/updates.pb"));
-        assertEquals("realtime-free", UiFormat.endpointLabel("https://realtime.gtfs.de/realtime-free.pb"));
+        assertThat(UiFormat.endpointLabel("https://mkuran.pl/gtfs/polish_trains/updates.pb"))
+                .isEqualTo("polish_trains");
+        assertThat(UiFormat.endpointLabel("https://realtime.gtfs.de/realtime-free.pb"))
+                .isEqualTo("realtime-free");
     }
 
     @Test
     void endpointLabelIgnoresTheQueryAndMissingUrls() {
-        assertEquals(
-                "sl",
-                UiFormat.endpointLabel(
-                        "https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb?key=secret"));
-        assertNull(UiFormat.endpointLabel(null));
-        assertNull(UiFormat.endpointLabel(" "));
-        assertNull(UiFormat.endpointLabel("https://realtime.gtfs.de"));
+        assertThat(UiFormat.endpointLabel(
+                        "https://opendata.samtrafiken.se/gtfs-rt-sweden/sl/TripUpdatesSweden.pb?key=secret"))
+                .isEqualTo("sl");
+        assertThat(UiFormat.endpointLabel(null)).isNull();
+        assertThat(UiFormat.endpointLabel(" ")).isNull();
+        assertThat(UiFormat.endpointLabel("https://realtime.gtfs.de")).isNull();
     }
 
     private static Timestamp timestamp(String instant) {

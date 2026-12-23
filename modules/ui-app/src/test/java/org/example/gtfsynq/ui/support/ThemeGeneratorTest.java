@@ -1,12 +1,6 @@
 package org.example.gtfsynq.ui.support;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import in.virit.color.HexColor;
 import in.virit.color.RgbColor;
@@ -31,28 +25,29 @@ class ThemeGeneratorTest {
     void compliantInputPassesThroughUnchanged() {
         var theme = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN);
 
-        assertEquals(ACCENT, theme.accentLight());
-        assertEquals(LIGHT_BACKGROUND, theme.backgroundLight());
-        assertEquals(DARK_BACKGROUND, theme.backgroundDark());
-        assertTrue(theme.checks().stream().allMatch(ContrastCheck::passes));
+        assertThat(theme.accentLight()).isEqualTo(ACCENT);
+        assertThat(theme.backgroundLight()).isEqualTo(LIGHT_BACKGROUND);
+        assertThat(theme.backgroundDark()).isEqualTo(DARK_BACKGROUND);
+        assertThat(theme.checks().stream().allMatch(ContrastCheck::passes)).isTrue();
         var accentLight = check(theme, "accent-light");
-        assertEquals(accentLight.inputRatio(), accentLight.ratio(), 1e-9);
+        assertThat(accentLight.ratio()).isCloseTo(accentLight.inputRatio(), within(1e-9));
     }
 
     @Test
     void theDarkAccentIsLightenedUntilItPasses() {
         var theme = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN);
 
-        assertNotEquals(ACCENT, theme.accentDark());
+        assertThat(theme.accentDark()).isNotEqualTo(ACCENT);
         var check = check(theme, "accent-dark");
-        assertTrue(check.inputRatio() < WcagContrast.AA_NORMAL_TEXT);
-        assertTrue(check.passes());
-        assertTrue(check.ratio() >= WcagContrast.AA_NORMAL_TEXT);
+        assertThat(check.inputRatio() < WcagContrast.AA_NORMAL_TEXT).isTrue();
+        assertThat(check.passes()).isTrue();
+        assertThat(check.ratio() >= WcagContrast.AA_NORMAL_TEXT).isTrue();
         // Hue and chroma are kept: the adjusted accent is still the same blue family.
         var adjusted = HexColor.of(theme.accentDark()).toRgbColor();
         var input = HexColor.of(ACCENT).toRgbColor();
-        assertTrue(adjusted.b() > adjusted.r(), "still blue-dominant");
-        assertTrue(WcagContrast.relativeLuminance(adjusted) > WcagContrast.relativeLuminance(input));
+        assertThat(adjusted.b() > adjusted.r()).as("still blue-dominant").isTrue();
+        assertThat(WcagContrast.relativeLuminance(adjusted) > WcagContrast.relativeLuminance(input))
+                .isTrue();
     }
 
     @Test
@@ -60,11 +55,12 @@ class ThemeGeneratorTest {
         var theme = ThemeGenerator.generate("#808080", "#ffffff", DARK_BACKGROUND, Options.PLAIN);
 
         var check = check(theme, "accent-light");
-        assertTrue(check.inputRatio() < WcagContrast.AA_NORMAL_TEXT);
-        assertTrue(check.passes());
+        assertThat(check.inputRatio() < WcagContrast.AA_NORMAL_TEXT).isTrue();
+        assertThat(check.passes()).isTrue();
         var adjusted = HexColor.of(theme.accentLight()).toRgbColor();
-        assertTrue(WcagContrast.relativeLuminance(adjusted)
-                < WcagContrast.relativeLuminance(new RgbColor(0x80, 0x80, 0x80)));
+        assertThat(WcagContrast.relativeLuminance(adjusted)
+                        < WcagContrast.relativeLuminance(new RgbColor(0x80, 0x80, 0x80)))
+                .isTrue();
     }
 
     @Test
@@ -72,28 +68,28 @@ class ThemeGeneratorTest {
         // #606060 as the "light" background fails black text (3.34:1), so it is lightened.
         var theme = ThemeGenerator.generate(ACCENT, "#606060", DARK_BACKGROUND, Options.PLAIN);
 
-        assertNotEquals("#606060", theme.backgroundLight());
-        assertTrue(check(theme, "text-light").passes());
+        assertThat(theme.backgroundLight()).isNotEqualTo("#606060");
+        assertThat(check(theme, "text-light").passes()).isTrue();
         // ...and the accent is then re-checked against the adjusted background.
-        assertTrue(check(theme, "accent-light").passes());
+        assertThat(check(theme, "accent-light").passes()).isTrue();
     }
 
     @Test
     void textOnAccentPassesWithBlackOrWhiteInBothSchemes() {
         var theme = ThemeGenerator.generate("#808080", "#ffffff", DARK_BACKGROUND, Options.PLAIN);
 
-        assertTrue(check(theme, "on-accent-light").passes());
-        assertTrue(check(theme, "on-accent-dark").passes());
+        assertThat(check(theme, "on-accent-light").passes()).isTrue();
+        assertThat(check(theme, "on-accent-dark").passes()).isTrue();
     }
 
     @Test
     void everyReportRowCarriesItsInputPair() {
         var theme = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN);
 
-        assertEquals(6, theme.checks().size());
+        assertThat(theme.checks().size()).isEqualTo(6);
         for (var check : theme.checks()) {
-            assertTrue(check.required() == WcagContrast.AA_NORMAL_TEXT);
-            assertTrue(check.inputRatio() > 0);
+            assertThat(check.required() == WcagContrast.AA_NORMAL_TEXT).isTrue();
+            assertThat(check.inputRatio() > 0).isTrue();
         }
     }
 
@@ -101,25 +97,28 @@ class ThemeGeneratorTest {
     void theCssCarriesTheFourTokensAndTheColorScheme() {
         var theme = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN);
 
-        assertTrue(theme.css().contains("color-scheme: light dark;"));
-        assertTrue(theme.css().contains("--aura-accent-color-light: " + theme.accentLight() + ";"));
-        assertTrue(theme.css().contains("--aura-accent-color-dark: " + theme.accentDark() + ";"));
-        assertTrue(theme.css().contains("--aura-background-color-light: " + theme.backgroundLight() + ";"));
-        assertTrue(theme.css().contains("--aura-background-color-dark: " + theme.backgroundDark() + ";"));
+        assertThat(theme.css().contains("color-scheme: light dark;")).isTrue();
+        assertThat(theme.css().contains("--aura-accent-color-light: " + theme.accentLight() + ";"))
+                .isTrue();
+        assertThat(theme.css().contains("--aura-accent-color-dark: " + theme.accentDark() + ";"))
+                .isTrue();
+        assertThat(theme.css().contains("--aura-background-color-light: " + theme.backgroundLight() + ";"))
+                .isTrue();
+        assertThat(theme.css().contains("--aura-background-color-dark: " + theme.backgroundDark() + ";"))
+                .isTrue();
     }
 
     @Test
     void anUnparseableColorIsRejected() {
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> ThemeGenerator.generate("not-a-color", LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN));
+        assertThatThrownBy(
+                        () -> ThemeGenerator.generate("not-a-color", LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void aTranslucentColorIsRejected() {
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> ThemeGenerator.generate("#4d699b80", LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN));
+        assertThatThrownBy(() -> ThemeGenerator.generate("#4d699b80", LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static ContrastCheck check(GeneratedTheme theme, String key) {
@@ -146,17 +145,19 @@ class ThemeGeneratorTest {
     @Test
     void theGradientCssAppearsOnlyWhenEnabled() {
         var withGradient = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, new Options(true, false));
-        assertNotNull(withGradient.gradientLight());
-        assertNotNull(withGradient.gradientDark());
-        assertTrue(withGradient.css().contains("body::before"));
-        assertTrue(withGradient
-                .css()
-                .contains("light-dark(" + withGradient.gradientLight() + ", " + withGradient.gradientDark() + ")"));
+        assertThat(withGradient.gradientLight()).isNotNull();
+        assertThat(withGradient.gradientDark()).isNotNull();
+        assertThat(withGradient.css().contains("body::before")).isTrue();
+        assertThat(withGradient
+                        .css()
+                        .contains("light-dark(" + withGradient.gradientLight() + ", " + withGradient.gradientDark()
+                                + ")"))
+                .isTrue();
 
         var without = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN);
-        assertNull(without.gradientLight());
-        assertNull(without.gradientDark());
-        assertFalse(without.css().contains("body::before"));
+        assertThat(without.gradientLight()).isNull();
+        assertThat(without.gradientDark()).isNull();
+        assertThat(without.css().contains("body::before")).isFalse();
     }
 
     @Test
@@ -164,9 +165,9 @@ class ThemeGeneratorTest {
         // Pure white and pure black leave no luminance room for a tint; the solve falls back to
         // less chroma and still returns a safe color.
         var theme = ThemeGenerator.generate(ACCENT, "#ffffff", "#000000", new Options(true, false));
-        assertNotNull(theme.gradientLight());
-        assertNotNull(theme.gradientDark());
-        assertTrue(theme.checks().stream().allMatch(ContrastCheck::passes));
+        assertThat(theme.gradientLight()).isNotNull();
+        assertThat(theme.gradientDark()).isNotNull();
+        assertThat(theme.checks().stream().allMatch(ContrastCheck::passes)).isTrue();
         assertGradientSafe(theme, true);
         assertGradientSafe(theme, false);
     }
@@ -182,17 +183,15 @@ class ThemeGeneratorTest {
         var tint = HexColor.of(light ? theme.gradientLight() : theme.gradientDark())
                 .toRgbColor();
         var text = light ? WcagContrast.BLACK : WcagContrast.WHITE;
-        assertTrue(
-                WcagContrast.contrastRatio(accent, tint) >= WcagContrast.contrastRatio(accent, background) - 1e-9,
-                "accent vs tint must not be worse than accent vs background");
-        assertTrue(
-                WcagContrast.contrastRatio(text, tint) >= WcagContrast.contrastRatio(text, background) - 1e-9,
-                "text vs tint must not be worse than text vs background");
-        assertEquals(
-                WcagContrast.relativeLuminance(background),
-                WcagContrast.relativeLuminance(tint),
-                0.01,
-                "the tint keeps the background's luminance");
+        assertThat(WcagContrast.contrastRatio(accent, tint) >= WcagContrast.contrastRatio(accent, background) - 1e-9)
+                .as("accent vs tint must not be worse than accent vs background")
+                .isTrue();
+        assertThat(WcagContrast.contrastRatio(text, tint) >= WcagContrast.contrastRatio(text, background) - 1e-9)
+                .as("text vs tint must not be worse than text vs background")
+                .isTrue();
+        assertThat(WcagContrast.relativeLuminance(tint))
+                .as("the tint keeps the background's luminance")
+                .isCloseTo(WcagContrast.relativeLuminance(background), within(0.01));
     }
 
     @Test
@@ -200,30 +199,32 @@ class ThemeGeneratorTest {
         // The Kanso backgrounds already pass, so theming only re-hues them: same luminance, accent hue.
         var theme = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, new Options(false, true));
 
-        assertNotEquals(LIGHT_BACKGROUND, theme.backgroundLight());
-        assertNotEquals(DARK_BACKGROUND, theme.backgroundDark());
-        assertEquals(
-                WcagContrast.relativeLuminance(HexColor.of(LIGHT_BACKGROUND).toRgbColor()),
-                WcagContrast.relativeLuminance(
-                        HexColor.of(theme.backgroundLight()).toRgbColor()),
-                0.01,
-                "the themed light background keeps the picked luminance");
-        assertEquals(
-                WcagContrast.relativeLuminance(HexColor.of(DARK_BACKGROUND).toRgbColor()),
-                WcagContrast.relativeLuminance(
-                        HexColor.of(theme.backgroundDark()).toRgbColor()),
-                0.01,
-                "the themed dark background keeps the picked luminance");
+        assertThat(theme.backgroundLight()).isNotEqualTo(LIGHT_BACKGROUND);
+        assertThat(theme.backgroundDark()).isNotEqualTo(DARK_BACKGROUND);
+        assertThat(WcagContrast.relativeLuminance(
+                        HexColor.of(theme.backgroundLight()).toRgbColor()))
+                .as("the themed light background keeps the picked luminance")
+                .isCloseTo(
+                        WcagContrast.relativeLuminance(
+                                HexColor.of(LIGHT_BACKGROUND).toRgbColor()),
+                        within(0.01));
+        assertThat(WcagContrast.relativeLuminance(
+                        HexColor.of(theme.backgroundDark()).toRgbColor()))
+                .as("the themed dark background keeps the picked luminance")
+                .isCloseTo(
+                        WcagContrast.relativeLuminance(
+                                HexColor.of(DARK_BACKGROUND).toRgbColor()),
+                        within(0.01));
         assertHueClose(theme.backgroundLight(), ACCENT);
         assertHueClose(theme.backgroundDark(), ACCENT);
-        assertTrue(theme.checks().stream().allMatch(ContrastCheck::passes));
+        assertThat(theme.checks().stream().allMatch(ContrastCheck::passes)).isTrue();
     }
 
     @Test
     void plainBackgroundsKeepThePickedColors() {
         var theme = ThemeGenerator.generate(ACCENT, LIGHT_BACKGROUND, DARK_BACKGROUND, Options.PLAIN);
-        assertEquals(LIGHT_BACKGROUND, theme.backgroundLight());
-        assertEquals(DARK_BACKGROUND, theme.backgroundDark());
+        assertThat(theme.backgroundLight()).isEqualTo(LIGHT_BACKGROUND);
+        assertThat(theme.backgroundDark()).isEqualTo(DARK_BACKGROUND);
     }
 
     /// The themed background's OKLCH hue sits near the accent's (circular difference).
@@ -235,7 +236,9 @@ class ThemeGeneratorTest {
                 .toOklchColor()
                 .h();
         var difference = Math.abs(backgroundHue - accentHue) % 360;
-        assertTrue(Math.min(difference, 360 - difference) < 10, "hue " + backgroundHue + " vs " + accentHue);
+        assertThat(Math.min(difference, 360 - difference) < 10)
+                .as("hue " + backgroundHue + " vs " + accentHue)
+                .isTrue();
     }
 
     @Test
@@ -246,12 +249,14 @@ class ThemeGeneratorTest {
         var theme = ThemeGenerator.generate("#ff0000", "#ffffff", "#000000", Options.PLAIN);
         assertChromaCapped(theme.accentLight());
         assertChromaCapped(theme.accentDark());
-        assertTrue(theme.checks().stream().allMatch(ContrastCheck::passes));
+        assertThat(theme.checks().stream().allMatch(ContrastCheck::passes)).isTrue();
     }
 
     private static void assertChromaCapped(String hex) {
         var chroma =
                 SrgbOklab.toOklab(HexColor.of(hex).toRgbColor()).toOklchColor().c();
-        assertTrue(chroma <= 0.11, "chroma " + chroma + " of " + hex + " exceeds the Kanso-muted cap");
+        assertThat(chroma <= 0.11)
+                .as("chroma " + chroma + " of " + hex + " exceeds the Kanso-muted cap")
+                .isTrue();
     }
 }

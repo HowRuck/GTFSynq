@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.data;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -17,8 +16,8 @@ class MetricRangeTest {
     void aRollingRangeEndsAtTheLoad() {
         var window = MetricRange.last(Duration.ofHours(6)).resolve(NOW);
 
-        assertEquals(NOW, window.end());
-        assertEquals(NOW.minus(Duration.ofHours(6)), window.start());
+        assertThat(window.end()).isEqualTo(NOW);
+        assertThat(window.start()).isEqualTo(NOW.minus(Duration.ofHours(6)));
     }
 
     @Test
@@ -28,9 +27,11 @@ class MetricRangeTest {
         var first = range.resolve(NOW);
         var later = range.resolve(NOW.plus(Duration.ofMinutes(30)));
 
-        assertEquals(NOW.plus(Duration.ofMinutes(30)), later.end(), "a refresh half an hour on asks for a newer hour");
-        assertEquals(Duration.ofHours(1), later.span(), "the span it asks for does not change");
-        assertEquals(NOW, first.end());
+        assertThat(later.end())
+                .as("a refresh half an hour on asks for a newer hour")
+                .isEqualTo(NOW.plus(Duration.ofMinutes(30)));
+        assertThat(later.span()).as("the span it asks for does not change").isEqualTo(Duration.ofHours(1));
+        assertThat(first.end()).isEqualTo(NOW);
     }
 
     @Test
@@ -40,8 +41,10 @@ class MetricRangeTest {
 
         var window = new MetricRange.Between(start, end).resolve(NOW.plus(Duration.ofDays(3)));
 
-        assertInstanceOf(MetricWindow.class, window);
-        assertEquals(start, window.start());
-        assertEquals(end, window.end(), "an absolute range is the same window however late it is loaded");
+        assertThat(window).isInstanceOf(MetricWindow.class);
+        assertThat(window.start()).isEqualTo(start);
+        assertThat(window.end())
+                .as("an absolute range is the same window however late it is loaded")
+                .isEqualTo(end);
     }
 }

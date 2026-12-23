@@ -1,10 +1,6 @@
 package org.example.gtfsynq.ingest.service;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -88,8 +84,8 @@ class GtfsPollingServiceTest {
 
         var entities = service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
 
-        assertEquals(List.of(), entities, "the fake parser accepts any body");
-        assertEquals("gzip, deflate, identity", receivedAcceptEncoding.get());
+        assertThat(entities).as("the fake parser accepts any body").isEqualTo(List.of());
+        assertThat(receivedAcceptEncoding.get()).isEqualTo("gzip, deflate, identity");
     }
 
     @Test
@@ -98,7 +94,7 @@ class GtfsPollingServiceTest {
 
         service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
 
-        assertEquals("br", receivedAcceptEncoding.get());
+        assertThat(receivedAcceptEncoding.get()).isEqualTo("br");
     }
 
     @Test
@@ -107,7 +103,7 @@ class GtfsPollingServiceTest {
 
         service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
 
-        assertNull(receivedAcceptEncoding.get());
+        assertThat(receivedAcceptEncoding.get()).isNull();
     }
 
     @Test
@@ -116,7 +112,7 @@ class GtfsPollingServiceTest {
 
         service.pollStream("feed", baseUrl + "/feed", FeedAuth.none());
 
-        assertEquals("GTFSynq-Test/1.0", receivedUserAgent.get());
+        assertThat(receivedUserAgent.get()).isEqualTo("GTFSynq-Test/1.0");
     }
 
     @Test
@@ -127,9 +123,9 @@ class GtfsPollingServiceTest {
 
         // Blank omits our header, and the JDK HttpClient injects its own default — which is
         // exactly why the configurable header exists.
-        assertTrue(
-                receivedUserAgent.get().startsWith("Java-http-client/"),
-                () -> "unexpected User-Agent: " + receivedUserAgent.get());
+        assertThat(receivedUserAgent.get().startsWith("Java-http-client/"))
+                .as(() -> "unexpected User-Agent: " + receivedUserAgent.get())
+                .isTrue();
     }
 
     @Test
@@ -138,11 +134,17 @@ class GtfsPollingServiceTest {
 
         var entities = service.pollStream("feed", baseUrl + "/gzip", FeedAuth.none());
 
-        assertNotNull(entities, "a gzipped response must poll successfully");
-        assertArrayEquals(PAYLOAD, filter.parsed, "the parser must receive the decompressed payload");
-        assertEquals(PollStatus.POLL_STATUS_OK, producer.status);
-        assertEquals(PAYLOAD.length, producer.sizeBytes, "the metered size is the decoded payload size");
-        assertEquals(sha256Hex(PAYLOAD), producer.sha256, "the metered digest is over the decoded payload");
+        assertThat(entities).as("a gzipped response must poll successfully").isNotNull();
+        assertThat(filter.parsed)
+                .as("the parser must receive the decompressed payload")
+                .containsExactly(PAYLOAD);
+        assertThat(producer.status).isEqualTo(PollStatus.POLL_STATUS_OK);
+        assertThat(producer.sizeBytes)
+                .as("the metered size is the decoded payload size")
+                .isEqualTo(PAYLOAD.length);
+        assertThat(producer.sha256)
+                .as("the metered digest is over the decoded payload")
+                .isEqualTo(sha256Hex(PAYLOAD));
     }
 
     @Test
@@ -151,8 +153,10 @@ class GtfsPollingServiceTest {
 
         var entities = service.pollStream("feed", baseUrl + "/br", FeedAuth.none());
 
-        assertNull(entities, "an unsupported encoding must fail the poll instead of parsing compressed bytes");
-        assertEquals(PollStatus.POLL_STATUS_ERROR, producer.status);
+        assertThat(entities)
+                .as("an unsupported encoding must fail the poll instead of parsing compressed bytes")
+                .isNull();
+        assertThat(producer.status).isEqualTo(PollStatus.POLL_STATUS_ERROR);
     }
 
     private GtfsPollingService newService(String acceptEncoding) {

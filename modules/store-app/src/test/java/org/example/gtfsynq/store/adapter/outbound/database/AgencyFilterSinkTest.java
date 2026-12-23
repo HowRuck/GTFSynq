@@ -1,7 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,14 +76,14 @@ class AgencyFilterSinkTest {
         sink.onCalendarDates(List.of(calendarDate("svc1"), calendarDate("svc2")));
         sink.onStops(List.of(stop("s1"), stop("s2")));
 
-        assertEquals(List.of(List.of(agency("sl"))), delegate.agencies);
-        assertEquals(List.of(List.of(route("r1", "sl"))), delegate.routes);
-        assertEquals(List.of(List.of(trip("t1", "r1", "svc1"))), delegate.trips);
-        assertEquals(List.of(List.of(stopTime("t1"))), delegate.stopTimes);
-        assertEquals(List.of(List.of(calendar("svc1"))), delegate.calendars);
-        assertEquals(List.of(List.of(calendarDate("svc1"))), delegate.calendarDates);
+        assertThat(delegate.agencies).isEqualTo(List.of(List.of(agency("sl"))));
+        assertThat(delegate.routes).isEqualTo(List.of(List.of(route("r1", "sl"))));
+        assertThat(delegate.trips).isEqualTo(List.of(List.of(trip("t1", "r1", "svc1"))));
+        assertThat(delegate.stopTimes).isEqualTo(List.of(List.of(stopTime("t1"))));
+        assertThat(delegate.calendars).isEqualTo(List.of(List.of(calendar("svc1"))));
+        assertThat(delegate.calendarDates).isEqualTo(List.of(List.of(calendarDate("svc1"))));
         // Stops pass through untouched: usage is unknown when they stream by.
-        assertEquals(List.of(List.of(stop("s1"), stop("s2"))), delegate.stops);
+        assertThat(delegate.stops).isEqualTo(List.of(List.of(stop("s1"), stop("s2"))));
     }
 
     @Test
@@ -94,17 +93,19 @@ class AgencyFilterSinkTest {
 
         // A route without an agency_id cannot be attributed to an allowlisted agency.
         sink.onRoutes(List.of(route("r1", null)));
-        assertTrue(delegate.routes.isEmpty(), "a route without agency_id must be dropped");
+        assertThat(delegate.routes.isEmpty())
+                .as("a route without agency_id must be dropped")
+                .isTrue();
 
         // A trip of a route that was never kept, and a stop time of an unknown trip.
         sink.onTrips(List.of(trip("t1", "r-unknown", "svc1")));
         sink.onStopTimes(List.of(stopTime("t-unknown")));
-        assertTrue(delegate.trips.isEmpty());
-        assertTrue(delegate.stopTimes.isEmpty());
+        assertThat(delegate.trips.isEmpty()).isTrue();
+        assertThat(delegate.stopTimes.isEmpty()).isTrue();
 
         // Calendar rows of a service no kept trip referenced.
         sink.onCalendar(List.of(calendar("svc-unknown")));
-        assertTrue(delegate.calendars.isEmpty());
+        assertThat(delegate.calendars.isEmpty()).isTrue();
     }
 
     @Test
@@ -115,8 +116,10 @@ class AgencyFilterSinkTest {
         sink.onAgency(List.of(agency("vt")));
         sink.onStopTimes(List.of());
 
-        assertTrue(delegate.agencies.isEmpty(), "a fully filtered batch must not reach the writer");
-        assertTrue(delegate.stopTimes.isEmpty());
+        assertThat(delegate.agencies.isEmpty())
+                .as("a fully filtered batch must not reach the writer")
+                .isTrue();
+        assertThat(delegate.stopTimes.isEmpty()).isTrue();
     }
 
     private static AgencyRow agency(String id) {

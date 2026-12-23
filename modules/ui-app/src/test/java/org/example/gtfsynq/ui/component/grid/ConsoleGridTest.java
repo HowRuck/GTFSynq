@@ -1,13 +1,11 @@
 package org.example.gtfsynq.ui.component.grid;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.List;
-import java.util.Set;
 import org.example.gtfsynq.ui.data.PagedResult;
 import org.junit.jupiter.api.Test;
 
@@ -28,14 +26,15 @@ class ConsoleGridTest {
     }
 
     private static void assertConsoleSizing(Grid<?> grid) {
-        assertEquals(Set.of("row-stripes"), grid.getThemeNames(), "every table uses the same theme");
+        assertThat(grid.getThemeNames()).as("every table uses the same theme").containsExactlyInAnyOrder("row-stripes");
 
         var dataColumns = grid.getColumns().stream()
                 .filter(column -> !"open".equals(column.getKey()))
                 .toList();
-        assertTrue(dataColumns.stream().allMatch(Grid.Column::isAutoWidth));
-        assertTrue(dataColumns.stream().allMatch(Grid.Column::isResizable));
-        assertTrue(dataColumns.stream().allMatch(column -> column.getFlexGrow() == 1));
+        assertThat(dataColumns.stream().allMatch(Grid.Column::isAutoWidth)).isTrue();
+        assertThat(dataColumns.stream().allMatch(Grid.Column::isResizable)).isTrue();
+        assertThat(dataColumns.stream().allMatch(column -> column.getFlexGrow() == 1))
+                .isTrue();
     }
 
     private static LazyGrid<String> lazyGrid() {

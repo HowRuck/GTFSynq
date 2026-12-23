@@ -1,11 +1,6 @@
 package org.example.gtfsynq.ingest.adapter.inbound.http;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -113,38 +108,40 @@ class GtfsStaticFeedDownloaderTest {
     void capturesValidatorsFromFirstResponse() throws Exception {
         var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none());
 
-        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.Downloaded.class);
+        var downloaded = (StaticFeedDownload.Downloaded) download;
         var feed = downloaded.feed();
 
         try {
-            assertEquals(ARCHIVE.length, feed.sizeBytes());
-            assertEquals(sha256(ARCHIVE), feed.sha256());
-            assertEquals(ETAG, feed.validators().etag());
-            assertEquals(LAST_MODIFIED, feed.validators().lastModified());
-            assertNotNull(feed.file());
-            assertTrue(Files.exists(feed.file()));
+            assertThat(feed.sizeBytes()).isEqualTo(ARCHIVE.length);
+            assertThat(feed.sha256()).isEqualTo(sha256(ARCHIVE));
+            assertThat(feed.validators().etag()).isEqualTo(ETAG);
+            assertThat(feed.validators().lastModified()).isEqualTo(LAST_MODIFIED);
+            assertThat(feed.file()).isNotNull();
+            assertThat(Files.exists(feed.file())).isTrue();
         } finally {
             downloader.discard(feed);
         }
 
-        assertNull(receivedIfNoneMatch.get());
-        assertNull(receivedIfModifiedSince.get());
-        assertEquals(ContentDecoder.ACCEPT_ENCODING_DEFAULT, receivedAcceptEncoding.get());
-        assertEquals(GtfsStaticFeedDownloader.DEFAULT_USER_AGENT, receivedUserAgent.get());
+        assertThat(receivedIfNoneMatch.get()).isNull();
+        assertThat(receivedIfModifiedSince.get()).isNull();
+        assertThat(receivedAcceptEncoding.get()).isEqualTo(ContentDecoder.ACCEPT_ENCODING_DEFAULT);
+        assertThat(receivedUserAgent.get()).isEqualTo(GtfsStaticFeedDownloader.DEFAULT_USER_AGENT);
     }
 
     @Test
     void decodesAnArchiveTheOriginCompressedAnyway() throws Exception {
         var download = downloader.download("gtfs-test", baseUrl + "/gzip", StaticFeedValidators.none());
 
-        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.Downloaded.class);
+        var downloaded = (StaticFeedDownload.Downloaded) download;
         var feed = downloaded.feed();
 
         try {
             // The digest and size cover the decoded archive, not the compressed transfer bytes.
-            assertEquals(ARCHIVE.length, feed.sizeBytes());
-            assertEquals(sha256(ARCHIVE), feed.sha256());
-            assertEquals(ARCHIVE.length, Files.size(feed.file()));
+            assertThat(feed.sizeBytes()).isEqualTo(ARCHIVE.length);
+            assertThat(feed.sha256()).isEqualTo(sha256(ARCHIVE));
+            assertThat(Files.size(feed.file())).isEqualTo(ARCHIVE.length);
         } finally {
             downloader.discard(feed);
         }
@@ -156,12 +153,13 @@ class GtfsStaticFeedDownloaderTest {
 
         var download = downloader.download("gtfs-test", baseUrl + "/feed", known);
 
-        var notModified = assertInstanceOf(StaticFeedDownload.NotModified.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.NotModified.class);
+        var notModified = (StaticFeedDownload.NotModified) download;
 
-        assertEquals(ETAG, receivedIfNoneMatch.get());
-        assertEquals(LAST_MODIFIED, receivedIfModifiedSince.get());
-        assertEquals(ETAG, notModified.validators().etag());
-        assertEquals(LAST_MODIFIED, notModified.validators().lastModified());
+        assertThat(receivedIfNoneMatch.get()).isEqualTo(ETAG);
+        assertThat(receivedIfModifiedSince.get()).isEqualTo(LAST_MODIFIED);
+        assertThat(notModified.validators().etag()).isEqualTo(ETAG);
+        assertThat(notModified.validators().lastModified()).isEqualTo(LAST_MODIFIED);
     }
 
     @Test
@@ -169,11 +167,12 @@ class GtfsStaticFeedDownloaderTest {
         var download = downloader.download(
                 "gtfs-test", baseUrl + "/not-modified", new StaticFeedValidators(null, LAST_MODIFIED));
 
-        var notModified = assertInstanceOf(StaticFeedDownload.NotModified.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.NotModified.class);
+        var notModified = (StaticFeedDownload.NotModified) download;
 
         // The response refreshed the ETag but omitted Last-Modified, so the known date stays.
-        assertEquals(ETAG, notModified.validators().etag());
-        assertEquals(LAST_MODIFIED, notModified.validators().lastModified());
+        assertThat(notModified.validators().etag()).isEqualTo(ETAG);
+        assertThat(notModified.validators().lastModified()).isEqualTo(LAST_MODIFIED);
     }
 
     @Test
@@ -183,12 +182,13 @@ class GtfsStaticFeedDownloaderTest {
                 baseUrl + "/plain",
                 new StaticFeedValidators("\"stale\"", "Tue, 13 Oct 2026 10:15:00 GMT"));
 
-        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.Downloaded.class);
+        var downloaded = (StaticFeedDownload.Downloaded) download;
 
         try {
             // The server answered 200 without validators, so there is nothing to revalidate
             // against on the next poll.
-            assertTrue(downloaded.feed().validators().isEmpty());
+            assertThat(downloaded.feed().validators().isEmpty()).isTrue();
         } finally {
             downloader.discard(downloaded.feed());
         }
@@ -196,45 +196,46 @@ class GtfsStaticFeedDownloaderTest {
 
     @Test
     void rejectsNonSuccessResponses() {
-        assertThrows(
-                StaticFeedDownloadException.class,
-                () -> downloader.download("gtfs-test", baseUrl + "/error", StaticFeedValidators.none()));
+        assertThatThrownBy(() -> downloader.download("gtfs-test", baseUrl + "/error", StaticFeedValidators.none()))
+                .isInstanceOf(StaticFeedDownloadException.class);
     }
 
     @Test
     void reportsRateLimitingWithTheRequestedDelay() {
-        var limited = assertThrows(
+        var limited = catchThrowableOfType(
                 StaticFeedRateLimitedException.class,
                 () -> downloader.download("gtfs-test", baseUrl + "/rate-limited", StaticFeedValidators.none()));
+        assertThat(limited).isNotNull();
 
-        assertEquals(Duration.ofSeconds(120), limited.retryAfter());
+        assertThat(limited.retryAfter()).isEqualTo(Duration.ofSeconds(120));
     }
 
     @Test
     void parsesRetryAfterAsSecondsOrHttpDate() {
-        assertEquals(Duration.ofSeconds(120), GtfsStaticFeedDownloader.parseRetryAfter("120"));
-        assertEquals(Duration.ZERO, GtfsStaticFeedDownloader.parseRetryAfter("-5"));
-        assertNull(GtfsStaticFeedDownloader.parseRetryAfter(null));
-        assertNull(GtfsStaticFeedDownloader.parseRetryAfter(""));
-        assertNull(GtfsStaticFeedDownloader.parseRetryAfter("soon"));
+        assertThat(GtfsStaticFeedDownloader.parseRetryAfter("120")).isEqualTo(Duration.ofSeconds(120));
+        assertThat(GtfsStaticFeedDownloader.parseRetryAfter("-5")).isEqualTo(Duration.ZERO);
+        assertThat(GtfsStaticFeedDownloader.parseRetryAfter(null)).isNull();
+        assertThat(GtfsStaticFeedDownloader.parseRetryAfter("")).isNull();
+        assertThat(GtfsStaticFeedDownloader.parseRetryAfter("soon")).isNull();
 
         var at = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(90).format(DateTimeFormatter.RFC_1123_DATE_TIME);
         var parsed = GtfsStaticFeedDownloader.parseRetryAfter(at);
-        assertNotNull(parsed);
-        assertTrue(parsed.toSeconds() >= 80 && parsed.toSeconds() <= 90, () -> "parsed " + parsed);
+        assertThat(parsed).isNotNull();
+        assertThat(parsed.toSeconds() >= 80 && parsed.toSeconds() <= 90)
+                .as(() -> "parsed " + parsed)
+                .isTrue();
     }
 
     @Test
     void rejectsEmptyArchives() {
-        assertThrows(
-                StaticFeedDownloadException.class,
-                () -> downloader.download("gtfs-test", baseUrl + "/empty", StaticFeedValidators.none()));
+        assertThatThrownBy(() -> downloader.download("gtfs-test", baseUrl + "/empty", StaticFeedValidators.none()))
+                .isInstanceOf(StaticFeedDownloadException.class);
     }
 
     @Test
     void unconditionalDownloadRejectsAnUnexpectedNotModified() {
-        assertThrows(
-                StaticFeedDownloadException.class, () -> downloader.download("gtfs-test", baseUrl + "/not-modified"));
+        assertThatThrownBy(() -> downloader.download("gtfs-test", baseUrl + "/not-modified"))
+                .isInstanceOf(StaticFeedDownloadException.class);
     }
 
     @Test
@@ -243,10 +244,13 @@ class GtfsStaticFeedDownloaderTest {
 
         var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
 
-        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.Downloaded.class);
+        var downloaded = (StaticFeedDownload.Downloaded) download;
         try {
-            assertEquals("secret", receivedApiKeyHeader.get());
-            assertNull(receivedQuery.get(), "header auth must not touch the URL");
+            assertThat(receivedApiKeyHeader.get()).isEqualTo("secret");
+            assertThat(receivedQuery.get())
+                    .as("header auth must not touch the URL")
+                    .isNull();
         } finally {
             downloader.discard(downloaded.feed());
         }
@@ -259,10 +263,13 @@ class GtfsStaticFeedDownloaderTest {
 
         var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
 
-        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.Downloaded.class);
+        var downloaded = (StaticFeedDownload.Downloaded) download;
         try {
-            assertEquals("Bearer secret", receivedAuthorizationHeader.get());
-            assertNull(receivedQuery.get(), "header auth must not touch the URL");
+            assertThat(receivedAuthorizationHeader.get()).isEqualTo("Bearer secret");
+            assertThat(receivedQuery.get())
+                    .as("header auth must not touch the URL")
+                    .isNull();
         } finally {
             downloader.discard(downloaded.feed());
         }
@@ -274,10 +281,13 @@ class GtfsStaticFeedDownloaderTest {
 
         var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
 
-        var downloaded = assertInstanceOf(StaticFeedDownload.Downloaded.class, download);
+        assertThat(download).isInstanceOf(StaticFeedDownload.Downloaded.class);
+        var downloaded = (StaticFeedDownload.Downloaded) download;
         try {
-            assertEquals("key=secret", receivedQuery.get());
-            assertNull(receivedApiKeyHeader.get(), "query-parameter auth must not add a header");
+            assertThat(receivedQuery.get()).isEqualTo("key=secret");
+            assertThat(receivedApiKeyHeader.get())
+                    .as("query-parameter auth must not add a header")
+                    .isNull();
         } finally {
             downloader.discard(downloaded.feed());
         }

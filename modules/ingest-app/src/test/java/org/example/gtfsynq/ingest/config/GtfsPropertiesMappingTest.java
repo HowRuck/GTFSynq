@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ingest.config;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import io.smallrye.config.SmallRyeConfigBuilder;
 import java.util.List;
@@ -18,9 +15,9 @@ class GtfsPropertiesMappingTest {
 
         var source = properties.sources().get("static-only");
 
-        assertNotNull(source);
-        assertEquals("https://example.com/gtfs.zip", source.staticConfig().url().orElseThrow());
-        assertTrue(source.realtimeConfig().urls().isEmpty());
+        assertThat(source).isNotNull();
+        assertThat(source.staticConfig().url().orElseThrow()).isEqualTo("https://example.com/gtfs.zip");
+        assertThat(source.realtimeConfig().urls().isEmpty()).isTrue();
     }
 
     @Test
@@ -31,11 +28,10 @@ class GtfsPropertiesMappingTest {
 
         var source = properties.sources().get("realtime-only");
 
-        assertNotNull(source);
-        assertTrue(source.staticConfig().url().isEmpty());
-        assertEquals(
-                List.of("https://example.com/trip-updates", "https://example.com/vehicle-positions"),
-                source.realtimeConfig().urls().orElseThrow());
+        assertThat(source).isNotNull();
+        assertThat(source.staticConfig().url().isEmpty()).isTrue();
+        assertThat(source.realtimeConfig().urls().orElseThrow())
+                .isEqualTo(List.of("https://example.com/trip-updates", "https://example.com/vehicle-positions"));
     }
 
     @Test
@@ -51,10 +47,10 @@ class GtfsPropertiesMappingTest {
         var realtime = properties.sources().get("trafiklab").realtimeConfig();
         var auth = realtime.feedAuth();
 
-        assertTrue(auth.isPresent());
-        assertEquals(Optional.of("key"), auth.queryParamName());
-        assertEquals(Optional.of("secret"), auth.apiKey());
-        assertTrue(realtime.requiresAuth());
+        assertThat(auth.isPresent()).isTrue();
+        assertThat(auth.queryParamName()).isEqualTo(Optional.of("key"));
+        assertThat(auth.apiKey()).isEqualTo(Optional.of("secret"));
+        assertThat(realtime.requiresAuth()).isTrue();
     }
 
     @Test
@@ -69,9 +65,9 @@ class GtfsPropertiesMappingTest {
 
         var auth = properties.sources().get("trafiklab").staticConfig().feedAuth();
 
-        assertTrue(auth.isPresent());
-        assertEquals(Optional.of("X-Api-Key"), auth.headerName());
-        assertEquals(Optional.of("secret"), auth.apiKey());
+        assertThat(auth.isPresent()).isTrue();
+        assertThat(auth.headerName()).isEqualTo(Optional.of("X-Api-Key"));
+        assertThat(auth.apiKey()).isEqualTo(Optional.of("secret"));
     }
 
     @Test
@@ -89,10 +85,10 @@ class GtfsPropertiesMappingTest {
         var auth =
                 properties.sources().get("opentransportdata").realtimeConfig().feedAuth();
 
-        assertTrue(auth.isPresent());
-        assertEquals(Optional.of("Authorization"), auth.headerName());
-        assertEquals(Optional.of("Bearer"), auth.headerScheme());
-        assertEquals(Optional.of("secret"), auth.apiKey());
+        assertThat(auth.isPresent()).isTrue();
+        assertThat(auth.headerName()).isEqualTo(Optional.of("Authorization"));
+        assertThat(auth.headerScheme()).isEqualTo(Optional.of("Bearer"));
+        assertThat(auth.apiKey()).isEqualTo(Optional.of("secret"));
     }
 
     @Test
@@ -105,7 +101,7 @@ class GtfsPropertiesMappingTest {
 
         var realtime = properties.sources().get("broken").realtimeConfig();
 
-        assertThrows(IllegalArgumentException.class, realtime::feedAuth);
+        assertThatThrownBy(realtime::feedAuth).isInstanceOf(IllegalArgumentException.class);
     }
 
     private static GtfsProperties map(String... keyValues) {

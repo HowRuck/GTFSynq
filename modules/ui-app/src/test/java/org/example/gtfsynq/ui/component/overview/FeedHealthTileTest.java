@@ -1,6 +1,6 @@
 package org.example.gtfsynq.ui.component.overview;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
@@ -14,22 +14,20 @@ class FeedHealthTileTest {
 
     @Test
     void successfulRecentPollIsHealthy() {
-        assertEquals(
-                "feed-tile-ok", FeedHealthTile.health(polled(PollStatus.POLL_STATUS_OK, NOW.minusSeconds(30)), NOW));
+        assertThat(FeedHealthTile.health(polled(PollStatus.POLL_STATUS_OK, NOW.minusSeconds(30)), NOW))
+                .isEqualTo("feed-tile-ok");
     }
 
     @Test
     void rateLimitedPollIsWarning() {
-        assertEquals(
-                "feed-tile-warning",
-                FeedHealthTile.health(polled(PollStatus.POLL_STATUS_RATE_LIMITED, NOW.minusSeconds(30)), NOW));
+        assertThat(FeedHealthTile.health(polled(PollStatus.POLL_STATUS_RATE_LIMITED, NOW.minusSeconds(30)), NOW))
+                .isEqualTo("feed-tile-warning");
     }
 
     @Test
     void failedPollIsErrorEvenWhenRecent() {
-        assertEquals(
-                "feed-tile-error",
-                FeedHealthTile.health(polled(PollStatus.POLL_STATUS_HTTP_ERROR, NOW.minusSeconds(30)), NOW));
+        assertThat(FeedHealthTile.health(polled(PollStatus.POLL_STATUS_HTTP_ERROR, NOW.minusSeconds(30)), NOW))
+                .isEqualTo("feed-tile-error");
     }
 
     @Test
@@ -37,18 +35,20 @@ class FeedHealthTileTest {
         var justInside = NOW.minus(FeedHealthTile.STALE_AFTER_POLL).plusSeconds(1);
         var justOutside = NOW.minus(FeedHealthTile.STALE_AFTER_POLL).minusSeconds(1);
 
-        assertEquals("feed-tile-ok", FeedHealthTile.health(polled(PollStatus.POLL_STATUS_OK, justInside), NOW));
-        assertEquals("feed-tile-warning", FeedHealthTile.health(polled(PollStatus.POLL_STATUS_OK, justOutside), NOW));
+        assertThat(FeedHealthTile.health(polled(PollStatus.POLL_STATUS_OK, justInside), NOW))
+                .isEqualTo("feed-tile-ok");
+        assertThat(FeedHealthTile.health(polled(PollStatus.POLL_STATUS_OK, justOutside), NOW))
+                .isEqualTo("feed-tile-warning");
     }
 
     @Test
     void feedWithoutAnyPollIsUnknown() {
-        assertEquals("feed-tile-unknown", FeedHealthTile.health(StaticFeed.getDefaultInstance(), NOW));
+        assertThat(FeedHealthTile.health(StaticFeed.getDefaultInstance(), NOW)).isEqualTo("feed-tile-unknown");
     }
 
     @Test
     void stalenessNeedsAPollTime() {
-        assertEquals(false, FeedHealthTile.isStale(StaticFeed.getDefaultInstance(), NOW));
+        assertThat(FeedHealthTile.isStale(StaticFeed.getDefaultInstance(), NOW)).isEqualTo(false);
     }
 
     private static StaticFeed polled(PollStatus status, Instant at) {

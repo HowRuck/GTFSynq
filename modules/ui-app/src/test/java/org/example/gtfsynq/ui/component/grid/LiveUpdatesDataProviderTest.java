@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.component.grid;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.QuerySortOrder;
@@ -22,21 +20,21 @@ class LiveUpdatesDataProviderTest {
 
     @Test
     void loadsOnePageOfTripsAndCountsThem() {
-        assertEquals(2, provider.size(query(0, 25)));
-        assertEquals(2, provider.fetch(query(0, 25)).count());
+        assertThat(provider.size(query(0, 25))).isEqualTo(2);
+        assertThat(provider.fetch(query(0, 25)).count()).isEqualTo(2);
 
-        assertEquals("lastSeenAt", client.lastQuery.sort());
-        assertTrue(client.lastQuery.descending());
-        assertEquals(0, client.lastQuery.page());
-        assertEquals(25, client.lastQuery.size());
+        assertThat(client.lastQuery.sort()).isEqualTo("lastSeenAt");
+        assertThat(client.lastQuery.descending()).isTrue();
+        assertThat(client.lastQuery.page()).isEqualTo(0);
+        assertThat(client.lastQuery.size()).isEqualTo(25);
     }
 
     @Test
     void pagesByTheRequestedOffset() {
         provider.fetch(query(50, 25)).count();
 
-        assertEquals(2, client.lastQuery.page());
-        assertEquals(25, client.lastQuery.size());
+        assertThat(client.lastQuery.page()).isEqualTo(2);
+        assertThat(client.lastQuery.size()).isEqualTo(25);
     }
 
     @Test
@@ -44,8 +42,10 @@ class LiveUpdatesDataProviderTest {
         var before = provider.fetch(query(0, 25)).findFirst().orElseThrow();
         var after = before.withCurrentDelay(240);
 
-        assertEquals(before.tripUpdateId(), provider.getId(before));
-        assertEquals(provider.getId(before), provider.getId(after), "a poll changes the row, not its identity");
+        assertThat(provider.getId(before)).isEqualTo(before.tripUpdateId());
+        assertThat(provider.getId(after))
+                .as("a poll changes the row, not its identity")
+                .isEqualTo(provider.getId(before));
     }
 
     @Test
@@ -54,7 +54,9 @@ class LiveUpdatesDataProviderTest {
 
         provider.fetch(query(0, 25)).count();
 
-        assertEquals("12ab", client.lastQuery.search(), "the backend does the filtering, not the grid");
+        assertThat(client.lastQuery.search())
+                .as("the backend does the filtering, not the grid")
+                .isEqualTo("12ab");
     }
 
     @Test
@@ -63,7 +65,7 @@ class LiveUpdatesDataProviderTest {
 
         provider.fetch(query(0, 25)).count();
 
-        assertEquals("Verkehrsgemeinschaft Osnabrück", client.lastQuery.agency());
+        assertThat(client.lastQuery.agency()).isEqualTo("Verkehrsgemeinschaft Osnabrück");
     }
 
     @Test
@@ -73,34 +75,38 @@ class LiveUpdatesDataProviderTest {
 
         provider.fetch(query(0, 25)).count();
 
-        assertEquals("221", client.lastQuery.route());
-        assertEquals(3, client.lastQuery.routeType());
+        assertThat(client.lastQuery.route()).isEqualTo("221");
+        assertThat(client.lastQuery.routeType()).isEqualTo(3);
     }
 
     @Test
     void countsOncePerFilterCombination() {
         provider.size(query(0, 25));
         provider.size(query(25, 25));
-        assertEquals(1, client.calls, "the count does not depend on the page offset");
+        assertThat(client.calls)
+                .as("the count does not depend on the page offset")
+                .isEqualTo(1);
 
         provider.setRouteType(3);
         provider.size(query(0, 25));
-        assertEquals(2, client.calls, "a changed filter needs a fresh count");
+        assertThat(client.calls).as("a changed filter needs a fresh count").isEqualTo(2);
     }
 
     @Test
     void doesNotCountARowPage() {
         provider.fetch(query(0, 25)).count();
 
-        assertEquals(1, client.calls);
-        assertFalse(client.lastCount, "the row page leaves the total to the size query");
+        assertThat(client.calls).isEqualTo(1);
+        assertThat(client.lastCount)
+                .as("the row page leaves the total to the size query")
+                .isFalse();
     }
 
     @Test
     void countsTheSizeQuery() {
         provider.size(query(0, 25));
 
-        assertTrue(client.lastCount);
+        assertThat(client.lastCount).isTrue();
     }
 
     private static Query<TripRow, Void> query(int offset, int limit) {

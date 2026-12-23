@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ingest.config;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -17,57 +14,54 @@ class FeedAuthTest {
         var auth = FeedAuth.none();
         var uri = URI.create("https://example.com/feed");
 
-        assertFalse(auth.isPresent());
-        assertEquals(uri, auth.resolveUri(uri));
+        assertThat(auth.isPresent()).isFalse();
+        assertThat(auth.resolveUri(uri)).isEqualTo(uri);
     }
 
     @Test
     void rejectsInconsistentParts() {
         // A name without a key.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertThatThrownBy(() ->
+                        new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.empty(), Optional.empty()))
+                .isInstanceOf(IllegalArgumentException.class);
         // A key without a name.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new FeedAuth(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("secret")));
+        assertThatThrownBy(
+                        () -> new FeedAuth(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("secret")))
+                .isInstanceOf(IllegalArgumentException.class);
         // Both names at once.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new FeedAuth(
-                        Optional.of("X-Api-Key"), Optional.empty(), Optional.of("key"), Optional.of("secret")));
+        assertThatThrownBy(() -> new FeedAuth(
+                        Optional.of("X-Api-Key"), Optional.empty(), Optional.of("key"), Optional.of("secret")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void blankPartsCountAsAbsent() {
-        assertFalse(new FeedAuth(Optional.of(" "), Optional.empty(), Optional.empty(), Optional.empty()).isPresent());
+        assertThat(new FeedAuth(Optional.of(" "), Optional.empty(), Optional.empty(), Optional.empty()).isPresent())
+                .isFalse();
     }
 
     @Test
     void appendsTheKeyAsQueryParameter() {
         var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"));
 
-        assertEquals(
-                URI.create("https://example.com/feed?key=secret"),
-                auth.resolveUri(URI.create("https://example.com/feed")));
+        assertThat(auth.resolveUri(URI.create("https://example.com/feed")))
+                .isEqualTo(URI.create("https://example.com/feed?key=secret"));
     }
 
     @Test
     void appendsToAnExistingQueryAndKeepsTheFragment() {
         var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"));
 
-        assertEquals(
-                URI.create("https://example.com/feed?a=1&key=secret#frag"),
-                auth.resolveUri(URI.create("https://example.com/feed?a=1#frag")));
+        assertThat(auth.resolveUri(URI.create("https://example.com/feed?a=1#frag")))
+                .isEqualTo(URI.create("https://example.com/feed?a=1&key=secret#frag"));
     }
 
     @Test
     void percentEncodesTheKey() {
         var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("s e+c&ret"));
 
-        assertEquals(
-                URI.create("https://example.com/feed?key=s%20e%2Bc%26ret"),
-                auth.resolveUri(URI.create("https://example.com/feed")));
+        assertThat(auth.resolveUri(URI.create("https://example.com/feed")))
+                .isEqualTo(URI.create("https://example.com/feed?key=s%20e%2Bc%26ret"));
     }
 
     @Test
@@ -78,8 +72,8 @@ class FeedAuthTest {
 
         auth.applyHeader(builder);
 
-        assertEquals(Optional.of("secret"), builder.build().headers().firstValue("X-Api-Key"));
-        assertEquals(uri, auth.resolveUri(uri));
+        assertThat(builder.build().headers().firstValue("X-Api-Key")).isEqualTo(Optional.of("secret"));
+        assertThat(auth.resolveUri(uri)).isEqualTo(uri);
     }
 
     @Test
@@ -88,7 +82,7 @@ class FeedAuthTest {
 
         FeedAuth.none().applyHeader(builder);
 
-        assertTrue(builder.build().headers().map().isEmpty());
+        assertThat(builder.build().headers().map().isEmpty()).isTrue();
     }
 
     @Test
@@ -99,14 +93,14 @@ class FeedAuthTest {
 
         auth.applyHeader(builder);
 
-        assertEquals(Optional.of("Bearer secret"), builder.build().headers().firstValue("Authorization"));
+        assertThat(builder.build().headers().firstValue("Authorization")).isEqualTo(Optional.of("Bearer secret"));
     }
 
     @Test
     void rejectsASchemeWithoutAHeaderName() {
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new FeedAuth(Optional.empty(), Optional.of("Bearer"), Optional.empty(), Optional.of("secret")));
+        assertThatThrownBy(() ->
+                        new FeedAuth(Optional.empty(), Optional.of("Bearer"), Optional.empty(), Optional.of("secret")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -116,6 +110,6 @@ class FeedAuthTest {
 
         auth.applyHeader(builder);
 
-        assertEquals(Optional.of("secret"), builder.build().headers().firstValue("X-Api-Key"));
+        assertThat(builder.build().headers().firstValue("X-Api-Key")).isEqualTo(Optional.of("secret"));
     }
 }

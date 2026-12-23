@@ -1,7 +1,6 @@
 package org.example.gtfsynq.api.repository;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -17,9 +16,9 @@ class TripStopMergeTest {
 
         var merged = TripStopMerge.merge(List.of(schedule), List.of(live)).getFirst();
 
-        assertEquals("Central", merged.stopName());
-        assertEquals(52.52, merged.lat());
-        assertEquals(13.405, merged.lon());
+        assertThat(merged.stopName()).isEqualTo("Central");
+        assertThat(merged.lat()).isEqualTo(52.52);
+        assertThat(merged.lon()).isEqualTo(13.405);
     }
 
     @Test
@@ -29,9 +28,9 @@ class TripStopMergeTest {
 
         var merged = TripStopMerge.merge(List.of(schedule), List.of(live)).getFirst();
 
-        assertEquals("New name", merged.stopName());
-        assertEquals(52.53, merged.lat());
-        assertEquals(13.41, merged.lon());
+        assertThat(merged.stopName()).isEqualTo("New name");
+        assertThat(merged.lat()).isEqualTo(52.53);
+        assertThat(merged.lon()).isEqualTo(13.41);
     }
 
     @Test
@@ -39,8 +38,8 @@ class TripStopMergeTest {
         var merged = TripStopMerge.merge(List.of(), List.of(stop(1, null, null, null, true)))
                 .getFirst();
 
-        assertNull(merged.lat());
-        assertNull(merged.lon());
+        assertThat(merged.lat()).isNull();
+        assertThat(merged.lon()).isNull();
     }
 
     @Test
@@ -52,8 +51,8 @@ class TripStopMergeTest {
 
         var merged = TripStopMerge.merge(List.of(schedule), List.of(live)).getFirst();
 
-        assertEquals(42, merged.arrivalDelay());
-        assertEquals(7, merged.departureDelay());
+        assertThat(merged.arrivalDelay()).isEqualTo(42);
+        assertThat(merged.departureDelay()).isEqualTo(7);
     }
 
     @Test
@@ -66,8 +65,10 @@ class TripStopMergeTest {
                         List.of(schedule), List.of(stopTimes(predicted, null, null, predicted, null, null, true)))
                 .getFirst();
 
-        assertNull(merged.arrivalDelay(), "the read path no longer derives a delay");
-        assertNull(merged.departureDelay());
+        assertThat(merged.arrivalDelay())
+                .as("the read path no longer derives a delay")
+                .isNull();
+        assertThat(merged.departureDelay()).isNull();
     }
 
     private static StopTimeUpdateDto stopTimes(

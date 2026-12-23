@@ -1,9 +1,6 @@
 package org.example.gtfsynq.shared.validation;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -79,8 +76,8 @@ class GtfsStaticArchiveValidatorTest {
             trip1,08:05:00,08:05:00,S1,2
             """));
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertTrue(report.valid(), () -> report.toString());
-        assertEquals(7, report.rowsChecked());
+        assertThat(report.valid()).as(() -> report.toString()).isTrue();
+        assertThat(report.rowsChecked()).isEqualTo(7);
         Files.deleteIfExists(path);
     }
 
@@ -106,14 +103,14 @@ class GtfsStaticArchiveValidatorTest {
                 trip1,08:05:00,08:05:00,S1,1
                 """);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
+        assertThat(report.valid()).isFalse();
         // agency name/url/timezone + lat range + route name + route FK + stop FK + the missing
         // calendar pair. The duplicate stop_id and the decreasing sequence no longer appear: the
         // first S1 row is skipped and never registered, so the second S1 row registers cleanly,
         // and skipped rows never reach the sequence tracker.
-        assertEquals(8, report.violations(), () -> report.toString());
-        assertEquals(5, report.skippedRows(), () -> report.toString());
-        assertEquals(1, report.files().get("stop_times.txt").violations());
+        assertThat(report.violations()).as(() -> report.toString()).isEqualTo(8);
+        assertThat(report.skippedRows()).as(() -> report.toString()).isEqualTo(5);
+        assertThat(report.files().get("stop_times.txt").violations()).isEqualTo(1);
         Files.deleteIfExists(path);
     }
 
@@ -121,8 +118,8 @@ class GtfsStaticArchiveValidatorTest {
     void missingRequiredFileFails() throws Exception {
         var path = archive("agency.txt", AGENCY);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
-        assertFalse(report.files().get("stops.txt").present());
+        assertThat(report.valid()).isFalse();
+        assertThat(report.files().get("stops.txt").present()).isFalse();
         Files.deleteIfExists(path);
     }
 
@@ -149,13 +146,11 @@ class GtfsStaticArchiveValidatorTest {
                 "calendar.txt",
                 CALENDAR);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
+        assertThat(report.valid()).isFalse();
         var outcome = report.files().get("stops.txt");
-        assertEquals(250, outcome.violations());
-        assertEquals(
-                StaticValidationReport.MAX_VIOLATIONS_PER_FILE,
-                outcome.samples().size());
-        assertEquals(250 - StaticValidationReport.MAX_VIOLATIONS_PER_FILE, outcome.droppedViolations());
+        assertThat(outcome.violations()).isEqualTo(250);
+        assertThat(outcome.samples().size()).isEqualTo(StaticValidationReport.MAX_VIOLATIONS_PER_FILE);
+        assertThat(outcome.droppedViolations()).isEqualTo(250 - StaticValidationReport.MAX_VIOLATIONS_PER_FILE);
         Files.deleteIfExists(path);
     }
 
@@ -182,7 +177,7 @@ class GtfsStaticArchiveValidatorTest {
                 "calendar.txt",
                 CALENDAR);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertTrue(report.valid(), () -> report.toString());
+        assertThat(report.valid()).as(() -> report.toString()).isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -208,12 +203,12 @@ class GtfsStaticArchiveValidatorTest {
                 trip1,08:00:00,08:00:00,S1,1
                 """);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
+        assertThat(report.valid()).isFalse();
         var routes = report.files().get("routes.txt");
-        assertTrue(routes.violations() >= 1, () -> report.toString());
-        assertTrue(
-                routes.samples().stream().anyMatch(v -> v.field().contains("route_type")),
-                () -> routes.samples().toString());
+        assertThat(routes.violations() >= 1).as(() -> report.toString()).isTrue();
+        assertThat(routes.samples().stream().anyMatch(v -> v.field().contains("route_type")))
+                .as(() -> routes.samples().toString())
+                .isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -238,8 +233,10 @@ class GtfsStaticArchiveValidatorTest {
                 trip1,08:00:00,08:00:00,S1,1
                 """);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
-        assertTrue(report.files().get("routes.txt").violations() >= 1, () -> report.toString());
+        assertThat(report.valid()).isFalse();
+        assertThat(report.files().get("routes.txt").violations() >= 1)
+                .as(() -> report.toString())
+                .isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -271,7 +268,7 @@ class GtfsStaticArchiveValidatorTest {
                 "calendar.txt",
                 CALENDAR);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertTrue(report.valid(), () -> report.toString());
+        assertThat(report.valid()).as(() -> report.toString()).isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -297,11 +294,11 @@ class GtfsStaticArchiveValidatorTest {
                 "calendar.txt",
                 CALENDAR);
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
+        assertThat(report.valid()).isFalse();
         var routes = report.files().get("routes.txt");
-        assertTrue(
-                routes.samples().stream().anyMatch(v -> v.field().equals("route_type")),
-                () -> routes.samples().toString());
+        assertThat(routes.samples().stream().anyMatch(v -> v.field().equals("route_type")))
+                .as(() -> routes.samples().toString())
+                .isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -315,12 +312,12 @@ class GtfsStaticArchiveValidatorTest {
             trip1,08:30:00,08:30:00,S1,3
             """));
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(report.valid());
+        assertThat(report.valid()).isFalse();
         var stopTimes = report.files().get("stop_times.txt");
-        assertTrue(
-                stopTimes.samples().stream().anyMatch(v -> v.field().equals("stop_sequence") && v.line() == 4),
-                () -> report.toString());
-        assertTrue(stopTimes.complete());
+        assertThat(stopTimes.samples().stream().anyMatch(v -> v.field().equals("stop_sequence") && v.line() == 4))
+                .as(() -> report.toString())
+                .isTrue();
+        assertThat(stopTimes.complete()).isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -335,8 +332,8 @@ class GtfsStaticArchiveValidatorTest {
             trip2,09:30:00,09:30:00,S1,2
             """));
         var report = new GtfsStaticArchiveValidator().validate(path);
-        assertTrue(report.valid(), () -> report.toString());
-        assertTrue(report.files().get("stop_times.txt").complete());
+        assertThat(report.valid()).as(() -> report.toString()).isTrue();
+        assertThat(report.files().get("stop_times.txt").complete()).isTrue();
         Files.deleteIfExists(path);
     }
 
@@ -349,8 +346,8 @@ class GtfsStaticArchiveValidatorTest {
             trip1,08:30:00,08:30:00,S1,2
             """));
         var report = new GtfsStaticArchiveValidator(1, HashedIdIndex.DEFAULT_MAX_TRACKED_IDS).validate(path);
-        assertTrue(report.valid(), () -> report.toString());
-        assertFalse(report.files().get("stop_times.txt").complete());
+        assertThat(report.valid()).as(() -> report.toString()).isTrue();
+        assertThat(report.files().get("stop_times.txt").complete()).isFalse();
         Files.deleteIfExists(path);
     }
 
@@ -378,19 +375,19 @@ class GtfsStaticArchiveValidatorTest {
                 CALENDAR);
 
         var tolerated = new GtfsStaticArchiveValidator().validate(path, 10);
-        assertTrue(tolerated.valid(), () -> tolerated.toString());
-        assertEquals(1, tolerated.skippedRows());
+        assertThat(tolerated.valid()).as(() -> tolerated.toString()).isTrue();
+        assertThat(tolerated.skippedRows()).isEqualTo(1);
         // Header is line 1, so the bad row is line 3.
-        assertEquals(Set.of(3L), tolerated.skippedLines().get("stops.txt"));
+        assertThat(tolerated.skippedLines().get("stops.txt")).isEqualTo(Set.of(3L));
         // The message names the offending value, not just the field.
-        assertTrue(
-                tolerated.files().get("stops.txt").samples().stream()
-                        .anyMatch(v -> v.message().contains("999")),
-                () -> tolerated.toString());
+        assertThat(tolerated.files().get("stops.txt").samples().stream()
+                        .anyMatch(v -> v.message().contains("999")))
+                .as(() -> tolerated.toString())
+                .isTrue();
 
         var strict = new GtfsStaticArchiveValidator().validate(path);
-        assertFalse(strict.valid());
-        assertEquals(1, strict.skippedRows());
+        assertThat(strict.valid()).isFalse();
+        assertThat(strict.skippedRows()).isEqualTo(1);
         Files.deleteIfExists(path);
     }
 
@@ -419,14 +416,14 @@ class GtfsStaticArchiveValidatorTest {
                 CALENDAR);
 
         var report = new GtfsStaticArchiveValidator().validate(path, 10);
-        assertTrue(report.valid(), () -> report.toString());
+        assertThat(report.valid()).as(() -> report.toString()).isTrue();
         // The bad stop and the stop_time referencing it are both skipped.
-        assertEquals(2, report.skippedRows());
-        assertEquals(Set.of(3L), report.skippedLines().get("stops.txt"));
-        assertEquals(Set.of(3L), report.skippedLines().get("stop_times.txt"));
+        assertThat(report.skippedRows()).isEqualTo(2);
+        assertThat(report.skippedLines().get("stops.txt")).isEqualTo(Set.of(3L));
+        assertThat(report.skippedLines().get("stop_times.txt")).isEqualTo(Set.of(3L));
 
         // One row of tolerance is not enough for the cascade.
-        assertFalse(new GtfsStaticArchiveValidator().validate(path, 1).valid());
+        assertThat(new GtfsStaticArchiveValidator().validate(path, 1).valid()).isFalse();
         Files.deleteIfExists(path);
     }
 
@@ -434,8 +431,8 @@ class GtfsStaticArchiveValidatorTest {
     void fileLevelProblemsStayFatalUnderTolerance() throws Exception {
         var path = archive("agency.txt", AGENCY);
         var report = new GtfsStaticArchiveValidator().validate(path, 100);
-        assertFalse(report.valid());
-        assertEquals(0, report.skippedRows());
+        assertThat(report.valid()).isFalse();
+        assertThat(report.skippedRows()).isEqualTo(0);
         Files.deleteIfExists(path);
     }
 
@@ -447,8 +444,8 @@ class GtfsStaticArchiveValidatorTest {
             trip1,08:05:00,08:05:00,S1,1
             """));
         var report = new GtfsStaticArchiveValidator().validate(path, 100);
-        assertFalse(report.valid());
-        assertEquals(0, report.skippedRows());
+        assertThat(report.valid()).isFalse();
+        assertThat(report.skippedRows()).isEqualTo(0);
         Files.deleteIfExists(path);
     }
 
@@ -458,7 +455,8 @@ class GtfsStaticArchiveValidatorTest {
             trip_id,arrival_time,departure_time,stop_id,stop_sequence
             trip1,08:00:00,08:00:00,S1,1
             """));
-        assertThrows(IllegalArgumentException.class, () -> new GtfsStaticArchiveValidator().validate(path, -1));
+        assertThatThrownBy(() -> new GtfsStaticArchiveValidator().validate(path, -1))
+                .isInstanceOf(IllegalArgumentException.class);
         Files.deleteIfExists(path);
     }
 }

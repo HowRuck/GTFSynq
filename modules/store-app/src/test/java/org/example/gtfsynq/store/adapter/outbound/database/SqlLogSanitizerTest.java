@@ -1,12 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.sql.BatchUpdateException;
 import java.sql.SQLException;
@@ -20,7 +14,7 @@ class SqlLogSanitizerTest {
     void leavesShortMessagesUntouched() {
         var exception = new BatchUpdateException("Batch entry 0 short", "23503", new int[] {1});
 
-        assertSame(exception, SqlLogSanitizer.sanitize(exception));
+        assertThat((Object) SqlLogSanitizer.sanitize(exception)).isSameAs(exception);
     }
 
     @Test
@@ -30,13 +24,15 @@ class SqlLogSanitizerTest {
 
         var sanitized = SqlLogSanitizer.sanitize(exception);
 
-        assertInstanceOf(BatchUpdateException.class, sanitized);
-        assertTrue(sanitized.getMessage().length() < 2 * SqlLogSanitizer.SNIPPET + 300);
-        assertTrue(sanitized.getMessage().startsWith("Batch entry 0 "));
-        assertTrue(sanitized.getMessage().endsWith(TAIL));
-        assertTrue(sanitized.getMessage().contains("chars of rewritten batch SQL elided"));
-        assertEquals("23503", sanitized.getSQLState());
-        assertArrayEquals(new int[] {1, 2}, ((BatchUpdateException) sanitized).getUpdateCounts());
+        assertThat((Object) sanitized).isInstanceOf(BatchUpdateException.class);
+        assertThat(sanitized.getMessage().length() < 2 * SqlLogSanitizer.SNIPPET + 300)
+                .isTrue();
+        assertThat(sanitized.getMessage().startsWith("Batch entry 0 ")).isTrue();
+        assertThat(sanitized.getMessage().endsWith(TAIL)).isTrue();
+        assertThat(sanitized.getMessage().contains("chars of rewritten batch SQL elided"))
+                .isTrue();
+        assertThat(sanitized.getSQLState()).isEqualTo("23503");
+        assertThat(((BatchUpdateException) sanitized).getUpdateCounts()).containsExactly(new int[] {1, 2});
     }
 
     @Test
@@ -45,16 +41,17 @@ class SqlLogSanitizerTest {
         var withShortCause =
                 new BatchUpdateException("Batch entry 0 " + "x".repeat(5_000) + TAIL, "23505", null, shortCause);
 
-        assertSame(shortCause, SqlLogSanitizer.sanitize(withShortCause).getCause());
+        assertThat(SqlLogSanitizer.sanitize(withShortCause).getCause()).isSameAs(shortCause);
 
         var longCause = new SQLException("Caused by rewritten SQL " + "y".repeat(5_000) + TAIL);
         var withLongCause =
                 new BatchUpdateException("Batch entry 0 " + "x".repeat(5_000) + TAIL, "23505", null, longCause);
 
         var sanitized = SqlLogSanitizer.sanitize(withLongCause);
-        assertTrue(sanitized.getCause() != longCause);
-        assertTrue(sanitized.getCause().getMessage().contains("chars of rewritten batch SQL elided"));
-        assertTrue(sanitized.getCause().getMessage().endsWith(TAIL));
+        assertThat(sanitized.getCause() != longCause).isTrue();
+        assertThat(sanitized.getCause().getMessage().contains("chars of rewritten batch SQL elided"))
+                .isTrue();
+        assertThat(sanitized.getCause().getMessage().endsWith(TAIL)).isTrue();
     }
 
     @Test
@@ -64,14 +61,17 @@ class SqlLogSanitizerTest {
         exception.setNextException(next);
 
         var sanitized = SqlLogSanitizer.sanitize(exception);
-        assertTrue(sanitized.getNextException().getMessage().contains("chars of rewritten batch SQL elided"));
+        assertThat(sanitized.getNextException().getMessage().contains("chars of rewritten batch SQL elided"))
+                .isTrue();
 
         var shared = new SQLException("shared " + "z".repeat(5_000) + TAIL);
         var both = new SQLException("short", "23503", shared);
         both.setNextException(shared);
 
         var deduplicated = SqlLogSanitizer.sanitize(both);
-        assertNull(deduplicated.getNextException(), "the shared cause must not be repeated as next");
-        assertNotSame(shared, deduplicated.getCause());
+        assertThat((Object) deduplicated.getNextException())
+                .as("the shared cause must not be repeated as next")
+                .isNull();
+        assertThat(deduplicated.getCause()).isNotSameAs(shared);
     }
 }

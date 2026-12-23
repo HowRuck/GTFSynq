@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ingest.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import io.quarkus.scheduler.ScheduledExecution;
 import io.quarkus.scheduler.Scheduler;
@@ -115,14 +113,15 @@ class GtfsIngestionServiceTest {
 
         service.registerJobs(null);
 
-        assertEquals(
-                List.of("gtfs-realtime-alpha-0", "gtfs-realtime-alpha-1", "gtfs-realtime-beta-0"),
-                scheduler.jobs.stream().map(job -> job.identity).toList());
-        assertEquals(
-                List.of("60s", "60s", "120s"),
-                scheduler.jobs.stream().map(job -> job.interval).toList());
-        assertTrue(scheduler.jobs.stream().allMatch(job -> job.scheduled), "every job must be scheduled");
-        assertTrue(scheduler.jobs.stream().allMatch(job -> job.task != null), "every job needs a task");
+        assertThat(scheduler.jobs.stream().map(job -> job.identity).toList())
+                .isEqualTo(List.of("gtfs-realtime-alpha-0", "gtfs-realtime-alpha-1", "gtfs-realtime-beta-0"));
+        assertThat(scheduler.jobs.stream().map(job -> job.interval).toList()).isEqualTo(List.of("60s", "60s", "120s"));
+        assertThat(scheduler.jobs.stream().allMatch(job -> job.scheduled))
+                .as("every job must be scheduled")
+                .isTrue();
+        assertThat(scheduler.jobs.stream().allMatch(job -> job.task != null))
+                .as("every job needs a task")
+                .isTrue();
     }
 
     @Test
@@ -132,7 +131,9 @@ class GtfsIngestionServiceTest {
 
         service.registerJobs(null);
 
-        assertTrue(scheduler.jobs.isEmpty(), "a disabled scheduler (the %test profile) must not get jobs");
+        assertThat(scheduler.jobs.isEmpty())
+                .as("a disabled scheduler (the %test profile) must not get jobs")
+                .isTrue();
     }
 
     @Test
@@ -143,16 +144,15 @@ class GtfsIngestionServiceTest {
         service.registerJobs(null);
 
         var betaJob = scheduler.jobs.get(2);
-        assertNotNull(betaJob.task);
+        assertThat(betaJob.task).isNotNull();
 
         // The poll never completes, so the second fire must be skipped by the in-flight guard.
         betaJob.task.accept(null);
         betaJob.task.accept(null);
 
-        assertEquals(
-                List.of("beta https://b.example/1 "
-                        + new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"))),
-                async.calls);
+        assertThat(async.calls)
+                .isEqualTo(List.of("beta https://b.example/1 "
+                        + new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"))));
     }
 
     private static GtfsProperties properties() {

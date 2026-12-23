@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.viewmodel;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import org.example.gtfsynq.ui.format.MarkerRules;
@@ -14,48 +12,48 @@ class MapLockTest {
 
     @Test
     void theFirstLoadLocksTheMapWithProgress() {
-        assertEquals(new MapLock.Loading(), MapLock.of(true, true, null, false, NOW));
+        assertThat(MapLock.of(true, true, null, false, NOW)).isEqualTo(new MapLock.Loading());
     }
 
     @Test
     void aManualRefreshOfGoodMarkersLocksTheMapWithProgress() {
-        assertEquals(new MapLock.Loading(), MapLock.of(true, true, NOW, true, NOW));
+        assertThat(MapLock.of(true, true, NOW, true, NOW)).isEqualTo(new MapLock.Loading());
     }
 
     @Test
     void aPollThatRefreshesGoodMarkersStaysSilent() {
-        assertEquals(new MapLock.Open(), MapLock.of(false, true, NOW, true, NOW));
+        assertThat(MapLock.of(false, true, NOW, true, NOW)).isEqualTo(new MapLock.Open());
     }
 
     @Test
     void freshMarkersWithNoLoadInFlightLeaveTheMapOpen() {
-        assertEquals(new MapLock.Open(), MapLock.of(false, false, NOW, true, NOW));
+        assertThat(MapLock.of(false, false, NOW, true, NOW)).isEqualTo(new MapLock.Open());
     }
 
     @Test
     void markersThatAgedOutLockTheMap() {
         var stale = NOW.minus(MarkerRules.MAX_MARKER_AGE).minusSeconds(1);
 
-        assertEquals(new MapLock.Stale(15), MapLock.of(false, false, stale, true, NOW));
+        assertThat(MapLock.of(false, false, stale, true, NOW)).isEqualTo(new MapLock.Stale(15));
     }
 
     @Test
     void aSilentRefreshDoesNotHideMarkersThatAgedOut() {
         var stale = NOW.minus(MarkerRules.MAX_MARKER_AGE).minusSeconds(1);
 
-        assertEquals(new MapLock.Stale(15), MapLock.of(false, true, stale, true, NOW));
+        assertThat(MapLock.of(false, true, stale, true, NOW)).isEqualTo(new MapLock.Stale(15));
     }
 
     @Test
     void aFirstLoadThatFailedLeavesTheMapUnavailable() {
-        assertEquals(new MapLock.Unavailable(), MapLock.of(false, false, null, false, NOW));
+        assertThat(MapLock.of(false, false, null, false, NOW)).isEqualTo(new MapLock.Unavailable());
     }
 
     @Test
     void onlyAnOpenMapIsInteractive() {
-        assertFalse(new MapLock.Open().locked());
-        assertTrue(new MapLock.Loading().locked());
-        assertTrue(new MapLock.Stale(15).locked());
-        assertTrue(new MapLock.Unavailable().locked());
+        assertThat(new MapLock.Open().locked()).isFalse();
+        assertThat(new MapLock.Loading().locked()).isTrue();
+        assertThat(new MapLock.Stale(15).locked()).isTrue();
+        assertThat(new MapLock.Unavailable().locked()).isTrue();
     }
 }

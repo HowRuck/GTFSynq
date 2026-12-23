@@ -1,7 +1,6 @@
 package org.example.gtfsynq.store.adapter.inbound.kafka;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.FeedEntity;
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
@@ -50,9 +49,11 @@ class GtfsKafkaConsumerTest {
     void acknowledgesImmediatelyButStillBuffersForTheNextFlush() {
         consumer.consumeRecord(Record.of("feed", payload(1)));
 
-        assertEquals(0, repository.writtenUpdates, "the record is buffered, not written yet");
+        assertThat(repository.writtenUpdates)
+                .as("the record is buffered, not written yet")
+                .isEqualTo(0);
         sink.flushNow();
-        assertEquals(1, repository.writtenUpdates);
+        assertThat(repository.writtenUpdates).isEqualTo(1);
     }
 
     @Test
@@ -60,7 +61,7 @@ class GtfsKafkaConsumerTest {
         consumer.consumeRecord(Record.of("feed", new byte[] {1, 2, 3}));
 
         sink.flushNow();
-        assertEquals(0, repository.writtenUpdates);
+        assertThat(repository.writtenUpdates).isEqualTo(0);
     }
 
     @Test
@@ -72,15 +73,17 @@ class GtfsKafkaConsumerTest {
 
         CompletionStage<Void> acknowledgement = consumer.consume(batchOf(records, acknowledged));
 
-        assertTrue(
-                acknowledged.get(),
-                "the batch must be acknowledged explicitly: the connector does not acknowledge it, and"
+        assertThat(acknowledged.get())
+                .as("the batch must be acknowledged explicitly: the connector does not acknowledge it, and"
                         + " an unacknowledged batch stalls every later offset until the watchdog fails"
-                        + " the channel");
-        assertTrue(acknowledgement.toCompletableFuture().isDone());
-        assertEquals(0, repository.writtenUpdates, "the records are buffered, not written yet");
+                        + " the channel")
+                .isTrue();
+        assertThat(acknowledgement.toCompletableFuture().isDone()).isTrue();
+        assertThat(repository.writtenUpdates)
+                .as("the records are buffered, not written yet")
+                .isEqualTo(0);
         sink.flushNow();
-        assertEquals(2, repository.writtenUpdates);
+        assertThat(repository.writtenUpdates).isEqualTo(2);
     }
 
     @SuppressWarnings("unchecked")

@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ingest.adapter.inbound.http;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -21,49 +19,52 @@ class ContentDecoderTest {
     @Test
     void passesThroughWhenNoEncodingApplies() throws IOException {
         InputStream raw = new ByteArrayInputStream(PAYLOAD);
-        assertSame(raw, ContentDecoder.wrap(raw, null));
-        assertSame(raw, ContentDecoder.wrap(raw, ""));
-        assertSame(raw, ContentDecoder.wrap(raw, "  "));
-        assertSame(raw, ContentDecoder.wrap(raw, "identity"));
-        assertSame(raw, ContentDecoder.wrap(raw, "Identity"));
+        assertThat(ContentDecoder.wrap(raw, null)).isSameAs(raw);
+        assertThat(ContentDecoder.wrap(raw, "")).isSameAs(raw);
+        assertThat(ContentDecoder.wrap(raw, "  ")).isSameAs(raw);
+        assertThat(ContentDecoder.wrap(raw, "identity")).isSameAs(raw);
+        assertThat(ContentDecoder.wrap(raw, "Identity")).isSameAs(raw);
     }
 
     @Test
     void decompressesGzip() throws IOException {
-        assertArrayEquals(PAYLOAD, read(wrap(gzip(PAYLOAD), "gzip")));
-        assertArrayEquals(PAYLOAD, read(wrap(gzip(PAYLOAD), "x-gzip")));
-        assertArrayEquals(PAYLOAD, read(wrap(gzip(PAYLOAD), " GZIP ")));
+        assertThat(read(wrap(gzip(PAYLOAD), "gzip"))).containsExactly(PAYLOAD);
+        assertThat(read(wrap(gzip(PAYLOAD), "x-gzip"))).containsExactly(PAYLOAD);
+        assertThat(read(wrap(gzip(PAYLOAD), " GZIP "))).containsExactly(PAYLOAD);
     }
 
     @Test
     void decompressesDeflateWithZlibWrapper() throws IOException {
-        assertArrayEquals(PAYLOAD, read(wrap(deflate(PAYLOAD, false), "deflate")));
+        assertThat(read(wrap(deflate(PAYLOAD, false), "deflate"))).containsExactly(PAYLOAD);
     }
 
     @Test
     void decompressesRawDeflate() throws IOException {
-        assertArrayEquals(PAYLOAD, read(wrap(deflate(PAYLOAD, true), "deflate")));
+        assertThat(read(wrap(deflate(PAYLOAD, true), "deflate"))).containsExactly(PAYLOAD);
     }
 
     @Test
     void rejectsUnsupportedEncodings() {
-        assertThrows(IOException.class, () -> ContentDecoder.wrap(new ByteArrayInputStream(PAYLOAD), "br"));
-        assertThrows(IOException.class, () -> ContentDecoder.wrap(new ByteArrayInputStream(PAYLOAD), "gzip, br"));
+        assertThatThrownBy(() -> ContentDecoder.wrap(new ByteArrayInputStream(PAYLOAD), "br"))
+                .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> ContentDecoder.wrap(new ByteArrayInputStream(PAYLOAD), "gzip, br"))
+                .isInstanceOf(IOException.class);
     }
 
     @Test
     void rejectsCorruptBodies() {
         // GZIPInputStream reads the header eagerly and rejects a non-gzip body.
-        assertThrows(IOException.class, () -> ContentDecoder.wrap(new ByteArrayInputStream(PAYLOAD), "gzip"));
+        assertThatThrownBy(() -> ContentDecoder.wrap(new ByteArrayInputStream(PAYLOAD), "gzip"))
+                .isInstanceOf(IOException.class);
         // A zlib-looking header followed by garbage fails when the stream is read.
         var corrupt = new byte[] {(byte) 0x78, (byte) 0x9C, 1, 2, 3, 4};
-        assertThrows(IOException.class, () -> read(wrap(corrupt, "deflate")));
+        assertThatThrownBy(() -> read(wrap(corrupt, "deflate"))).isInstanceOf(IOException.class);
     }
 
     @Test
     void rejectsTruncatedDeflateHeader() {
-        assertThrows(
-                IOException.class, () -> ContentDecoder.wrap(new ByteArrayInputStream(new byte[] {0x78}), "deflate"));
+        assertThatThrownBy(() -> ContentDecoder.wrap(new ByteArrayInputStream(new byte[] {0x78}), "deflate"))
+                .isInstanceOf(IOException.class);
     }
 
     private static InputStream wrap(byte[] body, String encoding) throws IOException {

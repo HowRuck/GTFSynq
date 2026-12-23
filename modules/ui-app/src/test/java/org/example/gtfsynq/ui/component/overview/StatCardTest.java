@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.component.overview;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.html.Div;
@@ -26,12 +24,16 @@ class StatCardTest {
             var count = new ValueSignal<StatCard.Count>(null);
             card.bindCount(count);
 
-            assertEquals(UiFormat.NOT_AVAILABLE, value(card).getText(), "nothing has loaded yet");
+            assertThat(value(card).getText()).as("nothing has loaded yet").isEqualTo(UiFormat.NOT_AVAILABLE);
 
             count.set(new StatCard.Count(1200, "1,200"));
 
-            assertEquals("1,200", value(card).getText(), "the first value needs no count-up");
-            assertFalse(change(card).isVisible(), "there is no previous value to compare against");
+            assertThat(value(card).getText())
+                    .as("the first value needs no count-up")
+                    .isEqualTo("1,200");
+            assertThat(change(card).isVisible())
+                    .as("there is no previous value to compare against")
+                    .isFalse();
         });
     }
 
@@ -44,8 +46,12 @@ class StatCardTest {
             count.set(new StatCard.Count(1_200, "1,200"));
             count.set(new StatCard.Count(1_250, "1,250"));
 
-            assertTrue(change(card).isVisible(), "a changed count states the difference");
-            assertTrue(change(card).hasClassName("stat-change-up"), "the count grew");
+            assertThat(change(card).isVisible())
+                    .as("a changed count states the difference")
+                    .isTrue();
+            assertThat(change(card).hasClassName("stat-change-up"))
+                    .as("the count grew")
+                    .isTrue();
         });
     }
 
@@ -61,7 +67,9 @@ class StatCardTest {
             count.set(new StatCard.Count(10, "10"));
             count.set(new StatCard.Count(10, "10"));
 
-            assertTrue(change(card).hasClassName("stat-change-none"), "a poll that changed nothing says so");
+            assertThat(change(card).hasClassName("stat-change-none"))
+                    .as("a poll that changed nothing says so")
+                    .isTrue();
         });
     }
 
@@ -73,9 +81,11 @@ class StatCardTest {
 
             text.set(new StatCard.Text("4 min ago", "warning"));
 
-            assertEquals("4 min ago", value(card).getText());
-            assertTrue(value(card).hasClassName("stat-tone-warning"), "the tone colours the value");
-            assertFalse(change(card).isVisible(), "a text value has no delta");
+            assertThat(value(card).getText()).isEqualTo("4 min ago");
+            assertThat(value(card).hasClassName("stat-tone-warning"))
+                    .as("the tone colours the value")
+                    .isTrue();
+            assertThat(change(card).isVisible()).as("a text value has no delta").isFalse();
         });
     }
 
@@ -86,16 +96,20 @@ class StatCardTest {
             card.bindDetail(detail);
             var line = (Span) child(card, "stat-detail");
 
-            assertFalse(line.isVisible(), "an empty detail leaves the card compact");
+            assertThat(line.isVisible())
+                    .as("an empty detail leaves the card compact")
+                    .isFalse();
 
             detail.set("12 healthy · 1 warning · 0 error");
 
-            assertTrue(line.isVisible());
-            assertEquals("12 healthy · 1 warning · 0 error", line.getText());
+            assertThat(line.isVisible()).isTrue();
+            assertThat(line.getText()).isEqualTo("12 healthy · 1 warning · 0 error");
 
             detail.set("");
 
-            assertFalse(line.isVisible(), "an empty summary hides the line again");
+            assertThat(line.isVisible())
+                    .as("an empty summary hides the line again")
+                    .isFalse();
         });
     }
 
@@ -112,7 +126,9 @@ class StatCardTest {
 
             ui.show(card);
 
-            assertEquals("42", value(card).getText(), "the value that arrived while detached is shown");
+            assertThat(value(card).getText())
+                    .as("the value that arrived while detached is shown")
+                    .isEqualTo("42");
         }
     }
 

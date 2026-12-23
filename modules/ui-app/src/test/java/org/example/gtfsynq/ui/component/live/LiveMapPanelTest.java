@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.component.live;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.card.Card;
 import java.time.Duration;
@@ -26,12 +23,15 @@ class LiveMapPanelTest {
     @Test
     void coversTheMapWhileNoSnapshotHasLoaded() {
         withPanel(TestMarkerSource.failing(), panel -> {
-            assertTrue(panel.lockOverlay().isVisible(), "the overlay covers a map with no markers on it");
-            assertTrue(interactionBlocked(panel), "nothing behind the blur can be clicked or focused");
-            assertEquals(
-                    panel.getTranslation("live.map.unavailable.title"),
-                    lockCard(panel).getTitleAsText(),
-                    "the card says why the map cannot be used");
+            assertThat(panel.lockOverlay().isVisible())
+                    .as("the overlay covers a map with no markers on it")
+                    .isTrue();
+            assertThat(interactionBlocked(panel))
+                    .as("nothing behind the blur can be clicked or focused")
+                    .isTrue();
+            assertThat(lockCard(panel).getTitleAsText())
+                    .as("the card says why the map cannot be used")
+                    .isEqualTo(panel.getTranslation("live.map.unavailable.title"));
         });
     }
 
@@ -40,12 +40,18 @@ class LiveMapPanelTest {
         withPanel(TestMarkerSource.replying(snapshot()), panel -> {
             panel.refresh(true);
 
-            assertFalse(panel.lockOverlay().isVisible(), "markers of a fresh snapshot unlock the map");
-            assertFalse(interactionBlocked(panel), "a marker can be opened again");
-            assertTrue(markers(panel).startsWith("[["), "the payload reached the map element");
-            assertTrue(
-                    markers(panel).contains("\"42\""),
-                    "the trip update id travels as a string, so a large id is not rounded");
+            assertThat(panel.lockOverlay().isVisible())
+                    .as("markers of a fresh snapshot unlock the map")
+                    .isFalse();
+            assertThat(interactionBlocked(panel))
+                    .as("a marker can be opened again")
+                    .isFalse();
+            assertThat(markers(panel).startsWith("[["))
+                    .as("the payload reached the map element")
+                    .isTrue();
+            assertThat(markers(panel).contains("\"42\""))
+                    .as("the trip update id travels as a string, so a large id is not rounded")
+                    .isTrue();
         });
     }
 
@@ -54,9 +60,13 @@ class LiveMapPanelTest {
         withPanel(TestMarkerSource.failing(), panel -> {
             panel.refresh(true);
 
-            assertTrue(panel.lockOverlay().isVisible(), "a failed first load leaves nothing to show");
-            assertTrue(interactionBlocked(panel));
-            assertNull(panel.map().getElement().getProperty("markers"), "nothing was pushed to the map");
+            assertThat(panel.lockOverlay().isVisible())
+                    .as("a failed first load leaves nothing to show")
+                    .isTrue();
+            assertThat(interactionBlocked(panel)).isTrue();
+            assertThat(panel.map().getElement().getProperty("markers"))
+                    .as("nothing was pushed to the map")
+                    .isNull();
         });
     }
 
@@ -69,7 +79,9 @@ class LiveMapPanelTest {
 
             panel.refresh(false);
 
-            assertEquals(0, pushes.get(), "an identical snapshot skips the payload build and the push");
+            assertThat(pushes.get())
+                    .as("an identical snapshot skips the payload build and the push")
+                    .isEqualTo(0);
         });
     }
 
@@ -79,8 +91,12 @@ class LiveMapPanelTest {
         withPanel(source, panel -> {
             panel.show(snapshot());
 
-            assertTrue(markers(panel).startsWith("[["), "the streamed snapshot reaches the map element");
-            assertEquals(0, source.calls(), "a pushed snapshot does not trigger another backend query");
+            assertThat(markers(panel).startsWith("[["))
+                    .as("the streamed snapshot reaches the map element")
+                    .isTrue();
+            assertThat(source.calls())
+                    .as("a pushed snapshot does not trigger another backend query")
+                    .isEqualTo(0);
         });
     }
 

@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.data;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -14,29 +13,24 @@ class MetricWindowTest {
 
     @Test
     void aWindowThatEndsBeforeItStartsIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> new MetricWindow(END, END));
-        assertThrows(IllegalArgumentException.class, () -> new MetricWindow(END, END.minusSeconds(1)));
+        assertThatThrownBy(() -> new MetricWindow(END, END)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MetricWindow(END, END.minusSeconds(1)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void lastCountsBackFromTheEnd() {
         var window = MetricWindow.last(Duration.ofHours(6), END);
 
-        assertEquals(END.minus(Duration.ofHours(6)), window.start());
-        assertEquals(Duration.ofHours(6), window.span());
+        assertThat(window.start()).isEqualTo(END.minus(Duration.ofHours(6)));
+        assertThat(window.span()).isEqualTo(Duration.ofHours(6));
     }
 
     @Test
     void aShortWindowIsSampledFinely() {
-        assertEquals(
-                Duration.ofSeconds(15),
-                MetricWindow.last(Duration.ofMinutes(15), END).step());
-        assertEquals(
-                Duration.ofSeconds(30),
-                MetricWindow.last(Duration.ofHours(1), END).step());
-        assertEquals(
-                Duration.ofMinutes(5),
-                MetricWindow.last(Duration.ofHours(6), END).step());
+        assertThat(MetricWindow.last(Duration.ofMinutes(15), END).step()).isEqualTo(Duration.ofSeconds(15));
+        assertThat(MetricWindow.last(Duration.ofHours(1), END).step()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(MetricWindow.last(Duration.ofHours(6), END).step()).isEqualTo(Duration.ofMinutes(5));
     }
 
     @Test
@@ -44,8 +38,12 @@ class MetricWindowTest {
         var week = MetricWindow.last(Duration.ofDays(7), END);
         var month = MetricWindow.last(Duration.ofDays(30), END);
 
-        assertEquals(Duration.ofHours(1), week.step());
-        assertEquals(Duration.ofHours(6), month.step(), "a month at a finer step would be thousands of points");
-        assertEquals(120, month.span().dividedBy(month.step()), "the step keeps the window at about a hundred points");
+        assertThat(week.step()).isEqualTo(Duration.ofHours(1));
+        assertThat(month.step())
+                .as("a month at a finer step would be thousands of points")
+                .isEqualTo(Duration.ofHours(6));
+        assertThat(month.span().dividedBy(month.step()))
+                .as("the step keeps the window at about a hundred points")
+                .isEqualTo(120);
     }
 }

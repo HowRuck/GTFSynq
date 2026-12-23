@@ -1,9 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate.ScheduleRelationship;
 import java.time.Instant;
@@ -38,9 +35,11 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(42, resolved.delaySeconds(), "the published arrival delay wins");
-        assertEquals(predicted, resolved.effectiveArrivalTime());
-        assertEquals(predicted, resolved.effectiveDepartureTime());
+        assertThat(resolved.delaySeconds())
+                .as("the published arrival delay wins")
+                .isEqualTo(42);
+        assertThat(resolved.effectiveArrivalTime()).isEqualTo(predicted);
+        assertThat(resolved.effectiveDepartureTime()).isEqualTo(predicted);
     }
 
     @Test
@@ -50,12 +49,11 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(180, resolved.delaySeconds());
-        assertEquals(predicted, resolved.effectiveArrivalTime());
-        assertEquals(
-                predicted,
-                resolved.effectiveDepartureTime(),
-                "the stop's delay places the departure on the plan when no departure is predicted");
+        assertThat(resolved.delaySeconds()).isEqualTo(180);
+        assertThat(resolved.effectiveArrivalTime()).isEqualTo(predicted);
+        assertThat(resolved.effectiveDepartureTime())
+                .as("the stop's delay places the departure on the plan when no departure is predicted")
+                .isEqualTo(predicted);
     }
 
     @Test
@@ -65,7 +63,9 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(7, resolved.delaySeconds(), "a published value wins over a derived one");
+        assertThat(resolved.delaySeconds())
+                .as("a published value wins over a derived one")
+                .isEqualTo(7);
     }
 
     @Test
@@ -75,8 +75,8 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(90, resolved.delaySeconds());
-        assertEquals(predicted, resolved.effectiveDepartureTime());
+        assertThat(resolved.delaySeconds()).isEqualTo(90);
+        assertThat(resolved.effectiveDepartureTime()).isEqualTo(predicted);
     }
 
     @Test
@@ -85,9 +85,9 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(120, resolved.delaySeconds());
-        assertEquals(SCHEDULED.plusSeconds(120), resolved.effectiveArrivalTime());
-        assertEquals(SCHEDULED.plusSeconds(120), resolved.effectiveDepartureTime());
+        assertThat(resolved.delaySeconds()).isEqualTo(120);
+        assertThat(resolved.effectiveArrivalTime()).isEqualTo(SCHEDULED.plusSeconds(120));
+        assertThat(resolved.effectiveDepartureTime()).isEqualTo(SCHEDULED.plusSeconds(120));
     }
 
     @Test
@@ -96,8 +96,8 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(SCHEDULED.plusSeconds(30), resolved.effectiveArrivalTime());
-        assertEquals(SCHEDULED.plusSeconds(90), resolved.effectiveDepartureTime());
+        assertThat(resolved.effectiveArrivalTime()).isEqualTo(SCHEDULED.plusSeconds(30));
+        assertThat(resolved.effectiveDepartureTime()).isEqualTo(SCHEDULED.plusSeconds(90));
     }
 
     @Test
@@ -107,9 +107,13 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertEquals(120, resolved.delaySeconds(), "the stop's delay is the arrival's");
-        assertEquals(120, resolved.effectiveArrivalDelay());
-        assertEquals(200, resolved.effectiveDepartureDelay(), "the departure keeps the delay its own time implies");
+        assertThat(resolved.delaySeconds())
+                .as("the stop's delay is the arrival's")
+                .isEqualTo(120);
+        assertThat(resolved.effectiveArrivalDelay()).isEqualTo(120);
+        assertThat(resolved.effectiveDepartureDelay())
+                .as("the departure keeps the delay its own time implies")
+                .isEqualTo(200);
     }
 
     @Test
@@ -121,8 +125,8 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("Europe/Berlin", LocalTime.of(1, 10), (short) 1));
 
-        assertEquals(300, resolved.delaySeconds());
-        assertEquals(predicted, resolved.effectiveArrivalTime());
+        assertThat(resolved.delaySeconds()).isEqualTo(300);
+        assertThat(resolved.effectiveArrivalTime()).isEqualTo(predicted);
     }
 
     @Test
@@ -132,8 +136,12 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, Map.of());
 
-        assertNull(resolved.delaySeconds(), "without a plan there is nothing to compare against");
-        assertEquals(predicted, resolved.effectiveArrivalTime(), "the feed's own time stays the effective time");
+        assertThat(resolved.delaySeconds())
+                .as("without a plan there is nothing to compare against")
+                .isNull();
+        assertThat(resolved.effectiveArrivalTime())
+                .as("the feed's own time stays the effective time")
+                .isEqualTo(predicted);
     }
 
     @Test
@@ -142,16 +150,16 @@ class EffectiveDelayResolverTest {
 
         var resolved = resolve(row, schedule("UTC"));
 
-        assertNull(resolved.delaySeconds());
-        assertNull(resolved.effectiveArrivalTime());
-        assertNull(resolved.effectiveDepartureTime());
+        assertThat(resolved.delaySeconds()).isNull();
+        assertThat(resolved.effectiveArrivalTime()).isNull();
+        assertThat(resolved.effectiveDepartureTime()).isNull();
     }
 
     @Test
     void returnsTheSameUpdateWhenNothingCanBeDerived() {
         var update = update(row(1, null, null, null, null, ScheduleRelationship.SCHEDULED));
 
-        assertSame(update, resolver.resolve(List.of(update), Map.of()).getFirst());
+        assertThat(resolver.resolve(List.of(update), Map.of()).getFirst()).isSameAs(update);
     }
 
     @Test
@@ -162,11 +170,14 @@ class EffectiveDelayResolverTest {
         var withoutServiceDate = new TripUpdateDto(
                 descriptor(null), List.of(row(1, SCHEDULED, null, null, null, ScheduleRelationship.SCHEDULED)));
 
-        assertEquals(Set.of(), EffectiveDelayResolver.keysNeedingLookup(List.of(complete)));
-        assertEquals(Set.of(new TripKey(FEED, "trip")), EffectiveDelayResolver.keysNeedingLookup(List.of(timeOnly)));
-        assertEquals(Set.of(), EffectiveDelayResolver.keysNeedingLookup(List.of(skipped)));
-        assertEquals(Set.of(), EffectiveDelayResolver.keysNeedingLookup(List.of(withoutServiceDate)));
-        assertTrue(EffectiveDelayResolver.keysNeedingLookup(List.of(timeOnly)).contains(new TripKey(FEED, "trip")));
+        assertThat(EffectiveDelayResolver.keysNeedingLookup(List.of(complete))).isEqualTo(Set.of());
+        assertThat(EffectiveDelayResolver.keysNeedingLookup(List.of(timeOnly)))
+                .isEqualTo(Set.of(new TripKey(FEED, "trip")));
+        assertThat(EffectiveDelayResolver.keysNeedingLookup(List.of(skipped))).isEqualTo(Set.of());
+        assertThat(EffectiveDelayResolver.keysNeedingLookup(List.of(withoutServiceDate)))
+                .isEqualTo(Set.of());
+        assertThat(EffectiveDelayResolver.keysNeedingLookup(List.of(timeOnly)).contains(new TripKey(FEED, "trip")))
+                .isTrue();
     }
 
     private TripStopTimeUpdateDto resolve(TripStopTimeUpdateDto row, Map<TripKey, List<StaticStopTime>> schedule) {

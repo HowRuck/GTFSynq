@@ -1,8 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -30,8 +28,10 @@ class StopSequenceResolverTest {
 
         var resolved = RESOLVER.resolve(List.of(update), Map.of());
 
-        assertEquals(List.of(4, 9), sequences(resolved));
-        assertSame(update, resolved.getFirst(), "a complete update is returned untouched");
+        assertThat(sequences(resolved)).isEqualTo(List.of(4, 9));
+        assertThat(resolved.getFirst())
+                .as("a complete update is returned untouched")
+                .isSameAs(update);
     }
 
     @Test
@@ -40,7 +40,7 @@ class StopSequenceResolverTest {
                 List.of(update("trip", stop(null, "A"), stop(null, "B"), stop(null, "C"))),
                 schedule(stops(new StaticStopTime("A", 1), new StaticStopTime("B", 2), new StaticStopTime("C", 3))));
 
-        assertEquals(List.of(1, 2, 3), sequences(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2, 3));
     }
 
     @Test
@@ -50,7 +50,7 @@ class StopSequenceResolverTest {
                 List.of(update("trip", stop(null, "B"), stop(null, "C"))),
                 schedule(stops(new StaticStopTime("A", 1), new StaticStopTime("B", 2), new StaticStopTime("C", 3))));
 
-        assertEquals(List.of(2, 3), sequences(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(2, 3));
     }
 
     @Test
@@ -60,7 +60,7 @@ class StopSequenceResolverTest {
                 List.of(update("trip", stop(null, "A"), stop(null, "B"), stop(null, "A"))),
                 schedule(stops(new StaticStopTime("A", 1), new StaticStopTime("B", 2), new StaticStopTime("A", 3))));
 
-        assertEquals(List.of(1, 2, 3), sequences(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2, 3));
     }
 
     @Test
@@ -71,7 +71,7 @@ class StopSequenceResolverTest {
                 List.of(update("trip", stop(null, "A"), stop(null, "X"))),
                 schedule(stops(new StaticStopTime("A", 5), new StaticStopTime("B", 9))));
 
-        assertEquals(List.of(1, 2), sequences(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2));
     }
 
     @Test
@@ -79,14 +79,14 @@ class StopSequenceResolverTest {
         var resolved = RESOLVER.resolve(
                 List.of(new TripUpdateDto(descriptor(null), List.of(stop(null, "A"), stop(null, "B")))), Map.of());
 
-        assertEquals(List.of(1, 2), sequences(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2));
     }
 
     @Test
     void tripMissingFromTheStaticRevisionUsesMessageOrder() {
         var resolved = RESOLVER.resolve(List.of(update("trip", stop(null, "A"), stop(null, "B"))), Map.of());
 
-        assertEquals(List.of(1, 2), sequences(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2));
     }
 
     @Test
@@ -94,7 +94,7 @@ class StopSequenceResolverTest {
         var keys = StopSequenceResolver.keysNeedingLookup(
                 List.of(update("complete", stop(3, "A")), update("missing", stop(null, "B"))));
 
-        assertEquals(Set.of(new TripKey("feed", "missing")), keys);
+        assertThat(keys).isEqualTo(Set.of(new TripKey("feed", "missing")));
     }
 
     @Test
@@ -105,12 +105,13 @@ class StopSequenceResolverTest {
                         update("unknown", stop(null, "A"), stop(null, "A"))),
                 schedule(stops(new StaticStopTime("A", 1), new StaticStopTime("B", 2))));
 
-        assertTrue(resolved.stream()
-                .allMatch(update -> update.stopTimeUpdates().stream()
-                                .map(TripStopTimeUpdateDto::stopSequence)
-                                .distinct()
-                                .count()
-                        == update.stopTimeUpdates().size()));
+        assertThat(resolved.stream()
+                        .allMatch(update -> update.stopTimeUpdates().stream()
+                                        .map(TripStopTimeUpdateDto::stopSequence)
+                                        .distinct()
+                                        .count()
+                                == update.stopTimeUpdates().size()))
+                .isTrue();
     }
 
     @Test
@@ -120,15 +121,17 @@ class StopSequenceResolverTest {
                 List.of(update("trip", stop(1, null), stop(2, null))),
                 schedule(stops(new StaticStopTime("A", 1), new StaticStopTime("B", 2))));
 
-        assertEquals(List.of(1, 2), sequences(resolved));
-        assertEquals(List.of("A", "B"), stopIds(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2));
+        assertThat(stopIds(resolved)).isEqualTo(List.of("A", "B"));
     }
 
     @Test
     void looksUpATripThatOnlyNeedsStopIds() {
         var keys = StopSequenceResolver.keysNeedingLookup(List.of(update("trip", stop(1, null))));
 
-        assertEquals(Set.of(TRIP), keys, "a sequence-only update still needs the static schedule");
+        assertThat(keys)
+                .as("a sequence-only update still needs the static schedule")
+                .isEqualTo(Set.of(TRIP));
     }
 
     @Test
@@ -139,8 +142,8 @@ class StopSequenceResolverTest {
                 List.of(update("trip", stop(null, null), stop(null, null))),
                 schedule(stops(new StaticStopTime("A", 1), new StaticStopTime("B", 2))));
 
-        assertEquals(List.of(1, 2), sequences(resolved));
-        assertEquals(Arrays.asList(null, null), stopIds(resolved));
+        assertThat(sequences(resolved)).isEqualTo(List.of(1, 2));
+        assertThat(stopIds(resolved)).isEqualTo(Arrays.asList(null, null));
     }
 
     private static Map<TripKey, List<StaticStopTime>> schedule(List<StaticStopTime> stops) {

@@ -1,6 +1,6 @@
 package org.example.gtfsynq.ingest.adapter.inbound.protobuf;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.FeedEntity;
 import com.google.transit.realtime.GtfsRealtime.FeedHeader;
@@ -63,11 +63,13 @@ class GtfsNativeFilterTest {
         // The same entity twice: the second copy is a stream duplicate.
         var changed = filter.parseNative(FEED, "http://localhost/feed", new ByteArrayInputStream(feed(update, update)));
 
-        assertEquals(1, changed.size(), "the second copy of the same entity is a stream duplicate");
-        assertEquals(2.0, count(Kind.TRIP_UPDATE, Stage.RAW));
-        assertEquals(4.0, count(Kind.STOP_TIME_UPDATE, Stage.RAW));
-        assertEquals(1.0, count(Kind.TRIP_UPDATE, Stage.AFTER_STREAM));
-        assertEquals(2.0, count(Kind.STOP_TIME_UPDATE, Stage.AFTER_STREAM));
+        assertThat(changed.size())
+                .as("the second copy of the same entity is a stream duplicate")
+                .isEqualTo(1);
+        assertThat(count(Kind.TRIP_UPDATE, Stage.RAW)).isEqualTo(2.0);
+        assertThat(count(Kind.STOP_TIME_UPDATE, Stage.RAW)).isEqualTo(4.0);
+        assertThat(count(Kind.TRIP_UPDATE, Stage.AFTER_STREAM)).isEqualTo(1.0);
+        assertThat(count(Kind.STOP_TIME_UPDATE, Stage.AFTER_STREAM)).isEqualTo(2.0);
     }
 
     @Test
@@ -85,9 +87,13 @@ class GtfsNativeFilterTest {
 
         var changed = filter.parseNative(FEED, "http://localhost/feed", new ByteArrayInputStream(feed(position)));
 
-        assertEquals(1, changed.size(), "a vehicle position still flows through to Kafka");
-        assertEquals(0.0, count(Kind.TRIP_UPDATE, Stage.RAW), "no live update series is registered for it");
-        assertEquals(0.0, count(Kind.TRIP_UPDATE, Stage.AFTER_STREAM));
+        assertThat(changed.size())
+                .as("a vehicle position still flows through to Kafka")
+                .isEqualTo(1);
+        assertThat(count(Kind.TRIP_UPDATE, Stage.RAW))
+                .as("no live update series is registered for it")
+                .isEqualTo(0.0);
+        assertThat(count(Kind.TRIP_UPDATE, Stage.AFTER_STREAM)).isEqualTo(0.0);
     }
 
     private double count(Kind kind, Stage stage) {

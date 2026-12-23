@@ -1,8 +1,6 @@
 package org.example.gtfsynq.shared.model.dto;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeEvent;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate;
@@ -21,30 +19,29 @@ class TripStopTimeUpdateDtoTest {
 
     @Test
     void aTimeOnlyPredictionIsUnchangedWithinTheSameMinute() {
-        assertEquals(hashOf("2026-11-01T12:00:10Z", null), hashOf("2026-11-01T12:00:50Z", null));
+        assertThat(hashOf("2026-11-01T12:00:50Z", null)).isEqualTo(hashOf("2026-11-01T12:00:10Z", null));
     }
 
     @Test
     void aTimeOnlyPredictionChangesWhenItMovesToAnotherMinute() {
-        assertNotEquals(hashOf("2026-11-01T12:00:10Z", null), hashOf("2026-11-01T12:02:10Z", null));
+        assertThat(hashOf("2026-11-01T12:02:10Z", null)).isNotEqualTo(hashOf("2026-11-01T12:00:10Z", null));
     }
 
     @Test
     void aPublishedDelayKeepsTheTimeOutOfTheHash() {
-        assertEquals(hashOf("2026-11-01T12:00:10Z", 120), hashOf("2026-11-01T13:30:10Z", 120));
+        assertThat(hashOf("2026-11-01T13:30:10Z", 120)).isEqualTo(hashOf("2026-11-01T12:00:10Z", 120));
     }
 
     @Test
     void delaysAreComparedOutsideTheHash() {
-        assertEquals(
-                hashOf("2026-11-01T12:00:10Z", 120),
-                hashOf("2026-11-01T12:00:10Z", 300),
-                "the hash leaves delays out on purpose; the sink compares them separately");
+        assertThat(hashOf("2026-11-01T12:00:10Z", 300))
+                .as("the hash leaves delays out on purpose; the sink compares them separately")
+                .isEqualTo(hashOf("2026-11-01T12:00:10Z", 120));
     }
 
     @Test
     void aMissingTimeAndDelayLeavesTheHashAlone() {
-        assertEquals(hashOf(null, null), hashOf(null, null));
+        assertThat(hashOf(null, null)).isEqualTo(hashOf(null, null));
     }
 
     @Test
@@ -54,44 +51,45 @@ class TripStopTimeUpdateDtoTest {
         var withEffective = row.withEffectiveValues(
                 180, Instant.parse("2026-11-01T12:03:10Z"), Instant.parse("2026-11-01T12:03:40Z"), 180, 150);
 
-        assertEquals(row.hash(), withEffective.hash(), "the hash describes what the producer sent");
+        assertThat(withEffective.hash())
+                .as("the hash describes what the producer sent")
+                .isEqualTo(row.hash());
     }
 
     @Test
     void namingAStopDescribesTheStoredRow() {
         var row = update(Instant.parse("2026-11-01T12:00:10Z"), null);
 
-        assertSame(row, row.withStopId("2413601"), "an unchanged stop id returns the same instance");
+        assertThat(row.withStopId("2413601"))
+                .as("an unchanged stop id returns the same instance")
+                .isSameAs(row);
 
         var named = row.withStopId("2411601");
 
-        assertEquals("2411601", named.stopId());
-        assertNotEquals(row.hash(), named.hash(), "the stop id is part of the stored row");
-        assertEquals(
-                named.hash(),
-                update(Instant.parse("2026-11-01T12:00:10Z"), null)
+        assertThat(named.stopId()).isEqualTo("2411601");
+        assertThat(named.hash()).as("the stop id is part of the stored row").isNotEqualTo(row.hash());
+        assertThat(update(Instant.parse("2026-11-01T12:00:10Z"), null)
                         .withStopId("2411601")
-                        .hash(),
-                "the same row must hash the same regardless of which instance named it");
+                        .hash())
+                .as("the same row must hash the same regardless of which instance named it")
+                .isEqualTo(named.hash());
     }
 
     @Test
     void resolvingASequenceDescribesTheStoredRow() {
         var resolved = update(Instant.parse("2026-11-01T12:00:10Z"), null).withStopSequence(7);
 
-        assertEquals(7, resolved.stopSequence());
-        assertEquals(
-                update(Instant.parse("2026-11-01T12:00:10Z"), null)
+        assertThat(resolved.stopSequence()).isEqualTo(7);
+        assertThat(resolved.hash())
+                .as("the same row must hash the same regardless of which instance resolved it")
+                .isEqualTo(update(Instant.parse("2026-11-01T12:00:10Z"), null)
                         .withStopSequence(7)
-                        .hash(),
-                resolved.hash(),
-                "the same row must hash the same regardless of which instance resolved it");
-        assertNotEquals(
-                resolved.hash(),
-                update(Instant.parse("2026-11-01T12:00:10Z"), null)
+                        .hash());
+        assertThat(update(Instant.parse("2026-11-01T12:00:10Z"), null)
                         .withStopSequence(8)
-                        .hash(),
-                "the sequence is part of the stored row");
+                        .hash())
+                .as("the sequence is part of the stored row")
+                .isNotEqualTo(resolved.hash());
     }
 
     private static long hashOf(String arrival, Integer delay) {

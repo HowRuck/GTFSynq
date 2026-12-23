@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.viewmodel;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -20,17 +18,19 @@ class LiveViewModelTest {
     void theFirstLoadLocksTheMapWithProgress() {
         viewModel.beginLoad(true).orElseThrow();
 
-        assertEquals(new MapLock.Loading(), lock());
-        assertTrue(viewModel.locked().peek());
-        assertTrue(viewModel.progressVisible().peek());
-        assertFalse(viewModel.refreshVisible().peek());
+        assertThat(lock()).isEqualTo(new MapLock.Loading());
+        assertThat(viewModel.locked().peek()).isTrue();
+        assertThat(viewModel.progressVisible().peek()).isTrue();
+        assertThat(viewModel.refreshVisible().peek()).isFalse();
     }
 
     @Test
     void aPollIsDroppedWhileALoadIsInFlight() {
         viewModel.beginLoad(true).orElseThrow();
 
-        assertTrue(viewModel.beginLoad(false).isEmpty(), "a second load would stack on the gRPC call");
+        assertThat(viewModel.beginLoad(false).isEmpty())
+                .as("a second load would stack on the gRPC call")
+                .isTrue();
     }
 
     @Test
@@ -40,8 +40,8 @@ class LiveViewModelTest {
 
         viewModel.beginLoad(false).orElseThrow();
 
-        assertEquals(new MapLock.Open(), lock());
-        assertFalse(viewModel.locked().peek());
+        assertThat(lock()).isEqualTo(new MapLock.Open());
+        assertThat(viewModel.locked().peek()).isFalse();
     }
 
     @Test
@@ -49,7 +49,7 @@ class LiveViewModelTest {
         var request = viewModel.beginLoad(true).orElseThrow();
         viewModel.loaded(request, 1L, "[]", NOW);
 
-        assertEquals(new MapLock.Open(), lock());
+        assertThat(lock()).isEqualTo(new MapLock.Open());
     }
 
     @Test
@@ -57,10 +57,10 @@ class LiveViewModelTest {
         var request = viewModel.beginLoad(true).orElseThrow();
         viewModel.loaded(request, 1L, "[]", NOW.minus(Duration.ofMinutes(16)));
 
-        assertEquals(new MapLock.Stale(15), lock());
-        assertTrue(viewModel.locked().peek());
-        assertTrue(viewModel.refreshVisible().peek());
-        assertFalse(viewModel.progressVisible().peek());
+        assertThat(lock()).isEqualTo(new MapLock.Stale(15));
+        assertThat(viewModel.locked().peek()).isTrue();
+        assertThat(viewModel.refreshVisible().peek()).isTrue();
+        assertThat(viewModel.progressVisible().peek()).isFalse();
     }
 
     @Test
@@ -69,8 +69,8 @@ class LiveViewModelTest {
 
         viewModel.failed(request, "boom");
 
-        assertEquals(new MapLock.Unavailable(), lock());
-        assertTrue(viewModel.refreshVisible().peek());
+        assertThat(lock()).isEqualTo(new MapLock.Unavailable());
+        assertThat(viewModel.refreshVisible().peek()).isTrue();
     }
 
     @Test
@@ -81,26 +81,25 @@ class LiveViewModelTest {
 
         viewModel.failed(retry, "boom");
 
-        assertEquals(
-                "[payload]",
-                Markers.payload(viewModel.markers().peek()).orElseThrow().json());
-        assertEquals(new MapLock.Stale(15), lock(), "a failure must not unlock markers that aged out");
+        assertThat(Markers.payload(viewModel.markers().peek()).orElseThrow().json())
+                .isEqualTo("[payload]");
+        assertThat(lock()).as("a failure must not unlock markers that aged out").isEqualTo(new MapLock.Stale(15));
     }
 
     @Test
     void anUnchangedPayloadIsNotPushedAgain() {
         var request = viewModel.beginLoad(true).orElseThrow();
-        assertFalse(viewModel.sameAsShown(1L), "nothing has been shown yet");
+        assertThat(viewModel.sameAsShown(1L)).as("nothing has been shown yet").isFalse();
 
-        assertEquals(Optional.of("[]"), viewModel.loaded(request, 1L, "[]", NOW));
-        assertTrue(viewModel.sameAsShown(1L));
+        assertThat(viewModel.loaded(request, 1L, "[]", NOW)).isEqualTo(Optional.of("[]"));
+        assertThat(viewModel.sameAsShown(1L)).isTrue();
 
         var poll = viewModel.beginLoad(false).orElseThrow();
-        assertTrue(
-                viewModel.loaded(poll, 1L, null, NOW.plusSeconds(60)).isEmpty(),
-                "the multi-megabyte payload must not be pushed again for unchanged content");
-        assertEquals(
-                "[]", Markers.payload(viewModel.markers().peek()).orElseThrow().json());
+        assertThat(viewModel.loaded(poll, 1L, null, NOW.plusSeconds(60)).isEmpty())
+                .as("the multi-megabyte payload must not be pushed again for unchanged content")
+                .isTrue();
+        assertThat(Markers.payload(viewModel.markers().peek()).orElseThrow().json())
+                .isEqualTo("[]");
     }
 
     @Test
@@ -111,21 +110,23 @@ class LiveViewModelTest {
 
         viewModel.loaded(first, 7L, "[stale]", NOW);
 
-        assertEquals(new MapLock.Loading(), lock(), "the newer load must stay in charge");
-        assertTrue(Markers.payload(viewModel.markers().peek()).isEmpty());
-        assertTrue(viewModel.loaded(second, 8L, "[fresh]", NOW).isPresent());
+        assertThat(lock()).as("the newer load must stay in charge").isEqualTo(new MapLock.Loading());
+        assertThat(Markers.payload(viewModel.markers().peek()).isEmpty()).isTrue();
+        assertThat(viewModel.loaded(second, 8L, "[fresh]", NOW).isPresent()).isTrue();
     }
 
     @Test
     void eachDistinctFailureIsReportedOnce() {
         var first = viewModel.beginLoad(true).orElseThrow();
-        assertEquals(Optional.of("boom"), viewModel.failed(first, "boom"));
+        assertThat(viewModel.failed(first, "boom")).isEqualTo(Optional.of("boom"));
 
         var second = viewModel.beginLoad(false).orElseThrow();
-        assertTrue(viewModel.failed(second, "boom").isEmpty(), "polling repeats the same failure");
+        assertThat(viewModel.failed(second, "boom").isEmpty())
+                .as("polling repeats the same failure")
+                .isTrue();
 
         var third = viewModel.beginLoad(false).orElseThrow();
-        assertEquals(Optional.of("other"), viewModel.failed(third, "other"));
+        assertThat(viewModel.failed(third, "other")).isEqualTo(Optional.of("other"));
     }
 
     @Test
@@ -137,7 +138,9 @@ class LiveViewModelTest {
 
         var again = viewModel.beginLoad(false).orElseThrow();
 
-        assertEquals(Optional.of("boom"), viewModel.failed(again, "boom"), "a fresh failure is worth reporting");
+        assertThat(viewModel.failed(again, "boom"))
+                .as("a fresh failure is worth reporting")
+                .isEqualTo(Optional.of("boom"));
     }
 
     private MapLock lock() {

@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.component.metrics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -26,17 +25,17 @@ class MetricsChartTest {
         var root = new ObjectMapper().readTree(MetricsChart.payload(List.of(success, failure)));
         var data = root.path("data");
 
-        assertEquals("line", root.path("type").asString());
-        assertEquals(2, data.path("labels").size());
+        assertThat(root.path("type").asString()).isEqualTo("line");
+        assertThat(data.path("labels").size()).isEqualTo(2);
 
         var successData = data.path("datasets").path(0).path("data");
-        assertEquals("success", data.path("datasets").path(0).path("label").asString());
-        assertEquals(3.0, successData.path(1).asDouble());
+        assertThat(data.path("datasets").path(0).path("label").asString()).isEqualTo("success");
+        assertThat(successData.path(1).asDouble()).isEqualTo(3.0);
 
         var failureData = data.path("datasets").path(1).path("data");
-        assertEquals(2.0, failureData.path(0).asDouble());
+        assertThat(failureData.path(0).asDouble()).isEqualTo(2.0);
         // A series that has no value at a timestamp leaves a gap instead of shifting left.
-        assertTrue(failureData.path(1).isNull());
+        assertThat(failureData.path(1).isNull()).isTrue();
     }
 
     @Test
@@ -46,7 +45,9 @@ class MetricsChartTest {
 
         var labels = axisLabels(List.of(twoDays));
 
-        assertTrue(labels.get(0).matches("\\d{2}\\.\\d{2}\\. \\d{2}:\\d{2}"), labels.get(0));
+        assertThat(labels.get(0).matches("\\d{2}\\.\\d{2}\\. \\d{2}:\\d{2}"))
+                .as(labels.get(0))
+                .isTrue();
     }
 
     @Test
@@ -56,7 +57,7 @@ class MetricsChartTest {
 
         var labels = axisLabels(List.of(hour));
 
-        assertTrue(labels.get(0).matches("\\d{2}:\\d{2}"), labels.get(0));
+        assertThat(labels.get(0).matches("\\d{2}:\\d{2}")).as(labels.get(0)).isTrue();
     }
 
     private static List<String> axisLabels(List<Series> series) {
@@ -72,8 +73,7 @@ class MetricsChartTest {
 
         var root = new ObjectMapper().readTree(MetricsChart.payload(List.of(series)));
 
-        assertEquals(
-                "value",
-                root.path("data").path("datasets").path(0).path("label").asString());
+        assertThat(root.path("data").path("datasets").path(0).path("label").asString())
+                .isEqualTo("value");
     }
 }

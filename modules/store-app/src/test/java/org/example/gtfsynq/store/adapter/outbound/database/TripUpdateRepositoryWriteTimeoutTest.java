@@ -1,9 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
@@ -31,11 +28,15 @@ class TripUpdateRepositoryWriteTimeoutTest {
 
         repository.write(rows());
 
-        assertEquals(4, queryTimeout.get(), "statements in the sink write carry the configured budget");
-        assertTrue(
-                appliedNetworkTimeouts.stream().anyMatch(value -> value > 0 && value <= 4_000),
-                "the connection's socket timeout is bounded for the write");
-        assertEquals(7_000, networkTimeout.get(), "the pooled connection keeps its original socket timeout");
+        assertThat(queryTimeout.get())
+                .as("statements in the sink write carry the configured budget")
+                .isEqualTo(4);
+        assertThat(appliedNetworkTimeouts.stream().anyMatch(value -> value > 0 && value <= 4_000))
+                .as("the connection's socket timeout is bounded for the write")
+                .isTrue();
+        assertThat(networkTimeout.get())
+                .as("the pooled connection keeps its original socket timeout")
+                .isEqualTo(7_000);
     }
 
     @Test
@@ -43,10 +44,11 @@ class TripUpdateRepositoryWriteTimeoutTest {
         timeoutOnExecute = true;
         var repository = new TripUpdateRepository(dataSource(), Duration.ofSeconds(4));
 
-        var failure = assertThrows(PersistenceException.class, () -> repository.write(rows()));
+        var failure = catchThrowableOfType(PersistenceException.class, () -> repository.write(rows()));
+        assertThat(failure).isNotNull();
 
-        assertInstanceOf(SQLTimeoutException.class, failure.getCause());
-        assertEquals(7_000, networkTimeout.get());
+        assertThat(failure.getCause()).isInstanceOf(SQLTimeoutException.class);
+        assertThat(networkTimeout.get()).isEqualTo(7_000);
     }
 
     private DataSource dataSource() {

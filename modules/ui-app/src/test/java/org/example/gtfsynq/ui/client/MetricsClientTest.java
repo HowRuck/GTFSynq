@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -21,13 +19,12 @@ class MetricsClientTest {
             ]}}
             """);
 
-        assertEquals(2, series.size());
-        assertEquals("success", series.get(0).name());
-        assertEquals(2, series.get(0).points().size());
-        assertEquals(
-                Instant.ofEpochSecond(1700000060), series.get(0).points().get(1).timestamp());
-        assertEquals(2.0, series.get(0).points().get(1).value());
-        assertEquals("up", series.get(1).name());
+        assertThat(series.size()).isEqualTo(2);
+        assertThat(series.get(0).name()).isEqualTo("success");
+        assertThat(series.get(0).points().size()).isEqualTo(2);
+        assertThat(series.get(0).points().get(1).timestamp()).isEqualTo(Instant.ofEpochSecond(1700000060));
+        assertThat(series.get(0).points().get(1).value()).isEqualTo(2.0);
+        assertThat(series.get(1).name()).isEqualTo("up");
     }
 
     @Test
@@ -38,16 +35,17 @@ class MetricsClientTest {
             ]}}
             """);
 
-        assertEquals(1, series.get(0).points().size());
-        assertEquals(3.0, series.get(0).points().get(0).value());
+        assertThat(series.get(0).points().size()).isEqualTo(1);
+        assertThat(series.get(0).points().get(0).value()).isEqualTo(3.0);
     }
 
     @Test
     void reportsAQueryError() {
-        var failure = assertThrows(
+        var failure = catchThrowableOfType(
                 MetricsException.class, () -> MetricsClient.parse("{\"status\":\"error\",\"error\":\"bad query\"}"));
+        assertThat(failure).isNotNull();
 
-        assertTrue(failure.getMessage().contains("bad query"));
+        assertThat(failure.getMessage().contains("bad query")).isTrue();
     }
 
     @Test
@@ -58,7 +56,7 @@ class MetricsClientTest {
             ]}}
             """);
 
-        assertEquals("stop_times", series.get(0).name());
+        assertThat(series.get(0).name()).isEqualTo("stop_times");
     }
 
     @Test
@@ -69,7 +67,7 @@ class MetricsClientTest {
             ]}}
             """);
 
-        assertEquals("after_stream", series.get(0).name());
+        assertThat(series.get(0).name()).isEqualTo("after_stream");
     }
 
     @Test
@@ -81,25 +79,27 @@ class MetricsClientTest {
             ]}}
             """);
 
-        assertEquals(2, series.size());
-        assertEquals("raw", series.get(0).name());
-        assertEquals(1, series.get(0).points().size());
-        assertEquals(
-                Instant.ofEpochSecond(1700000000), series.get(0).points().get(0).timestamp());
-        assertEquals(1200.0, series.get(0).points().get(0).value());
-        assertEquals("after_stream", series.get(1).name());
-        assertEquals(1104.0, series.get(1).points().get(0).value());
+        assertThat(series.size()).isEqualTo(2);
+        assertThat(series.get(0).name()).isEqualTo("raw");
+        assertThat(series.get(0).points().size()).isEqualTo(1);
+        assertThat(series.get(0).points().get(0).timestamp()).isEqualTo(Instant.ofEpochSecond(1700000000));
+        assertThat(series.get(0).points().get(0).value()).isEqualTo(1200.0);
+        assertThat(series.get(1).name()).isEqualTo("after_stream");
+        assertThat(series.get(1).points().get(0).value()).isEqualTo(1104.0);
     }
 
     @Test
     void asksForTheInstantItWasGiven() {
         var uri = MetricsClient.instantUri("http://localhost:8428/", "sum(up)", Instant.ofEpochSecond(1700003600));
 
-        assertEquals("/api/v1/query", uri.getPath(), "a trailing slash on the configured URL is not doubled");
-        assertEquals(
-                "sum(up)",
-                URLDecoder.decode(uri.getQuery().split("&")[0].substring("query=".length()), StandardCharsets.UTF_8));
-        assertTrue(uri.getQuery().contains("time=1700003600"), "the query is evaluated at the instant it was given");
+        assertThat(uri.getPath())
+                .as("a trailing slash on the configured URL is not doubled")
+                .isEqualTo("/api/v1/query");
+        assertThat(URLDecoder.decode(uri.getQuery().split("&")[0].substring("query=".length()), StandardCharsets.UTF_8))
+                .isEqualTo("sum(up)");
+        assertThat(uri.getQuery().contains("time=1700003600"))
+                .as("the query is evaluated at the instant it was given")
+                .isTrue();
     }
 
     @Test
@@ -108,13 +108,20 @@ class MetricsClientTest {
 
         var uri = MetricsClient.rangeUri("http://localhost:8428/", "sum(up)", window);
 
-        assertEquals("/api/v1/query_range", uri.getPath(), "a trailing slash on the configured URL is not doubled");
-        assertEquals(
-                "sum(up)",
-                URLDecoder.decode(uri.getQuery().split("&")[0].substring("query=".length()), StandardCharsets.UTF_8));
-        assertTrue(uri.getQuery().contains("start=1700000000"), "the query covers the window's start");
-        assertTrue(uri.getQuery().contains("end=1700003600"), "and ends at its end");
-        assertTrue(uri.getQuery().contains("step=" + window.step().toSeconds()), "the step comes from the window");
+        assertThat(uri.getPath())
+                .as("a trailing slash on the configured URL is not doubled")
+                .isEqualTo("/api/v1/query_range");
+        assertThat(URLDecoder.decode(uri.getQuery().split("&")[0].substring("query=".length()), StandardCharsets.UTF_8))
+                .isEqualTo("sum(up)");
+        assertThat(uri.getQuery().contains("start=1700000000"))
+                .as("the query covers the window's start")
+                .isTrue();
+        assertThat(uri.getQuery().contains("end=1700003600"))
+                .as("and ends at its end")
+                .isTrue();
+        assertThat(uri.getQuery().contains("step=" + window.step().toSeconds()))
+                .as("the step comes from the window")
+                .isTrue();
     }
 
     @Test
@@ -125,6 +132,6 @@ class MetricsClientTest {
             ]}}
             """);
 
-        assertEquals("kafka_consumergroup_lag", series.get(0).name());
+        assertThat(series.get(0).name()).isEqualTo("kafka_consumergroup_lag");
     }
 }

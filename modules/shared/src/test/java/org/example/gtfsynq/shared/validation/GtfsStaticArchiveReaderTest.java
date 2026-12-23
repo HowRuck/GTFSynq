@@ -1,8 +1,6 @@
 package org.example.gtfsynq.shared.validation;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -56,7 +54,7 @@ class GtfsStaticArchiveReaderTest {
         @Override
         public void onAgency(List<GtfsStaticRows.AgencyRow> rows) {
             calls.add("agency:" + rows.size());
-            rows.forEach(row -> assertEquals("TA", row.agencyId()));
+            rows.forEach(row -> assertThat(row.agencyId()).isEqualTo("TA"));
         }
 
         @Override
@@ -136,15 +134,17 @@ class GtfsStaticArchiveReaderTest {
         var sink = new RecordingSink();
         new GtfsStaticArchiveReader().read(archive(feed(TWO_STOP_TIMES)), sink);
 
-        assertEquals(
-                List.of("agency:1", "stops:2", "routes:1", "trips:1", "stopTimes:2", "calendar:1", "calendarDates:1"),
-                sink.calls);
-        assertEquals(2, sink.stops.size());
-        assertEquals(2, sink.stopTimes.size());
-        assertEquals("1", sink.routes.getFirst().routeShortName());
-        assertEquals("Central - North", sink.routes.getFirst().routeLongName());
-        assertEquals("Trip 1", sink.trips.getFirst().tripShortName());
-        assertEquals("25:10:00", sink.stopTimes.get(1).arrivalTime(), "times are handed over as written");
+        assertThat(sink.calls)
+                .isEqualTo(List.of(
+                        "agency:1", "stops:2", "routes:1", "trips:1", "stopTimes:2", "calendar:1", "calendarDates:1"));
+        assertThat(sink.stops.size()).isEqualTo(2);
+        assertThat(sink.stopTimes.size()).isEqualTo(2);
+        assertThat(sink.routes.getFirst().routeShortName()).isEqualTo("1");
+        assertThat(sink.routes.getFirst().routeLongName()).isEqualTo("Central - North");
+        assertThat(sink.trips.getFirst().tripShortName()).isEqualTo("Trip 1");
+        assertThat(sink.stopTimes.get(1).arrivalTime())
+                .as("times are handed over as written")
+                .isEqualTo("25:10:00");
     }
 
     @Test
@@ -152,8 +152,8 @@ class GtfsStaticArchiveReaderTest {
         var sink = new RecordingSink();
         new GtfsStaticArchiveReader().read(archive(feed(TWO_STOP_TIMES)), sink);
 
-        assertNull(sink.stops.get(0).wheelchairBoarding());
-        assertEquals("1", sink.stops.get(1).wheelchairBoarding());
+        assertThat(sink.stops.get(0).wheelchairBoarding()).isNull();
+        assertThat(sink.stops.get(1).wheelchairBoarding()).isEqualTo("1");
     }
 
     @Test
@@ -161,7 +161,7 @@ class GtfsStaticArchiveReaderTest {
         var sink = new RecordingSink();
         new GtfsStaticArchiveReader().read(archive("agency.txt", AGENCY, "calendar.txt", CALENDAR), sink);
 
-        assertEquals(List.of("agency:1", "calendar:1"), sink.calls);
+        assertThat(sink.calls).isEqualTo(List.of("agency:1", "calendar:1"));
     }
 
     @Test
@@ -180,8 +180,8 @@ class GtfsStaticArchiveReaderTest {
         var sink = new RecordingSink();
         new GtfsStaticArchiveReader().read(archive(feed(stopTimes.toString())), 2, sink);
 
-        assertEquals(
-                List.of(
+        assertThat(sink.calls)
+                .isEqualTo(List.of(
                         "agency:1",
                         "stops:2",
                         "routes:1",
@@ -190,9 +190,8 @@ class GtfsStaticArchiveReaderTest {
                         "stopTimes:2",
                         "stopTimes:1",
                         "calendar:1",
-                        "calendarDates:1"),
-                sink.calls);
-        assertEquals(5, sink.stopTimes.size());
+                        "calendarDates:1"));
+        assertThat(sink.stopTimes.size()).isEqualTo(5);
     }
 
     @Test
@@ -201,8 +200,8 @@ class GtfsStaticArchiveReaderTest {
         new GtfsStaticArchiveReader()
                 .read(archive(feed("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n")), sink);
 
-        assertEquals(
-                List.of("agency:1", "stops:2", "routes:1", "trips:1", "calendar:1", "calendarDates:1"), sink.calls);
+        assertThat(sink.calls)
+                .isEqualTo(List.of("agency:1", "stops:2", "routes:1", "trips:1", "calendar:1", "calendarDates:1"));
     }
 
     @Test
@@ -211,7 +210,7 @@ class GtfsStaticArchiveReaderTest {
         try {
             new GtfsStaticArchiveReader().read(path, 0, new RecordingSink());
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage().contains("batch size"));
+            assertThat(expected.getMessage().contains("batch size")).isTrue();
             return;
         }
         throw new AssertionError("a non-positive batch size should be rejected");
@@ -228,9 +227,9 @@ class GtfsStaticArchiveReaderTest {
                         sink);
 
         // Line 2 of each file is its first data row; the second rows survive.
-        assertEquals(1, sink.stops.size());
-        assertEquals("S2", sink.stops.getFirst().stopId());
-        assertEquals(1, sink.stopTimes.size());
-        assertEquals("S2", sink.stopTimes.getFirst().stopId());
+        assertThat(sink.stops.size()).isEqualTo(1);
+        assertThat(sink.stops.getFirst().stopId()).isEqualTo("S2");
+        assertThat(sink.stopTimes.size()).isEqualTo(1);
+        assertThat(sink.stopTimes.getFirst().stopId()).isEqualTo("S2");
     }
 }

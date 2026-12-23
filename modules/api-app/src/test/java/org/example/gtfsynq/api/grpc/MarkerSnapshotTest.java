@@ -1,7 +1,6 @@
 package org.example.gtfsynq.api.grpc;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -25,9 +24,11 @@ class MarkerSnapshotTest {
         var first = snapshot.current();
         var second = snapshot.current();
 
-        assertEquals(1, repository.calls, "a poll within the interval must reuse the snapshot");
-        assertEquals(1, first.getItemsCount());
-        assertEquals("10", second.getItems(0).getRouteShortName());
+        assertThat(repository.calls)
+                .as("a poll within the interval must reuse the snapshot")
+                .isEqualTo(1);
+        assertThat(first.getItemsCount()).isEqualTo(1);
+        assertThat(second.getItems(0).getRouteShortName()).isEqualTo("10");
     }
 
     @Test
@@ -37,7 +38,9 @@ class MarkerSnapshotTest {
 
         snapshot.refreshScheduled();
 
-        assertEquals(2, repository.calls, "the timer must refresh even before the snapshot is stale");
+        assertThat(repository.calls)
+                .as("the timer must refresh even before the snapshot is stale")
+                .isEqualTo(2);
     }
 
     @Test
@@ -48,8 +51,10 @@ class MarkerSnapshotTest {
 
         var reply = snapshot.refresh();
 
-        assertEquals(1, reply.getItemsCount(), "a failed refresh must not blank the map");
-        assertEquals(2, repository.calls);
+        assertThat(reply.getItemsCount())
+                .as("a failed refresh must not blank the map")
+                .isEqualTo(1);
+        assertThat(repository.calls).isEqualTo(2);
     }
 
     @Test
@@ -57,7 +62,7 @@ class MarkerSnapshotTest {
         var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
         repository.failing = true;
 
-        assertThrows(IllegalStateException.class, snapshot::refresh);
+        assertThatThrownBy(snapshot::refresh).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -66,17 +71,21 @@ class MarkerSnapshotTest {
         var seen = new ArrayList<TripMarkersReply>();
 
         try (var subscription = snapshot.watch(seen::add)) {
-            assertEquals(1, seen.size(), "a new watcher gets the current snapshot immediately");
-            assertEquals(1, repository.calls);
+            assertThat(seen.size())
+                    .as("a new watcher gets the current snapshot immediately")
+                    .isEqualTo(1);
+            assertThat(repository.calls).isEqualTo(1);
 
             snapshot.refreshScheduled();
 
-            assertEquals(2, seen.size(), "a refresh is pushed to the watcher");
-            assertEquals(2, repository.calls);
+            assertThat(seen.size()).as("a refresh is pushed to the watcher").isEqualTo(2);
+            assertThat(repository.calls).isEqualTo(2);
         }
 
         snapshot.refreshScheduled();
-        assertEquals(2, seen.size(), "a closed watcher receives no further snapshots");
+        assertThat(seen.size())
+                .as("a closed watcher receives no further snapshots")
+                .isEqualTo(2);
     }
 
     @Test
@@ -90,9 +99,8 @@ class MarkerSnapshotTest {
 
         snapshot.refreshScheduled();
 
-        assertEquals(
-                2,
-                live.size(),
-                "a failed watcher does not prevent the others from getting the initial and refreshed snapshots");
+        assertThat(live.size())
+                .as("a failed watcher does not prevent the others from getting the initial and refreshed snapshots")
+                .isEqualTo(2);
     }
 }

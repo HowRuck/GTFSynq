@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.diagnostics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
@@ -23,11 +20,15 @@ class SessionLockMonitorTest {
         monitor.requested();
         var hold = monitor.acquired();
 
-        assertEquals(Thread.currentThread(), hold.thread(), "the acquiring thread identifies the holder");
-        assertEquals(1, monitor.heldLongerThan(Duration.ZERO).size());
+        assertThat(hold.thread())
+                .as("the acquiring thread identifies the holder")
+                .isEqualTo(Thread.currentThread());
+        assertThat(monitor.heldLongerThan(Duration.ZERO).size()).isEqualTo(1);
 
-        assertEquals(hold, monitor.released());
-        assertTrue(monitor.heldLongerThan(Duration.ZERO).isEmpty(), "a released lock is no longer held");
+        assertThat(monitor.released()).isEqualTo(hold);
+        assertThat(monitor.heldLongerThan(Duration.ZERO).isEmpty())
+                .as("a released lock is no longer held")
+                .isTrue();
     }
 
     @Test
@@ -36,17 +37,19 @@ class SessionLockMonitorTest {
         Thread.sleep(Duration.ofMillis(20));
         var hold = monitor.acquired();
 
-        assertTrue(
-                hold.waited().toMillis() >= 15,
-                "the wait must cover the time between the request and the acquisition, was " + hold.waited());
+        assertThat(hold.waited().toMillis() >= 15)
+                .as("the wait must cover the time between the request and the acquisition, was " + hold.waited())
+                .isTrue();
     }
 
     @Test
     void aHoldShorterThanTheThresholdIsNotReported() {
         monitor.acquired();
 
-        assertTrue(monitor.heldLongerThan(Duration.ofMinutes(1)).isEmpty(), "a fresh hold is not stuck yet");
-        assertEquals(1, monitor.heldLongerThan(Duration.ZERO).size());
+        assertThat(monitor.heldLongerThan(Duration.ofMinutes(1)).isEmpty())
+                .as("a fresh hold is not stuck yet")
+                .isTrue();
+        assertThat(monitor.heldLongerThan(Duration.ZERO).size()).isEqualTo(1);
     }
 
     @Test
@@ -55,16 +58,18 @@ class SessionLockMonitorTest {
 
         var hold = monitor.heldLongerThan(Duration.ZERO).getFirst();
 
-        assertTrue(
-                hold.formattedAcquisitionStack().contains("SessionLockMonitorTest"),
-                "the stack must point at the caller, was:\n" + hold.formattedAcquisitionStack());
+        assertThat(hold.formattedAcquisitionStack().contains("SessionLockMonitorTest"))
+                .as("the stack must point at the caller, was:\n" + hold.formattedAcquisitionStack())
+                .isTrue();
     }
 
     @Test
     void releasingWithoutAcquiringIsHarmless() {
-        assertNull(monitor.released());
+        assertThat(monitor.released()).isNull();
         monitor.requested();
-        assertNull(monitor.released(), "a request that never acquired must not create a hold");
-        assertNotNull(monitor);
+        assertThat(monitor.released())
+                .as("a request that never acquired must not create a hold")
+                .isNull();
+        assertThat(monitor).isNotNull();
     }
 }

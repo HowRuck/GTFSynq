@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.support;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import in.virit.color.HexColor;
 import in.virit.color.RgbColor;
@@ -12,38 +11,37 @@ class WcagContrastTest {
 
     @Test
     void blackOnWhiteIs21To1() {
-        assertEquals(21.0, WcagContrast.contrastRatio(WcagContrast.BLACK, WcagContrast.WHITE), 1e-9);
+        assertThat(WcagContrast.contrastRatio(WcagContrast.BLACK, WcagContrast.WHITE))
+                .isCloseTo(21.0, within(1e-9));
     }
 
     @Test
     void aColorAgainstItselfIs1To1() {
         var gray = new RgbColor(0x80, 0x80, 0x80);
-        assertEquals(1.0, WcagContrast.contrastRatio(gray, gray), 1e-9);
+        assertThat(WcagContrast.contrastRatio(gray, gray)).isCloseTo(1.0, within(1e-9));
     }
 
     @Test
     void theClassicGrayOnWhiteMeasures4_54() {
         // #767676 on white is the canonical "just passes AA" example, published as 4.54:1.
         var gray = HexColor.of("#767676").toRgbColor();
-        assertEquals(4.5422, WcagContrast.contrastRatio(gray, WcagContrast.WHITE), 0.001);
+        assertThat(WcagContrast.contrastRatio(gray, WcagContrast.WHITE)).isCloseTo(4.5422, within(0.001));
     }
 
     @Test
     void theRatioIsSymmetric() {
         var accent = HexColor.of("#4d699b").toRgbColor();
         var background = HexColor.of("#f2f1ef").toRgbColor();
-        assertEquals(
-                WcagContrast.contrastRatio(accent, background), WcagContrast.contrastRatio(background, accent), 1e-12);
+        assertThat(WcagContrast.contrastRatio(background, accent))
+                .isCloseTo(WcagContrast.contrastRatio(accent, background), within(1e-12));
     }
 
     @Test
     void readableTextColorPicksBlackOnLightAndWhiteOnDark() {
-        assertEquals(
-                WcagContrast.BLACK,
-                WcagContrast.readableTextColor(HexColor.of("#f2f1ef").toRgbColor()));
-        assertEquals(
-                WcagContrast.WHITE,
-                WcagContrast.readableTextColor(HexColor.of("#14171d").toRgbColor()));
+        assertThat(WcagContrast.readableTextColor(HexColor.of("#f2f1ef").toRgbColor()))
+                .isEqualTo(WcagContrast.BLACK);
+        assertThat(WcagContrast.readableTextColor(HexColor.of("#14171d").toRgbColor()))
+                .isEqualTo(WcagContrast.WHITE);
     }
 
     @Test
@@ -57,9 +55,9 @@ class WcagContrastTest {
                     var best = Math.max(
                             WcagContrast.contrastRatio(WcagContrast.BLACK, color),
                             WcagContrast.contrastRatio(WcagContrast.WHITE, color));
-                    assertTrue(
-                            best >= WcagContrast.AA_NORMAL_TEXT,
-                            "rgb(" + r + "," + g + "," + b + ") reaches only " + best + ":1");
+                    assertThat(best >= WcagContrast.AA_NORMAL_TEXT)
+                            .as("rgb(" + r + "," + g + "," + b + ") reaches only " + best + ":1")
+                            .isTrue();
                 }
             }
         }

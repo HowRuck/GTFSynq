@@ -1,6 +1,6 @@
 package org.example.gtfsynq.api.grpc;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import io.grpc.stub.StreamObserver;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -30,9 +30,11 @@ class GtfsQueryGrpcServiceTest {
         var first = call(service);
         var second = call(service);
 
-        assertEquals(1, repository.calls, "a second poll within ten seconds must reuse the snapshot");
-        assertEquals(1, first.getItemsCount());
-        assertEquals("10", second.getItems(0).getRouteShortName());
+        assertThat(repository.calls)
+                .as("a second poll within ten seconds must reuse the snapshot")
+                .isEqualTo(1);
+        assertThat(first.getItemsCount()).isEqualTo(1);
+        assertThat(second.getItems(0).getRouteShortName()).isEqualTo("10");
     }
 
     @Test
@@ -53,12 +55,16 @@ class GtfsQueryGrpcServiceTest {
             public void onCompleted() {}
         });
 
-        assertEquals(1, replies.size(), "a watcher receives the current snapshot on subscribe");
-        assertEquals(1, replies.getFirst().getItemsCount());
+        assertThat(replies.size())
+                .as("a watcher receives the current snapshot on subscribe")
+                .isEqualTo(1);
+        assertThat(replies.getFirst().getItemsCount()).isEqualTo(1);
 
         markers.refreshScheduled();
 
-        assertEquals(2, replies.size(), "each refreshed snapshot is streamed to the watcher");
+        assertThat(replies.size())
+                .as("each refreshed snapshot is streamed to the watcher")
+                .isEqualTo(2);
     }
 
     @Test
@@ -80,9 +86,9 @@ class GtfsQueryGrpcServiceTest {
                     public void onCompleted() {}
                 });
 
-        assertEquals(1, replies.size());
-        assertEquals(7, replies.getFirst().getTripUpdateId());
-        assertEquals("Trip 1", replies.getFirst().getTripShortName());
+        assertThat(replies.size()).isEqualTo(1);
+        assertThat(replies.getFirst().getTripUpdateId()).isEqualTo(7);
+        assertThat(replies.getFirst().getTripShortName()).isEqualTo("Trip 1");
     }
 
     private TripMarkersReply call() {

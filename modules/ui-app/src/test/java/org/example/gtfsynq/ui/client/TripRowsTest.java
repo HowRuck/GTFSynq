@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
@@ -35,36 +34,40 @@ class TripRowsTest {
 
         var row = TripRows.of(message);
 
-        assertEquals(42, row.tripUpdateId());
-        assertEquals("feed", row.feedId());
-        assertEquals("Trip 1", row.tripName());
-        assertEquals("Central - North", row.routeName());
-        assertEquals("VOS", row.agencyName());
-        assertEquals(3, row.routeType());
-        assertEquals("2026-10-23", row.startDate());
-        assertEquals("23:15:00", row.startTime());
-        assertEquals(120, row.currentDelay());
-        assertEquals(Instant.parse("2026-10-23T23:20:00Z"), row.lastSeenAt());
-        assertEquals(Instant.parse("2026-10-23T23:15:00Z"), row.scheduledStartAt());
-        assertEquals(Instant.parse("2026-10-24T00:10:00Z"), row.lastStopAt());
+        assertThat(row.tripUpdateId()).isEqualTo(42);
+        assertThat(row.feedId()).isEqualTo("feed");
+        assertThat(row.tripName()).isEqualTo("Trip 1");
+        assertThat(row.routeName()).isEqualTo("Central - North");
+        assertThat(row.agencyName()).isEqualTo("VOS");
+        assertThat(row.routeType()).isEqualTo(3);
+        assertThat(row.startDate()).isEqualTo("2026-10-23");
+        assertThat(row.startTime()).isEqualTo("23:15:00");
+        assertThat(row.currentDelay()).isEqualTo(120);
+        assertThat(row.lastSeenAt()).isEqualTo(Instant.parse("2026-10-23T23:20:00Z"));
+        assertThat(row.scheduledStartAt()).isEqualTo(Instant.parse("2026-10-23T23:15:00Z"));
+        assertThat(row.lastStopAt()).isEqualTo(Instant.parse("2026-10-24T00:10:00Z"));
     }
 
     @Test
     void mapsAnEmptyMessageToAbsentValues() {
         var row = TripRows.of(TripUpdate.getDefaultInstance());
 
-        assertEquals("", row.feedId(), "the feed id is a plain string, never absent");
-        assertNull(row.tripId());
-        assertNull(row.tripShortName());
-        assertNull(row.routeId());
-        assertNull(row.agencyName());
-        assertNull(row.routeType(), "an unset route type is not route type zero");
-        assertNull(row.startDate());
-        assertNull(row.startTime());
-        assertNull(row.currentDelay(), "an unset delay is not on time");
-        assertNull(row.lastSeenAt());
-        assertNull(row.scheduledStartAt());
-        assertNull(row.lastStopAt());
+        assertThat(row.feedId())
+                .as("the feed id is a plain string, never absent")
+                .isEqualTo("");
+        assertThat(row.tripId()).isNull();
+        assertThat(row.tripShortName()).isNull();
+        assertThat(row.routeId()).isNull();
+        assertThat(row.agencyName()).isNull();
+        assertThat(row.routeType())
+                .as("an unset route type is not route type zero")
+                .isNull();
+        assertThat(row.startDate()).isNull();
+        assertThat(row.startTime()).isNull();
+        assertThat(row.currentDelay()).as("an unset delay is not on time").isNull();
+        assertThat(row.lastSeenAt()).isNull();
+        assertThat(row.scheduledStartAt()).isNull();
+        assertThat(row.lastStopAt()).isNull();
     }
 
     @Test
@@ -73,7 +76,9 @@ class TripRowsTest {
                 .setLastSeenAt(Timestamp.getDefaultInstance())
                 .build());
 
-        assertNull(row.lastSeenAt(), "1970-01-01 is a protobuf default, not a sighting");
+        assertThat(row.lastSeenAt())
+                .as("1970-01-01 is a protobuf default, not a sighting")
+                .isNull();
     }
 
     private static Timestamp at(String instant) {

@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ingest.adapter.inbound.protobuf;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
@@ -38,8 +35,8 @@ class GtfsScannerTest {
 
         var result = scan(entity.toByteArray());
 
-        assertEquals("trip-1:20261101", result.id());
-        assertEquals(TRIP_UPDATE_TYPE, result.type());
+        assertThat(result.id()).isEqualTo("trip-1:20261101");
+        assertThat(result.type()).isEqualTo(TRIP_UPDATE_TYPE);
     }
 
     @Test
@@ -58,8 +55,8 @@ class GtfsScannerTest {
 
         var result = scan(entity.toByteArray());
 
-        assertEquals("7990512197997432", result.id());
-        assertEquals(TRIP_UPDATE_TYPE, result.type());
+        assertThat(result.id()).isEqualTo("7990512197997432");
+        assertThat(result.type()).isEqualTo(TRIP_UPDATE_TYPE);
     }
 
     @Test
@@ -77,16 +74,16 @@ class GtfsScannerTest {
 
         var result = scan(bytes.toByteArray());
 
-        assertEquals("entity-9", result.id());
-        assertEquals(TRIP_UPDATE_TYPE, result.type());
+        assertThat(result.id()).isEqualTo("entity-9");
+        assertThat(result.type()).isEqualTo(TRIP_UPDATE_TYPE);
     }
 
     @Test
     void leavesTheEntityTypeUnknownForANonEntityPayload() throws Exception {
         var result = scan(new byte[0]);
 
-        assertNull(result.id());
-        assertEquals(-1, result.type());
+        assertThat(result.id()).isNull();
+        assertThat(result.type()).isEqualTo(-1);
     }
 
     @Test
@@ -104,8 +101,8 @@ class GtfsScannerTest {
 
         var result = scan(entity.toByteArray());
 
-        assertTrue(result.isTripUpdate());
-        assertEquals(2, result.stopTimeUpdateCount());
+        assertThat(result.isTripUpdate()).isTrue();
+        assertThat(result.stopTimeUpdateCount()).isEqualTo(2);
     }
 
     @Test
@@ -125,7 +122,7 @@ class GtfsScannerTest {
 
         var result = scan(entity.toByteArray());
 
-        assertFalse(result.isTripUpdate());
-        assertEquals(0, result.stopTimeUpdateCount());
+        assertThat(result.isTripUpdate()).isFalse();
+        assertThat(result.stopTimeUpdateCount()).isEqualTo(0);
     }
 }

@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.format;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import java.util.List;
@@ -16,9 +13,9 @@ class MarkerRulesTest {
     void markersOlderThanFifteenMinutesAreStale() {
         var now = Instant.parse("2026-01-01T12:00:00Z");
 
-        assertFalse(MarkerRules.isStale(null, now));
-        assertFalse(MarkerRules.isStale(now.minusSeconds(15 * 60), now));
-        assertTrue(MarkerRules.isStale(now.minusSeconds(15 * 60 + 1), now));
+        assertThat(MarkerRules.isStale(null, now)).isFalse();
+        assertThat(MarkerRules.isStale(now.minusSeconds(15 * 60), now)).isFalse();
+        assertThat(MarkerRules.isStale(now.minusSeconds(15 * 60 + 1), now)).isTrue();
     }
 
     @Test
@@ -27,8 +24,8 @@ class MarkerRulesTest {
         var again = List.of(position(3, "10", "Trip 1"));
         var changed = List.of(position(3, "10", "Trip 2"));
 
-        assertEquals(MarkerRules.fingerprint(first), MarkerRules.fingerprint(again));
-        assertNotEquals(MarkerRules.fingerprint(first), MarkerRules.fingerprint(changed));
+        assertThat(MarkerRules.fingerprint(again)).isEqualTo(MarkerRules.fingerprint(first));
+        assertThat(MarkerRules.fingerprint(changed)).isNotEqualTo(MarkerRules.fingerprint(first));
     }
 
     @Test
@@ -47,15 +44,14 @@ class MarkerRulesTest {
                 here.reachedAt(),
                 here.tripUpdateId());
 
-        assertNotEquals(
-                MarkerRules.fingerprint(List.of(here)),
-                MarkerRules.fingerprint(List.of(there)),
-                "a trip that moved must repaint the map");
+        assertThat(MarkerRules.fingerprint(List.of(there)))
+                .as("a trip that moved must repaint the map")
+                .isNotEqualTo(MarkerRules.fingerprint(List.of(here)));
     }
 
     @Test
     void anEmptySnapshotHasAStableFingerprint() {
-        assertEquals(MarkerRules.fingerprint(List.of()), MarkerRules.fingerprint(List.of()));
+        assertThat(MarkerRules.fingerprint(List.of())).isEqualTo(MarkerRules.fingerprint(List.of()));
     }
 
     private static TripPosition position(int routeType, String routeShortName, String tripShortName) {

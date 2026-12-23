@@ -1,9 +1,6 @@
 package org.example.gtfsynq.store.adapter.outbound.database;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeEvent;
@@ -97,11 +94,15 @@ class PostgresQueriesTest {
         var loaded = lookup.load(Map.of(t1, new StopSelection(Set.of("pgtest-b"), Set.of(3))));
 
         var stops = loaded.get(t1);
-        assertEquals(List.of(2, 3), stops.stream().map(s -> s.sequence()).toList(), "unselected stop 1 stays out");
-        assertEquals("pgtest-b", stops.getFirst().stopId());
-        assertEquals(java.time.LocalTime.of(10, 30), stops.getFirst().arrivalTime());
-        assertEquals((short) 1, stops.get(1).arrivalOverflowDays(), "a GTFS time past midnight keeps its overflow");
-        assertEquals("Europe/Warsaw", stops.getFirst().timezone());
+        assertThat(stops.stream().map(s -> s.sequence()).toList())
+                .as("unselected stop 1 stays out")
+                .isEqualTo(List.of(2, 3));
+        assertThat(stops.getFirst().stopId()).isEqualTo("pgtest-b");
+        assertThat(stops.getFirst().arrivalTime()).isEqualTo(java.time.LocalTime.of(10, 30));
+        assertThat(stops.get(1).arrivalOverflowDays())
+                .as("a GTFS time past midnight keeps its overflow")
+                .isEqualTo((short) 1);
+        assertThat(stops.getFirst().timezone()).isEqualTo("Europe/Warsaw");
     }
 
     @Test
@@ -112,8 +113,10 @@ class PostgresQueriesTest {
 
         var loaded = lookup.load(Map.of(t2, new StopSelection(Set.of("pgtest-a"), Set.of())));
 
-        assertFalse(loaded.get(t2).isEmpty());
-        assertFalse(loaded.get(t2).getFirst().timezone() == null, "falls back to a feed zone, never null");
+        assertThat(loaded.get(t2).isEmpty()).isFalse();
+        assertThat(loaded.get(t2).getFirst().timezone() == null)
+                .as("falls back to a feed zone, never null")
+                .isFalse();
     }
 
     @Test
@@ -123,7 +126,7 @@ class PostgresQueriesTest {
 
         var loaded = lookup.load(Map.of(new TripKey(FEED, "pgtest-t1"), new StopSelection(Set.of(), Set.of())));
 
-        assertEquals(Map.of(), loaded);
+        assertThat(loaded).isEqualTo(Map.of());
     }
 
     @Test
@@ -161,20 +164,18 @@ class PostgresQueriesTest {
                 List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
                 List.of(row.withEffectiveValues(300, FEED_TS, FEED_TS.plusSeconds(60), 300, 310))));
 
-        assertEquals(
-                "120|200",
-                single("SELECT delay_seconds || '|' || effective_departure_delay FROM rt_stop_time_updates_ht"
-                        + " WHERE trip_update_id = " + descriptor.id()),
-                "history keeps the first write");
-        assertEquals(
-                "300|310",
-                single("SELECT effective_arrival_delay || '|' || effective_departure_delay FROM"
-                        + " rt_stop_time_updates_hot WHERE trip_update_id = " + descriptor.id()),
-                "hot is overwritten by the second write");
-        assertNull(
-                single("SELECT arrival_delay::text FROM rt_stop_time_updates_hot WHERE trip_update_id = "
-                        + descriptor.id()),
-                "published columns stay as sent");
+        assertThat(single("SELECT delay_seconds || '|' || effective_departure_delay FROM rt_stop_time_updates_ht"
+                        + " WHERE trip_update_id = " + descriptor.id()))
+                .as("history keeps the first write")
+                .isEqualTo("120|200");
+        assertThat(single("SELECT effective_arrival_delay || '|' || effective_departure_delay FROM"
+                        + " rt_stop_time_updates_hot WHERE trip_update_id = " + descriptor.id()))
+                .as("hot is overwritten by the second write")
+                .isEqualTo("300|310");
+        assertThat(single("SELECT arrival_delay::text FROM rt_stop_time_updates_hot WHERE trip_update_id = "
+                        + descriptor.id()))
+                .as("published columns stay as sent")
+                .isNull();
     }
 
     @Test
@@ -197,13 +198,13 @@ class PostgresQueriesTest {
                 List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
                 List.of(reached, upcoming)));
 
-        assertEquals(
-                "1|pgtest-a", latestStop(descriptor.id()), "the reachable stop is materialized as the current marker");
-        assertEquals(
-                "true",
-                single("SELECT (next_stop_time > now())::text FROM rt_trip_latest_stop WHERE trip_update_id = "
-                        + descriptor.id()),
-                "the cursor points at the next stop's future event time");
+        assertThat(latestStop(descriptor.id()))
+                .as("the reachable stop is materialized as the current marker")
+                .isEqualTo("1|pgtest-a");
+        assertThat(single("SELECT (next_stop_time > now())::text FROM rt_trip_latest_stop WHERE trip_update_id = "
+                        + descriptor.id()))
+                .as("the cursor points at the next stop's future event time")
+                .isEqualTo("true");
 
         execute(
                 "UPDATE rt_stop_time_updates_hot SET arrival_time = now() - interval '5 seconds'"
@@ -211,13 +212,16 @@ class PostgresQueriesTest {
                 "UPDATE rt_trip_latest_stop SET next_stop_time = now() - interval '1 second'"
                         + " WHERE trip_update_id = " + descriptor.id());
 
-        assertTrue(repository.advanceDueLatestStops(100) >= 1, "the due row must be selected for advancement");
-        assertEquals("2|pgtest-b", latestStop(descriptor.id()), "the marker moved to the stop that is now reached");
-        assertEquals(
-                "infinity",
-                single("SELECT next_stop_time::text FROM rt_trip_latest_stop WHERE trip_update_id = "
-                        + descriptor.id()),
-                "a trip with no later stop never becomes due again");
+        assertThat(repository.advanceDueLatestStops(100) >= 1)
+                .as("the due row must be selected for advancement")
+                .isTrue();
+        assertThat(latestStop(descriptor.id()))
+                .as("the marker moved to the stop that is now reached")
+                .isEqualTo("2|pgtest-b");
+        assertThat(single("SELECT next_stop_time::text FROM rt_trip_latest_stop WHERE trip_update_id = "
+                        + descriptor.id()))
+                .as("a trip with no later stop never becomes due again")
+                .isEqualTo("infinity");
     }
 
     @Test
@@ -250,20 +254,23 @@ class PostgresQueriesTest {
             try (var statement = cleanup.createStatement();
                     var rs = statement.executeQuery("SELECT 1 FROM rt_trip_updates_hot WHERE trip_update_id = "
                             + descriptor.id() + " FOR UPDATE")) {
-                assertTrue(rs.next(), "the parent row exists to lock");
+                assertThat(rs.next()).as("the parent row exists to lock").isTrue();
             }
 
             repository.advanceDueLatestStops(100);
 
-            assertEquals(
-                    "1|pgtest-a",
-                    latestStop(descriptor.id()),
-                    "a row whose parent is locked by retention is skipped rather than locked child-first");
+            assertThat(latestStop(descriptor.id()))
+                    .as("a row whose parent is locked by retention is skipped rather than locked child-first")
+                    .isEqualTo("1|pgtest-a");
             cleanup.rollback();
         }
 
-        assertTrue(repository.advanceDueLatestStops(100) >= 1, "the row is advanced after the parent lock is released");
-        assertEquals("2|pgtest-b", latestStop(descriptor.id()), "the marker moves once pruning releases the parent");
+        assertThat(repository.advanceDueLatestStops(100) >= 1)
+                .as("the row is advanced after the parent lock is released")
+                .isTrue();
+        assertThat(latestStop(descriptor.id()))
+                .as("the marker moves once pruning releases the parent")
+                .isEqualTo("2|pgtest-b");
     }
 
     @Test
@@ -285,11 +292,10 @@ class PostgresQueriesTest {
                 List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
                 List.of(upcoming)));
 
-        assertEquals(
-                "null|true",
-                single("SELECT COALESCE(stop_sequence::text, 'null') || '|' || (next_stop_time > now())::text"
-                        + " FROM rt_trip_latest_stop WHERE trip_update_id = " + descriptor.id()),
-                "a trip that has not reached its first stop keeps a cursor row with no reached stop");
+        assertThat(single("SELECT COALESCE(stop_sequence::text, 'null') || '|' || (next_stop_time > now())::text"
+                        + " FROM rt_trip_latest_stop WHERE trip_update_id = " + descriptor.id()))
+                .as("a trip that has not reached its first stop keeps a cursor row with no reached stop")
+                .isEqualTo("null|true");
 
         execute(
                 "UPDATE rt_stop_time_updates_hot SET arrival_time = now() - interval '5 seconds'"
@@ -298,7 +304,9 @@ class PostgresQueriesTest {
                         + " WHERE trip_update_id = " + descriptor.id());
         repository.advanceDueLatestStops(100);
 
-        assertEquals("1|pgtest-a", latestStop(descriptor.id()), "the first stop becomes the reached stop");
+        assertThat(latestStop(descriptor.id()))
+                .as("the first stop becomes the reached stop")
+                .isEqualTo("1|pgtest-a");
     }
 
     @Test
@@ -310,9 +318,9 @@ class PostgresQueriesTest {
                 + " FROM generate_series(1, 20000) g");
         try {
             var probe = TripUpdateRepository.HISTORY_ROW_PROBE_SQL;
-            assertTrue(
-                    probe.contains("(trip_update_id, feed_ts, stop_sequence) = (?, ?, ?)"),
-                    "the probe must stay a row comparison, which only the primary key can serve: " + probe);
+            assertThat(probe.contains("(trip_update_id, feed_ts, stop_sequence) = (?, ?, ?)"))
+                    .as("the probe must stay a row comparison, which only the primary key can serve: " + probe)
+                    .isTrue();
 
             var plan = new StringBuilder();
             try (Connection connection = dataSource.getConnection();
@@ -326,8 +334,12 @@ class PostgresQueriesTest {
                     }
                 }
             }
-            assertTrue(plan.toString().contains("pkey"), "the probe plan uses the primary key:\n" + plan);
-            assertFalse(plan.toString().contains("Rows Removed by Filter"), "the probe filters no rows away:\n" + plan);
+            assertThat(plan.toString().contains("pkey"))
+                    .as("the probe plan uses the primary key:\n" + plan)
+                    .isTrue();
+            assertThat(plan.toString().contains("Rows Removed by Filter"))
+                    .as("the probe filters no rows away:\n" + plan)
+                    .isFalse();
         } finally {
             execute("DELETE FROM rt_stop_time_updates_ht WHERE trip_update_id BETWEEN 900000000 AND 900020000");
         }
@@ -355,7 +367,7 @@ class PostgresQueriesTest {
         try (Connection connection = dataSource.getConnection();
                 var statement = connection.createStatement();
                 var rs = statement.executeQuery(sql)) {
-            assertEquals(true, rs.next(), "no row for: " + sql);
+            assertThat(rs.next()).as("no row for: " + sql).isEqualTo(true);
             return rs.getString(1);
         }
     }

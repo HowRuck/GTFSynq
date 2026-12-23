@@ -1,7 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
@@ -36,19 +35,19 @@ class MarkerSnapshotsTest {
 
         var snapshot = MarkerSnapshots.of(reply, REQUESTED_AT);
 
-        assertEquals(Instant.parse("2026-12-12T08:59:00Z"), snapshot.computedAt());
+        assertThat(snapshot.computedAt()).isEqualTo(Instant.parse("2026-12-12T08:59:00Z"));
         var trip = snapshot.trips().getFirst();
-        assertEquals(52.5, trip.latitude());
-        assertEquals(13.4, trip.longitude());
-        assertEquals("route-1", trip.routeId());
-        assertEquals("10", trip.routeShortName());
-        assertEquals(3, trip.routeType());
-        assertEquals("trip-1", trip.tripId());
-        assertEquals("Trip 1", trip.tripShortName());
-        assertEquals("Central Station", trip.stopName());
-        assertEquals(120, trip.delaySeconds());
-        assertEquals(Instant.parse("2026-12-12T08:55:00Z"), trip.reachedAt());
-        assertEquals(7, trip.tripUpdateId());
+        assertThat(trip.latitude()).isEqualTo(52.5);
+        assertThat(trip.longitude()).isEqualTo(13.4);
+        assertThat(trip.routeId()).isEqualTo("route-1");
+        assertThat(trip.routeShortName()).isEqualTo("10");
+        assertThat(trip.routeType()).isEqualTo(3);
+        assertThat(trip.tripId()).isEqualTo("trip-1");
+        assertThat(trip.tripShortName()).isEqualTo("Trip 1");
+        assertThat(trip.stopName()).isEqualTo("Central Station");
+        assertThat(trip.delaySeconds()).isEqualTo(120);
+        assertThat(trip.reachedAt()).isEqualTo(Instant.parse("2026-12-12T08:55:00Z"));
+        assertThat(trip.tripUpdateId()).isEqualTo(7);
     }
 
     @Test
@@ -59,13 +58,13 @@ class MarkerSnapshotsTest {
 
         var trip = MarkerSnapshots.of(reply, REQUESTED_AT).trips().getFirst();
 
-        assertNull(trip.routeId());
-        assertNull(trip.routeShortName());
-        assertNull(trip.routeType(), "an unset route type is not a tram");
-        assertNull(trip.tripId());
-        assertNull(trip.stopName());
-        assertNull(trip.delaySeconds(), "an unset delay is not on time");
-        assertNull(trip.reachedAt());
+        assertThat(trip.routeId()).isNull();
+        assertThat(trip.routeShortName()).isNull();
+        assertThat(trip.routeType()).as("an unset route type is not a tram").isNull();
+        assertThat(trip.tripId()).isNull();
+        assertThat(trip.stopName()).isNull();
+        assertThat(trip.delaySeconds()).as("an unset delay is not on time").isNull();
+        assertThat(trip.reachedAt()).isNull();
     }
 
     @Test
@@ -75,19 +74,18 @@ class MarkerSnapshotsTest {
                         TripMarker.newBuilder().setLat(52.5).setLon(13.4).setReachedAt(Timestamp.getDefaultInstance()))
                 .build();
 
-        assertNull(
-                MarkerSnapshots.of(reply, REQUESTED_AT).trips().getFirst().reachedAt(),
-                "1970-01-01 is a protobuf default, not an arrival");
+        assertThat(MarkerSnapshots.of(reply, REQUESTED_AT).trips().getFirst().reachedAt())
+                .as("1970-01-01 is a protobuf default, not an arrival")
+                .isNull();
     }
 
     @Test
     void datesASnapshotWithoutAComputationTimeAtTheRequestTime() {
         var reply = TripMarkersReply.newBuilder().build();
 
-        assertEquals(
-                REQUESTED_AT,
-                MarkerSnapshots.of(reply, REQUESTED_AT).computedAt(),
-                "a reply that does not say when it was computed must not look immediately stale");
+        assertThat(MarkerSnapshots.of(reply, REQUESTED_AT).computedAt())
+                .as("a reply that does not say when it was computed must not look immediately stale")
+                .isEqualTo(REQUESTED_AT);
     }
 
     @Test
@@ -99,9 +97,9 @@ class MarkerSnapshotsTest {
 
         var trips = MarkerSnapshots.of(reply, REQUESTED_AT).trips();
 
-        assertEquals(2, trips.size());
-        assertEquals(1, trips.get(0).tripUpdateId());
-        assertEquals(2, trips.get(1).tripUpdateId());
+        assertThat(trips.size()).isEqualTo(2);
+        assertThat(trips.get(0).tripUpdateId()).isEqualTo(1);
+        assertThat(trips.get(1).tripUpdateId()).isEqualTo(2);
     }
 
     private static Timestamp at(String instant) {

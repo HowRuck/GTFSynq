@@ -1,6 +1,6 @@
 package org.example.gtfsynq.shared.observability;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Locale;
@@ -20,8 +20,8 @@ class LiveUpdateMetricsTest {
         metrics.record("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW, 3);
         metrics.record("hsl", Kind.TRIP_UPDATE, Stage.RAW, 2);
 
-        assertEquals(3.0, count("hsl", Kind.TRIP_UPDATE, Stage.RAW));
-        assertEquals(3.0, count("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW));
+        assertThat(count("hsl", Kind.TRIP_UPDATE, Stage.RAW)).isEqualTo(3.0);
+        assertThat(count("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW)).isEqualTo(3.0);
     }
 
     @Test
@@ -31,17 +31,19 @@ class LiveUpdateMetricsTest {
         metrics.record("hsl", Kind.TRIP_UPDATE, Stage.AFTER_STREAM, 4);
         metrics.record("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW, 8);
 
-        assertEquals(1.0, count("hsl", Kind.TRIP_UPDATE, Stage.RAW));
-        assertEquals(2.0, count("trafiklab", Kind.TRIP_UPDATE, Stage.RAW));
-        assertEquals(4.0, count("hsl", Kind.TRIP_UPDATE, Stage.AFTER_STREAM));
-        assertEquals(8.0, count("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW));
+        assertThat(count("hsl", Kind.TRIP_UPDATE, Stage.RAW)).isEqualTo(1.0);
+        assertThat(count("trafiklab", Kind.TRIP_UPDATE, Stage.RAW)).isEqualTo(2.0);
+        assertThat(count("hsl", Kind.TRIP_UPDATE, Stage.AFTER_STREAM)).isEqualTo(4.0);
+        assertThat(count("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW)).isEqualTo(8.0);
     }
 
     @Test
     void ignoresNonPositiveCounts() {
         metrics.record("hsl", Kind.STOP_TIME_UPDATE, Stage.RAW, 0);
 
-        assertEquals(0, registry.getMeters().size(), "a trip update without stop time updates registers no series");
+        assertThat(registry.getMeters().size())
+                .as("a trip update without stop time updates registers no series")
+                .isEqualTo(0);
     }
 
     private double count(String feedId, Kind kind, Stage stage) {

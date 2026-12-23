@@ -1,8 +1,6 @@
 package org.example.gtfsynq.store.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.FeedEntity;
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
@@ -57,27 +55,31 @@ class DatabaseDeduplicationServiceTest {
 
     @Test
     void keepsATimeOnlyPredictionThatMovedToAnotherMinute() {
-        assertNotNull(service.cleanState(update(PREDICTION, null)), "the first update is always new");
-        assertNull(
-                service.cleanState(update(PREDICTION.plusSeconds(20), null)),
-                "a prediction in the same minute is not a change");
+        assertThat(service.cleanState(update(PREDICTION, null)))
+                .as("the first update is always new")
+                .isNotNull();
+        assertThat(service.cleanState(update(PREDICTION.plusSeconds(20), null)))
+                .as("a prediction in the same minute is not a change")
+                .isNull();
 
         var moved = service.cleanState(update(PREDICTION.plusSeconds(120), null));
 
-        assertNotNull(moved, "a prediction in a later minute must be written again");
-        assertEquals(1, moved.stopTimeUpdates().size());
+        assertThat(moved)
+                .as("a prediction in a later minute must be written again")
+                .isNotNull();
+        assertThat(moved.stopTimeUpdates().size()).isEqualTo(1);
     }
 
     @Test
     void keepsADelayFeedOnItsDelayAndIgnoresItsTimes() {
-        assertNotNull(service.cleanState(update(PREDICTION, 120)));
+        assertThat(service.cleanState(update(PREDICTION, 120))).isNotNull();
 
-        assertNull(
-                service.cleanState(update(PREDICTION.plusSeconds(600), 120)),
-                "an unchanged delay is not a change, even when the absolute time moves");
-        assertNotNull(
-                service.cleanState(update(PREDICTION.plusSeconds(600), 300)),
-                "a delay that moved by more than a minute must be written again");
+        assertThat(service.cleanState(update(PREDICTION.plusSeconds(600), 120)))
+                .as("an unchanged delay is not a change, even when the absolute time moves")
+                .isNull();
+        assertThat(service.cleanState(update(PREDICTION.plusSeconds(600), 300)))
+                .as("a delay that moved by more than a minute must be written again")
+                .isNotNull();
     }
 
     @Test
@@ -85,51 +87,56 @@ class DatabaseDeduplicationServiceTest {
         var first = updateWithTripId("entity-1");
         var second = updateWithTripId("entity-2");
 
-        assertEquals(first.tripDescriptor().id(), second.tripDescriptor().id());
-        assertNotNull(service.cleanState(first));
-        assertNull(
-                service.cleanState(second),
-                "the stable trip key must keep deduplicating when a feed renumbers entity ids");
+        assertThat(second.tripDescriptor().id())
+                .isEqualTo(first.tripDescriptor().id());
+        assertThat(service.cleanState(first)).isNotNull();
+        assertThat(service.cleanState(second))
+                .as("the stable trip key must keep deduplicating when a feed renumbers entity ids")
+                .isNull();
     }
 
     @Test
     void rewritesAFeedsStopsOnceAfterItsStaticRevisionChanges() {
         var epochs = new StaticRevisionEpochs(feedId -> null);
         service = new DatabaseDeduplicationService(store, epochs);
-        assertNotNull(service.cleanState(update(PREDICTION, null)));
-        assertNull(service.cleanState(update(PREDICTION, null)), "unchanged before the revision");
+        assertThat(service.cleanState(update(PREDICTION, null))).isNotNull();
+        assertThat(service.cleanState(update(PREDICTION, null)))
+                .as("unchanged before the revision")
+                .isNull();
 
         epochs.revisionCommitted(FEED, "digest-2");
 
-        assertNotNull(
-                service.cleanState(update(PREDICTION, null)),
-                "the stop was stored against the old plan, so it is written again");
-        assertNull(service.cleanState(update(PREDICTION, null)), "and only once");
+        assertThat(service.cleanState(update(PREDICTION, null)))
+                .as("the stop was stored against the old plan, so it is written again")
+                .isNotNull();
+        assertThat(service.cleanState(update(PREDICTION, null)))
+                .as("and only once")
+                .isNull();
     }
 
     @Test
     void leavesOtherFeedsAloneWhenOneFeedsRevisionChanges() {
         var epochs = new StaticRevisionEpochs(feedId -> null);
         service = new DatabaseDeduplicationService(store, epochs);
-        assertNotNull(service.cleanState(update(PREDICTION, null)));
+        assertThat(service.cleanState(update(PREDICTION, null))).isNotNull();
 
         epochs.revisionCommitted("some-other-feed", "digest-1");
 
-        assertNull(service.cleanState(update(PREDICTION, null)));
+        assertThat(service.cleanState(update(PREDICTION, null))).isNull();
     }
 
     @Test
     void keepsItsKeysAcrossARestartBecauseTheEpochComesFromTheStoredDigest() {
         service = new DatabaseDeduplicationService(store, new StaticRevisionEpochs(feedId -> "digest-1"));
-        assertNotNull(service.cleanState(update(PREDICTION, null)));
+        assertThat(service.cleanState(update(PREDICTION, null))).isNotNull();
 
         // A new process reads the same digest from the database, so nothing is rewritten.
         service = new DatabaseDeduplicationService(store, new StaticRevisionEpochs(feedId -> "digest-1"));
-        assertNull(service.cleanState(update(PREDICTION, null)));
+        assertThat(service.cleanState(update(PREDICTION, null))).isNull();
 
         // A different revision in the database does rewrite the stop.
         service = new DatabaseDeduplicationService(store, new StaticRevisionEpochs(feedId -> "digest-2"));
-        assertNotNull(service.cleanState(update(PREDICTION, null)));
+        assertThat(service.cleanState(update(PREDICTION, null))).isNotNull();
     }
 
     private static TripUpdateDto updateWithTripId(String entityId) {

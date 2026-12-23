@@ -8,6 +8,4 @@ dependencies {
     implementation(libs.quarkus.rest.jackson)
     implementation(libs.quarkus.grpc)
     implementation(libs.quarkus.jdbc.postgresql)
-
-    testImplementation(libs.assertj.core)
 }

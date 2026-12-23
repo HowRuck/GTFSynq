@@ -1,6 +1,6 @@
 package org.example.gtfsynq.ingest.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -54,15 +54,18 @@ class GtfsStaticIngestionAsyncServiceTest {
         service.ingestOne("ovapi", "https://example.test/gtfs.zip", FeedAuth.none());
         service.ingestOne("ovapi", "https://example.test/gtfs.zip", FeedAuth.none());
 
-        assertEquals(1, downloader.attempts.get(), "the second poll must not reach the origin again");
-        assertEquals(List.of(PollStatus.POLL_STATUS_RATE_LIMITED), published, "only the real attempt is reported");
-        assertEquals(
-                2.0,
-                registry.get("gtfs.static.ingest")
+        assertThat(downloader.attempts.get())
+                .as("the second poll must not reach the origin again")
+                .isEqualTo(1);
+        assertThat(published)
+                .as("only the real attempt is reported")
+                .isEqualTo(List.of(PollStatus.POLL_STATUS_RATE_LIMITED));
+        assertThat(registry.get("gtfs.static.ingest")
                         .tags("feed", "ovapi", "outcome", "rate_limited")
                         .counter()
-                        .count(),
-                "the limited attempt and the skipped poll are both visible");
+                        .count())
+                .as("the limited attempt and the skipped poll are both visible")
+                .isEqualTo(2.0);
     }
 
     /// Answers every download with a throttle, counting how often the origin was contacted.

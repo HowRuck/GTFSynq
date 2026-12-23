@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.component.metrics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -28,15 +25,20 @@ class MetricsRangePickerTest {
         try (var ui = new TestUi()) {
             var picker = ui.show(new MetricsRangePicker(OPENING_RANGE, reported::add));
 
-            assertEquals(OPENING_RANGE, picker.range(), "the control shows the range the screen already loads");
-            assertEquals(
-                    MetricsRangePicker.Choice.LAST_HOUR,
-                    picker.presetSelect().getValue(),
-                    "and names it as the preset it is");
-            assertFalse(picker.customVisible(), "the two instants stay hidden until they are needed");
+            assertThat(picker.range())
+                    .as("the control shows the range the screen already loads")
+                    .isEqualTo(OPENING_RANGE);
+            assertThat(picker.presetSelect().getValue())
+                    .as("and names it as the preset it is")
+                    .isEqualTo(MetricsRangePicker.Choice.LAST_HOUR);
+            assertThat(picker.customVisible())
+                    .as("the two instants stay hidden until they are needed")
+                    .isFalse();
         }
 
-        assertTrue(reported.isEmpty(), "opening the screen is not a change the user made");
+        assertThat(reported.isEmpty())
+                .as("opening the screen is not a change the user made")
+                .isTrue();
     }
 
     @Test
@@ -48,9 +50,11 @@ class MetricsRangePickerTest {
 
             picker.presetSelect().setValue(MetricsRangePicker.Choice.LAST_7_DAYS);
 
-            assertEquals(List.of(MetricRange.last(Duration.ofDays(7))), reported, "a preset is a rolling week");
-            assertEquals(MetricRange.last(Duration.ofDays(7)), picker.range());
-            assertFalse(picker.customVisible());
+            assertThat(reported)
+                    .as("a preset is a rolling week")
+                    .isEqualTo(List.of(MetricRange.last(Duration.ofDays(7))));
+            assertThat(picker.range()).isEqualTo(MetricRange.last(Duration.ofDays(7)));
+            assertThat(picker.customVisible()).isFalse();
         }
     }
 
@@ -63,12 +67,20 @@ class MetricsRangePickerTest {
 
             picker.presetSelect().setValue(MetricsRangePicker.Choice.CUSTOM);
 
-            assertTrue(picker.customVisible(), "a custom range needs the two fields");
-            var edited = assertInstanceOf(
-                    MetricRange.Between.class, reported.getLast(), "the pickers report what they show");
-            assertEquals(Duration.ofHours(1), Duration.between(edited.start(), edited.end()));
-            assertEquals(local(edited.start()), picker.fromField().getValue(), "the first field holds its start");
-            assertEquals(local(edited.end()), picker.toField().getValue(), "the second field holds its end");
+            assertThat(picker.customVisible())
+                    .as("a custom range needs the two fields")
+                    .isTrue();
+            assertThat(reported.getLast())
+                    .as("the pickers report what they show")
+                    .isInstanceOf(MetricRange.Between.class);
+            var edited = (MetricRange.Between) reported.getLast();
+            assertThat(Duration.between(edited.start(), edited.end())).isEqualTo(Duration.ofHours(1));
+            assertThat(picker.fromField().getValue())
+                    .as("the first field holds its start")
+                    .isEqualTo(local(edited.start()));
+            assertThat(picker.toField().getValue())
+                    .as("the second field holds its end")
+                    .isEqualTo(local(edited.end()));
         }
     }
 
@@ -85,10 +97,11 @@ class MetricsRangePickerTest {
             picker.fromField().setValue(from);
             picker.toField().setValue(to);
 
-            var window = assertInstanceOf(MetricRange.Between.class, reported.getLast())
-                    .resolve(Instant.EPOCH);
-            assertEquals(from.atZone(UiFormat.displayZone()).toInstant(), window.start());
-            assertEquals(to.atZone(UiFormat.displayZone()).toInstant(), window.end());
+            assertThat(reported.getLast()).isInstanceOf(MetricRange.Between.class);
+            var window = ((MetricRange.Between) reported.getLast()).resolve(Instant.EPOCH);
+            assertThat(window.start())
+                    .isEqualTo(from.atZone(UiFormat.displayZone()).toInstant());
+            assertThat(window.end()).isEqualTo(to.atZone(UiFormat.displayZone()).toInstant());
         }
     }
 
@@ -103,8 +116,12 @@ class MetricsRangePickerTest {
 
             picker.toField().setValue(picker.fromField().getValue().minusHours(1));
 
-            assertTrue(picker.toField().isInvalid(), "the end is what the user has to move");
-            assertEquals(reportsBeforeTheEdit, reported.size(), "a window that ends before it starts is not loaded");
+            assertThat(picker.toField().isInvalid())
+                    .as("the end is what the user has to move")
+                    .isTrue();
+            assertThat(reported.size())
+                    .as("a window that ends before it starts is not loaded")
+                    .isEqualTo(reportsBeforeTheEdit);
         }
     }
 

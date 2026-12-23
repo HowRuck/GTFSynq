@@ -1,8 +1,6 @@
 package org.example.gtfsynq.shared.validation;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.util.HashSet;
 import java.util.concurrent.ThreadLocalRandom;
@@ -16,38 +14,38 @@ class HashedIdIndexTest {
         var expected = new HashSet<String>();
         for (var i = 0; i < 5_000; i++) {
             var id = "stop-" + i;
-            assertEquals(HashedIdIndex.IdSlot.ADDED, index.add(id));
+            assertThat(index.add(id)).isEqualTo(HashedIdIndex.IdSlot.ADDED);
             expected.add(id);
         }
-        assertEquals(expected.size(), index.size());
-        assertFalse(index.truncated());
+        assertThat(index.size()).isEqualTo(expected.size());
+        assertThat(index.truncated()).isFalse();
         for (var id : expected) {
-            assertTrue(index.contains(id), id);
+            assertThat(index.contains(id)).as(id).isTrue();
         }
-        assertFalse(index.contains("stop-5000"));
-        assertFalse(index.contains(""));
+        assertThat(index.contains("stop-5000")).isFalse();
+        assertThat(index.contains("")).isFalse();
     }
 
     @Test
     void reportsRepeatedIdsAsPresent() {
         var index = new HashedIdIndex(1_000);
-        assertEquals(HashedIdIndex.IdSlot.ADDED, index.add("trip-1"));
-        assertEquals(HashedIdIndex.IdSlot.PRESENT, index.add("trip-1"));
-        assertEquals(1, index.size());
+        assertThat(index.add("trip-1")).isEqualTo(HashedIdIndex.IdSlot.ADDED);
+        assertThat(index.add("trip-1")).isEqualTo(HashedIdIndex.IdSlot.PRESENT);
+        assertThat(index.size()).isEqualTo(1);
     }
 
     @Test
     void stopsTrackingAtTheConfiguredLimit() {
         var index = new HashedIdIndex(16);
         for (var i = 0; i < 16; i++) {
-            assertEquals(HashedIdIndex.IdSlot.ADDED, index.add("id-" + i));
+            assertThat(index.add("id-" + i)).isEqualTo(HashedIdIndex.IdSlot.ADDED);
         }
-        assertFalse(index.truncated());
-        assertEquals(HashedIdIndex.IdSlot.UNTRACKED, index.add("id-16"));
-        assertTrue(index.truncated());
+        assertThat(index.truncated()).isFalse();
+        assertThat(index.add("id-16")).isEqualTo(HashedIdIndex.IdSlot.UNTRACKED);
+        assertThat(index.truncated()).isTrue();
         // Ids tracked before the limit stay queryable, and repeats are still recognised.
-        assertTrue(index.contains("id-0"));
-        assertEquals(HashedIdIndex.IdSlot.PRESENT, index.add("id-0"));
+        assertThat(index.contains("id-0")).isTrue();
+        assertThat(index.add("id-0")).isEqualTo(HashedIdIndex.IdSlot.PRESENT);
     }
 
     @Test
@@ -61,12 +59,12 @@ class HashedIdIndexTest {
             expected.add(id);
             index.add(id);
         }
-        assertEquals(expected.size(), index.size());
+        assertThat(index.size()).isEqualTo(expected.size());
         for (var id : expected) {
-            assertTrue(index.contains(id), id);
+            assertThat(index.contains(id)).as(id).isTrue();
         }
         for (var i = 0; i < 1_000; i++) {
-            assertFalse(index.contains("absent-" + i));
+            assertThat(index.contains("absent-" + i)).isFalse();
         }
     }
 }

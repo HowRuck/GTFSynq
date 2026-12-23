@@ -1,9 +1,6 @@
 package org.example.gtfsynq.store.service;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -78,10 +75,9 @@ class GtfsTripUpdateSinkTest {
         sink.accept("good-feed", entity(2));
         sink.flushNow();
 
-        assertEquals(
-                Set.of("trip-2"),
-                repository.written,
-                "the valid update must be written even though the update before it was rejected");
+        assertThat(repository.written)
+                .as("the valid update must be written even though the update before it was rejected")
+                .isEqualTo(Set.of("trip-2"));
     }
 
     @Test
@@ -89,11 +85,15 @@ class GtfsTripUpdateSinkTest {
         repository.transientFailure = true;
 
         sink.accept("good-feed", entity(3));
-        assertThrows(PersistenceException.class, sink::flushNow, "a connection failure is not the update's fault");
+        assertThatThrownBy(sink::flushNow)
+                .as("a connection failure is not the update's fault")
+                .isInstanceOf(PersistenceException.class);
 
         repository.transientFailure = false;
         sink.flushNow();
-        assertEquals(Set.of("trip-3"), repository.written, "the requeued batch is written once the database is back");
+        assertThat(repository.written)
+                .as("the requeued batch is written once the database is back")
+                .isEqualTo(Set.of("trip-3"));
     }
 
     @Test
@@ -106,11 +106,10 @@ class GtfsTripUpdateSinkTest {
         sink.accept("feed", entity(4));
         sink.flushNow();
 
-        assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4"), repository.written);
-        assertEquals(
-                List.of(4, 2, 2),
-                repository.writeAttempts,
-                "the four-update write exceeds its budget, then each two-update half fits a fresh one");
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2", "trip-3", "trip-4"));
+        assertThat(repository.writeAttempts)
+                .as("the four-update write exceeds its budget, then each two-update half fits a fresh one")
+                .isEqualTo(List.of(4, 2, 2));
     }
 
     @Test
@@ -124,11 +123,10 @@ class GtfsTripUpdateSinkTest {
         sink.accept("feed", entity(4));
         sink.flushNow();
 
-        assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4"), repository.written);
-        assertEquals(
-                List.of(4, 2, 2),
-                repository.writeAttempts,
-                "a query cancel reached only through getNextException must still be recognized as a timeout");
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2", "trip-3", "trip-4"));
+        assertThat(repository.writeAttempts)
+                .as("a query cancel reached only through getNextException must still be recognized as a timeout")
+                .isEqualTo(List.of(4, 2, 2));
     }
 
     @Test
@@ -136,14 +134,15 @@ class GtfsTripUpdateSinkTest {
         repository.timeoutTrips.add("trip-5");
 
         sink.accept("feed", entity(5));
-        assertThrows(
-                PersistenceException.class,
-                sink::flushNow,
-                "one update alone over budget cannot be halved, so it is requeued");
+        assertThatThrownBy(sink::flushNow)
+                .as("one update alone over budget cannot be halved, so it is requeued")
+                .isInstanceOf(PersistenceException.class);
 
         repository.timeoutTrips.clear();
         sink.flushNow();
-        assertEquals(Set.of("trip-5"), repository.written, "the requeued update is written once it fits");
+        assertThat(repository.written)
+                .as("the requeued update is written once it fits")
+                .isEqualTo(Set.of("trip-5"));
     }
 
     @Test
@@ -155,18 +154,16 @@ class GtfsTripUpdateSinkTest {
         sink.accept("feed", entity(3));
         sink.flushNow();
 
-        assertEquals(
-                Set.of("trip-1", "trip-3"),
-                repository.written,
-                "the updates around the one that always times out are still written");
-        assertEquals(List.of(3, 1, 2, 1, 1), repository.writeAttempts);
+        assertThat(repository.written)
+                .as("the updates around the one that always times out are still written")
+                .isEqualTo(Set.of("trip-1", "trip-3"));
+        assertThat(repository.writeAttempts).isEqualTo(List.of(3, 1, 2, 1, 1));
 
         repository.timeoutTrips.clear();
         sink.flushNow();
-        assertEquals(
-                Set.of("trip-1", "trip-2", "trip-3"),
-                repository.written,
-                "the requeued update is written on the next flush");
+        assertThat(repository.written)
+                .as("the requeued update is written on the next flush")
+                .isEqualTo(Set.of("trip-1", "trip-2", "trip-3"));
     }
 
     @Test
@@ -178,12 +175,11 @@ class GtfsTripUpdateSinkTest {
         chunked.accept("feed", entity(1, 1, 1_700_000_003L));
         chunked.flushNow();
 
-        assertEquals(
-                List.of(1, 1),
-                repository.descriptorChunks,
-                "both updates of trip-1 must be mapped and written together instead of being split across chunks");
-        assertEquals(List.of(2, 1), repository.stopTimeChunks);
-        assertEquals(Set.of("trip-1", "trip-2"), repository.written);
+        assertThat(repository.descriptorChunks)
+                .as("both updates of trip-1 must be mapped and written together instead of being split across chunks")
+                .isEqualTo(List.of(1, 1));
+        assertThat(repository.stopTimeChunks).isEqualTo(List.of(2, 1));
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2"));
     }
 
     @Test
@@ -195,12 +191,11 @@ class GtfsTripUpdateSinkTest {
         chunked.accept("feed", entity(3, 2));
         chunked.flushNow();
 
-        assertEquals(List.of(1, 1, 1), repository.descriptorChunks);
-        assertEquals(
-                List.of(2, 2, 2),
-                repository.stopTimeChunks,
-                "two stop rows per update exceed a three-row chunk limit once a second update is added");
-        assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+        assertThat(repository.descriptorChunks).isEqualTo(List.of(1, 1, 1));
+        assertThat(repository.stopTimeChunks)
+                .as("two stop rows per update exceed a three-row chunk limit once a second update is added")
+                .isEqualTo(List.of(2, 2, 2));
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2", "trip-3"));
     }
 
     @Test
@@ -212,7 +207,9 @@ class GtfsTripUpdateSinkTest {
         repository.allowWrite = allowWrite;
 
         bounded.accept("feed", entity(1));
-        assertTrue(writeEntered.await(5, TimeUnit.SECONDS), "hitting the update cap starts a background flush");
+        assertThat(writeEntered.await(5, TimeUnit.SECONDS))
+                .as("hitting the update cap starts a background flush")
+                .isTrue();
         bounded.accept("feed", entity(2));
 
         var started = new CountDownLatch(1);
@@ -222,15 +219,17 @@ class GtfsTripUpdateSinkTest {
             bounded.accept("feed", entity(3));
             completed.countDown();
         });
-        assertTrue(started.await(5, TimeUnit.SECONDS));
-        assertFalse(
-                completed.await(200, TimeUnit.MILLISECONDS),
-                "the accepting consumer must wait while the update buffer is at its cap");
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(completed.await(200, TimeUnit.MILLISECONDS))
+                .as("the accepting consumer must wait while the update buffer is at its cap")
+                .isFalse();
 
         allowWrite.countDown();
-        assertTrue(completed.await(5, TimeUnit.SECONDS), "the waiting accept resumes after a flush frees space");
+        assertThat(completed.await(5, TimeUnit.SECONDS))
+                .as("the waiting accept resumes after a flush frees space")
+                .isTrue();
         bounded.flushNow();
-        assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2", "trip-3"));
     }
 
     @Test
@@ -243,7 +242,9 @@ class GtfsTripUpdateSinkTest {
 
         bounded.accept("feed", entity(1));
         bounded.accept("feed", entity(2));
-        assertTrue(writeEntered.await(5, TimeUnit.SECONDS), "hitting the stop-row cap starts a background flush");
+        assertThat(writeEntered.await(5, TimeUnit.SECONDS))
+                .as("hitting the stop-row cap starts a background flush")
+                .isTrue();
 
         bounded.accept("feed", entity(3));
         bounded.accept("feed", entity(4));
@@ -255,15 +256,17 @@ class GtfsTripUpdateSinkTest {
             bounded.accept("feed", entity(5));
             completed.countDown();
         });
-        assertTrue(started.await(5, TimeUnit.SECONDS));
-        assertFalse(
-                completed.await(200, TimeUnit.MILLISECONDS),
-                "the accepting consumer must wait while the stop-row buffer is at its cap");
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(completed.await(200, TimeUnit.MILLISECONDS))
+                .as("the accepting consumer must wait while the stop-row buffer is at its cap")
+                .isFalse();
 
         allowWrite.countDown();
-        assertTrue(completed.await(5, TimeUnit.SECONDS), "the waiting accept resumes after a flush frees space");
+        assertThat(completed.await(5, TimeUnit.SECONDS))
+                .as("the waiting accept resumes after a flush frees space")
+                .isTrue();
         bounded.flushNow();
-        assertEquals(Set.of("trip-1", "trip-2", "trip-3", "trip-4", "trip-5"), repository.written);
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2", "trip-3", "trip-4", "trip-5"));
     }
 
     @Test
@@ -276,7 +279,9 @@ class GtfsTripUpdateSinkTest {
         repository.allowWrite = allowWrite;
 
         bounded.accept("feed", entity(1));
-        assertTrue(writeEntered.await(5, TimeUnit.SECONDS), "hitting the update cap starts a background flush");
+        assertThat(writeEntered.await(5, TimeUnit.SECONDS))
+                .as("hitting the update cap starts a background flush")
+                .isTrue();
         bounded.accept("feed", entity(2));
 
         var completed = new CountDownLatch(1);
@@ -284,26 +289,26 @@ class GtfsTripUpdateSinkTest {
             bounded.accept("feed", entity(3));
             completed.countDown();
         });
-        assertFalse(
-                completed.await(200, TimeUnit.MILLISECONDS),
-                "the accepting consumer waits while the background flush is in flight");
+        assertThat(completed.await(200, TimeUnit.MILLISECONDS))
+                .as("the accepting consumer waits while the background flush is in flight")
+                .isFalse();
 
         allowWrite.countDown();
-        assertTrue(
-                completed.await(10, TimeUnit.SECONDS),
-                "after a failed flush the waiting consumer wakes, requests a retry, and resumes once it succeeds");
+        assertThat(completed.await(10, TimeUnit.SECONDS))
+                .as("after a failed flush the waiting consumer wakes, requests a retry, and resumes once it succeeds")
+                .isTrue();
         bounded.flushNow();
-        assertEquals(Set.of("trip-1", "trip-2", "trip-3"), repository.written);
+        assertThat(repository.written).isEqualTo(Set.of("trip-1", "trip-2", "trip-3"));
     }
 
     @Test
     void countsUpdatesBeforeAndAfterTheDatabaseDedup() {
         sink.accept("feed", entity(1, 3));
 
-        assertEquals(1.0, liveCount(Kind.TRIP_UPDATE, Stage.BEFORE_DB));
-        assertEquals(3.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.BEFORE_DB));
-        assertEquals(1.0, liveCount(Kind.TRIP_UPDATE, Stage.AFTER_DB));
-        assertEquals(3.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.AFTER_DB));
+        assertThat(liveCount(Kind.TRIP_UPDATE, Stage.BEFORE_DB)).isEqualTo(1.0);
+        assertThat(liveCount(Kind.STOP_TIME_UPDATE, Stage.BEFORE_DB)).isEqualTo(3.0);
+        assertThat(liveCount(Kind.TRIP_UPDATE, Stage.AFTER_DB)).isEqualTo(1.0);
+        assertThat(liveCount(Kind.STOP_TIME_UPDATE, Stage.AFTER_DB)).isEqualTo(3.0);
     }
 
     @Test
@@ -327,13 +332,12 @@ class GtfsTripUpdateSinkTest {
 
         droppingSink.accept("feed", entity(1, 2));
 
-        assertEquals(1.0, liveCount(Kind.TRIP_UPDATE, Stage.BEFORE_DB));
-        assertEquals(2.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.BEFORE_DB));
-        assertEquals(
-                0.0,
-                liveCount(Kind.TRIP_UPDATE, Stage.AFTER_DB),
-                "a fully duplicate update is dropped before buffering");
-        assertEquals(0.0, liveCount(Kind.STOP_TIME_UPDATE, Stage.AFTER_DB));
+        assertThat(liveCount(Kind.TRIP_UPDATE, Stage.BEFORE_DB)).isEqualTo(1.0);
+        assertThat(liveCount(Kind.STOP_TIME_UPDATE, Stage.BEFORE_DB)).isEqualTo(2.0);
+        assertThat(liveCount(Kind.TRIP_UPDATE, Stage.AFTER_DB))
+                .as("a fully duplicate update is dropped before buffering")
+                .isEqualTo(0.0);
+        assertThat(liveCount(Kind.STOP_TIME_UPDATE, Stage.AFTER_DB)).isEqualTo(0.0);
     }
 
     private double liveCount(Kind kind, Stage stage) {

@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.viewmodel;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import org.example.gtfsynq.ui.data.TripRow;
 import org.junit.jupiter.api.Test;
@@ -15,7 +13,7 @@ class DetailViewModelTest {
 
     @Test
     void aClosedPaneShowsNoTrip() {
-        assertTrue(new DetailViewModel().selection().isEmpty());
+        assertThat(new DetailViewModel().selection().isEmpty()).isTrue();
     }
 
     @Test
@@ -25,7 +23,7 @@ class DetailViewModelTest {
         model.show(trip(1));
         model.show(trip(2));
 
-        assertEquals(2, model.selection().orElseThrow().tripUpdateId());
+        assertThat(model.selection().orElseThrow().tripUpdateId()).isEqualTo(2);
     }
 
     @Test
@@ -37,8 +35,10 @@ class DetailViewModelTest {
         model.show(trip(2));
         var current = model.beginDetail();
 
-        assertFalse(model.acceptsDetail(stale), "the trip the user left must not repaint the pane");
-        assertTrue(model.acceptsDetail(current));
+        assertThat(model.acceptsDetail(stale))
+                .as("the trip the user left must not repaint the pane")
+                .isFalse();
+        assertThat(model.acceptsDetail(current)).isTrue();
     }
 
     @Test
@@ -49,7 +49,7 @@ class DetailViewModelTest {
         // Opening from a table row takes a lookup token too, so the popup's row is dropped.
         model.beginLookup();
 
-        assertFalse(model.acceptsLookup(lookup));
+        assertThat(model.acceptsLookup(lookup)).isFalse();
     }
 
     @Test
@@ -61,9 +61,11 @@ class DetailViewModelTest {
 
         model.close();
 
-        assertTrue(model.selection().isEmpty());
-        assertFalse(model.acceptsLookup(lookup), "a lookup must not reopen a closed pane");
-        assertFalse(model.acceptsDetail(detail));
+        assertThat(model.selection().isEmpty()).isTrue();
+        assertThat(model.acceptsLookup(lookup))
+                .as("a lookup must not reopen a closed pane")
+                .isFalse();
+        assertThat(model.acceptsDetail(detail)).isFalse();
     }
 
     @Test
@@ -71,13 +73,19 @@ class DetailViewModelTest {
         var model = new DetailViewModel();
         model.show(trip(1));
 
-        assertTrue(model.reportError("VictoriaMetrics is down"));
-        assertFalse(model.reportError("VictoriaMetrics is down"), "a poll must not repeat the notification");
-        assertTrue(model.reportError("deadline exceeded"), "a different failure is news");
+        assertThat(model.reportError("VictoriaMetrics is down")).isTrue();
+        assertThat(model.reportError("VictoriaMetrics is down"))
+                .as("a poll must not repeat the notification")
+                .isFalse();
+        assertThat(model.reportError("deadline exceeded"))
+                .as("a different failure is news")
+                .isTrue();
 
         model.timelineShown();
 
-        assertTrue(model.reportError("VictoriaMetrics is down"), "after a good timeline the old failure is news again");
+        assertThat(model.reportError("VictoriaMetrics is down"))
+                .as("after a good timeline the old failure is news again")
+                .isTrue();
     }
 
     @Test
@@ -88,7 +96,9 @@ class DetailViewModelTest {
 
         model.show(trip(2));
 
-        assertFalse(model.showsTimeline(), "a new trip starts without a timeline");
+        assertThat(model.showsTimeline())
+                .as("a new trip starts without a timeline")
+                .isFalse();
     }
 
     private static TripRow trip(long tripUpdateId) {

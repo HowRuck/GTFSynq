@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.view;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
@@ -27,11 +24,16 @@ class MetricsViewTest {
         try (var ui = new TestUi()) {
             var view = ui.show(new MetricsView(new MetricsClient()));
 
-            assertEquals(cards(view).size(), view.overlays.size(), "one overlay per card");
+            assertThat(view.overlays.size())
+                    .as("one overlay per card")
+                    .isEqualTo(cards(view).size());
             for (var card : cards(view)) {
-                var expand = assertInstanceOf(Button.class, card.getHeaderSuffix());
+                assertThat(card.getHeaderSuffix()).isInstanceOf(Button.class);
+                var expand = (Button) card.getHeaderSuffix();
                 var label = expand.getAriaLabel();
-                assertTrue(label.isPresent() && !label.get().isBlank(), "an icon-only button needs an accessible name");
+                assertThat(label.isPresent() && !label.get().isBlank())
+                        .as("an icon-only button needs an accessible name")
+                        .isTrue();
             }
         }
     }
@@ -42,13 +44,20 @@ class MetricsViewTest {
             var view = ui.show(new MetricsView(new MetricsClient()));
             var card = cards(view).get(0);
 
-            assertInstanceOf(Button.class, card.getHeaderSuffix()).click();
+            assertThat(card.getHeaderSuffix()).isInstanceOf(Button.class);
+            ((Button) card.getHeaderSuffix()).click();
 
             var dialog = view.overlays.get(0);
-            assertTrue(dialog.isOpened(), "the overlay opens on click");
-            assertEquals(card.getTitleAsText(), dialog.getHeaderTitle(), "the overlay is titled like its card");
-            assertTrue(dialog.getChildren().anyMatch(MetricsChart.class::isInstance), "the overlay holds a chart");
-            assertFalse(view.overlays.get(1).isOpened(), "the other panels stay closed");
+            assertThat(dialog.isOpened()).as("the overlay opens on click").isTrue();
+            assertThat(dialog.getHeaderTitle())
+                    .as("the overlay is titled like its card")
+                    .isEqualTo(card.getTitleAsText());
+            assertThat(dialog.getChildren().anyMatch(MetricsChart.class::isInstance))
+                    .as("the overlay holds a chart")
+                    .isTrue();
+            assertThat(view.overlays.get(1).isOpened())
+                    .as("the other panels stay closed")
+                    .isFalse();
         }
     }
 
@@ -56,7 +65,8 @@ class MetricsViewTest {
     void theOverlayHeaderCarriesACloseButton() {
         try (var ui = new TestUi()) {
             var view = ui.show(new MetricsView(new MetricsClient()));
-            assertInstanceOf(Button.class, cards(view).get(0).getHeaderSuffix()).click();
+            assertThat(cards(view).get(0).getHeaderSuffix()).isInstanceOf(Button.class);
+            ((Button) cards(view).get(0).getHeaderSuffix()).click();
 
             var dialog = view.overlays.get(0);
             var close = dialog.getHeader()
@@ -66,11 +76,17 @@ class MetricsViewTest {
                     .findFirst()
                     .flatMap(element -> element.getComponent().map(Button.class::cast))
                     .orElseThrow();
-            assertTrue(close.getAriaLabel().isPresent(), "an icon-only button needs an accessible name");
-            assertEquals(2, dialog.getHeadingLevel(), "the overlay title sits below the view's page title");
+            assertThat(close.getAriaLabel().isPresent())
+                    .as("an icon-only button needs an accessible name")
+                    .isTrue();
+            assertThat(dialog.getHeadingLevel())
+                    .as("the overlay title sits below the view's page title")
+                    .isEqualTo(2);
 
             close.click();
-            assertFalse(dialog.isOpened(), "the close button closes the overlay");
+            assertThat(dialog.isOpened())
+                    .as("the close button closes the overlay")
+                    .isFalse();
         }
     }
 
@@ -86,8 +102,12 @@ class MetricsViewTest {
                     .findFirst()
                     .orElseThrow(() -> new AssertionError("the header offers a range to pick"));
 
-            assertEquals(MetricsViewModel.DEFAULT_RANGE, picker.range(), "and opens on the hour the screen loads");
-            assertFalse(picker.customVisible(), "the two instants of a custom range stay hidden until picked");
+            assertThat(picker.range())
+                    .as("and opens on the hour the screen loads")
+                    .isEqualTo(MetricsViewModel.DEFAULT_RANGE);
+            assertThat(picker.customVisible())
+                    .as("the two instants of a custom range stay hidden until picked")
+                    .isFalse();
         }
     }
 
@@ -109,9 +129,14 @@ class MetricsViewTest {
                     .findFirst()
                     .orElseThrow();
 
-            assertTrue(children.indexOf(stats) < children.indexOf(grid), "the stats row comes before the charts");
-            assertEquals((long) cards(view).size(), stats.getChildren().count(), "one stat card per chart");
-            assertTrue(stats.getChildren().allMatch(MetricStatCard.class::isInstance));
+            assertThat(children.indexOf(stats) < children.indexOf(grid))
+                    .as("the stats row comes before the charts")
+                    .isTrue();
+            assertThat(stats.getChildren().count())
+                    .as("one stat card per chart")
+                    .isEqualTo((long) cards(view).size());
+            assertThat(stats.getChildren().allMatch(MetricStatCard.class::isInstance))
+                    .isTrue();
         }
     }
 
@@ -132,10 +157,13 @@ class MetricsViewTest {
                     .map(Div.class::cast)
                     .filter(div -> div.hasClassName("metrics-funnel-cards"))
                     .toList();
-            assertEquals(2, groups.size(), "one card row per live kind");
+            assertThat(groups.size()).as("one card row per live kind").isEqualTo(2);
             for (var group : groups) {
-                assertEquals(4, group.getChildren().count(), "one card per deduplication stage");
-                assertTrue(group.getChildren().allMatch(MetricStatCard.class::isInstance));
+                assertThat(group.getChildren().count())
+                        .as("one card per deduplication stage")
+                        .isEqualTo(4);
+                assertThat(group.getChildren().allMatch(MetricStatCard.class::isInstance))
+                        .isTrue();
             }
         }
     }

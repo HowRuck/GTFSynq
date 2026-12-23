@@ -1,8 +1,6 @@
 package org.example.gtfsynq.api.grpc;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -26,12 +24,12 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdate("Trip 1", "10", "Central - North")))
                 .getItems(0);
 
-        assertTrue(update.hasTripShortName());
-        assertTrue(update.hasRouteShortName());
-        assertTrue(update.hasRouteLongName());
-        assertEquals("Trip 1", update.getTripShortName());
-        assertEquals("10", update.getRouteShortName());
-        assertEquals("Central - North", update.getRouteLongName());
+        assertThat(update.hasTripShortName()).isTrue();
+        assertThat(update.hasRouteShortName()).isTrue();
+        assertThat(update.hasRouteLongName()).isTrue();
+        assertThat(update.getTripShortName()).isEqualTo("Trip 1");
+        assertThat(update.getRouteShortName()).isEqualTo("10");
+        assertThat(update.getRouteLongName()).isEqualTo("Central - North");
     }
 
     @Test
@@ -39,8 +37,8 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdate(null, "Trip 1", "10", "Central - North", 3)))
                 .getItems(0);
 
-        assertTrue(update.hasRouteType());
-        assertEquals(3, update.getRouteType());
+        assertThat(update.hasRouteType()).isTrue();
+        assertThat(update.getRouteType()).isEqualTo(3);
     }
 
     @Test
@@ -48,12 +46,12 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdateWithPosition(52.52, 13.405, "Central Station")))
                 .getItems(0);
 
-        assertTrue(update.hasLatestStopLat());
-        assertTrue(update.hasLatestStopLon());
-        assertTrue(update.hasLatestStopName());
-        assertEquals(52.52, update.getLatestStopLat());
-        assertEquals(13.405, update.getLatestStopLon());
-        assertEquals("Central Station", update.getLatestStopName());
+        assertThat(update.hasLatestStopLat()).isTrue();
+        assertThat(update.hasLatestStopLon()).isTrue();
+        assertThat(update.hasLatestStopName()).isTrue();
+        assertThat(update.getLatestStopLat()).isEqualTo(52.52);
+        assertThat(update.getLatestStopLon()).isEqualTo(13.405);
+        assertThat(update.getLatestStopName()).isEqualTo("Central Station");
     }
 
     @Test
@@ -61,11 +59,11 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdate(null, null, null)))
                 .getItems(0);
 
-        assertFalse(
-                update.hasLatestStopLat(),
-                "a trip without a static stop has no position, and mapper must not fabricate 0,0");
-        assertFalse(update.hasLatestStopLon());
-        assertFalse(update.hasLatestStopName());
+        assertThat(update.hasLatestStopLat())
+                .as("a trip without a static stop has no position, and mapper must not fabricate 0,0")
+                .isFalse();
+        assertThat(update.hasLatestStopLon()).isFalse();
+        assertThat(update.hasLatestStopName()).isFalse();
     }
 
     @Test
@@ -75,18 +73,18 @@ class GtfsQueryMapperTest {
                         123, 52.52, 13.405, "10", "Trip 1", "route-id", "trip-id", 3, "Central Station", 120, reached)))
                 .getItems(0);
 
-        assertEquals(123, marker.getTripUpdateId());
-        assertEquals(52.52, marker.getLat());
-        assertEquals(13.405, marker.getLon());
-        assertEquals("10", marker.getRouteShortName());
-        assertEquals("Trip 1", marker.getTripShortName());
-        assertEquals("route-id", marker.getRouteId());
-        assertEquals("trip-id", marker.getTripId());
-        assertEquals(3, marker.getRouteType());
-        assertEquals("Central Station", marker.getStopName());
-        assertEquals(120, marker.getDelaySeconds());
-        assertTrue(marker.hasReachedAt());
-        assertEquals(reached.toEpochSecond(), marker.getReachedAt().getSeconds());
+        assertThat(marker.getTripUpdateId()).isEqualTo(123);
+        assertThat(marker.getLat()).isEqualTo(52.52);
+        assertThat(marker.getLon()).isEqualTo(13.405);
+        assertThat(marker.getRouteShortName()).isEqualTo("10");
+        assertThat(marker.getTripShortName()).isEqualTo("Trip 1");
+        assertThat(marker.getRouteId()).isEqualTo("route-id");
+        assertThat(marker.getTripId()).isEqualTo("trip-id");
+        assertThat(marker.getRouteType()).isEqualTo(3);
+        assertThat(marker.getStopName()).isEqualTo("Central Station");
+        assertThat(marker.getDelaySeconds()).isEqualTo(120);
+        assertThat(marker.hasReachedAt()).isTrue();
+        assertThat(marker.getReachedAt().getSeconds()).isEqualTo(reached.toEpochSecond());
     }
 
     @Test
@@ -95,14 +93,14 @@ class GtfsQueryMapperTest {
                         List.of(new TripMarkerDto(0, 52.52, 13.405, null, null, null, null, null, null, null, null)))
                 .getItems(0);
 
-        assertFalse(marker.hasRouteShortName());
-        assertFalse(marker.hasTripShortName());
-        assertFalse(marker.hasRouteId());
-        assertFalse(marker.hasTripId());
-        assertFalse(marker.hasRouteType());
-        assertFalse(marker.hasStopName());
-        assertFalse(marker.hasDelaySeconds());
-        assertFalse(marker.hasReachedAt());
+        assertThat(marker.hasRouteShortName()).isFalse();
+        assertThat(marker.hasTripShortName()).isFalse();
+        assertThat(marker.hasRouteId()).isFalse();
+        assertThat(marker.hasTripId()).isFalse();
+        assertThat(marker.hasRouteType()).isFalse();
+        assertThat(marker.hasStopName()).isFalse();
+        assertThat(marker.hasDelaySeconds()).isFalse();
+        assertThat(marker.hasReachedAt()).isFalse();
     }
 
     @Test
@@ -110,9 +108,9 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdate(null, null, null)))
                 .getItems(0);
 
-        assertFalse(update.hasTripShortName());
-        assertFalse(update.hasRouteShortName());
-        assertFalse(update.hasRouteLongName());
+        assertThat(update.hasTripShortName()).isFalse();
+        assertThat(update.hasRouteShortName()).isFalse();
+        assertThat(update.hasRouteLongName()).isFalse();
     }
 
     @Test
@@ -120,8 +118,8 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.stopTimeUpdatesReply(List.of(stopTimeUpdate("Central Station")))
                 .getItems(0);
 
-        assertTrue(update.hasStopName());
-        assertEquals("Central Station", update.getStopName());
+        assertThat(update.hasStopName()).isTrue();
+        assertThat(update.getStopName()).isEqualTo("Central Station");
     }
 
     @Test
@@ -129,7 +127,7 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.stopTimeUpdatesReply(List.of(stopTimeUpdate(null)))
                 .getItems(0);
 
-        assertFalse(update.hasStopName());
+        assertThat(update.hasStopName()).isFalse();
     }
 
     @Test
@@ -137,8 +135,8 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdate("MTA", "Trip 1", "10", "Central - North")))
                 .getItems(0);
 
-        assertTrue(update.hasAgencyName());
-        assertEquals("MTA", update.getAgencyName());
+        assertThat(update.hasAgencyName()).isTrue();
+        assertThat(update.getAgencyName()).isEqualTo("MTA");
     }
 
     @Test
@@ -146,7 +144,7 @@ class GtfsQueryMapperTest {
         var update = GtfsQueryMapper.tripUpdatesReply(page(tripUpdate(null, null, null, null)))
                 .getItems(0);
 
-        assertFalse(update.hasAgencyName());
+        assertThat(update.hasAgencyName()).isFalse();
     }
 
     @Test
@@ -154,23 +152,23 @@ class GtfsQueryMapperTest {
         var feed = GtfsQueryMapper.staticFeedsReply(staticFeedPage(List.of("MTA", "NJ Transit")))
                 .getItems(0);
 
-        assertEquals(List.of("MTA", "NJ Transit"), feed.getAgencyNamesList());
+        assertThat(feed.getAgencyNamesList()).isEqualTo(List.of("MTA", "NJ Transit"));
     }
 
     @Test
     void leavesAgencyNamesEmptyWhenNoAgencyRowWasLoaded() {
         var feed = GtfsQueryMapper.staticFeedsReply(staticFeedPage(List.of())).getItems(0);
 
-        assertTrue(feed.getAgencyNamesList().isEmpty());
+        assertThat(feed.getAgencyNamesList().isEmpty()).isTrue();
     }
 
     @Test
     void mapsHttpValidatorsOnStaticFeeds() {
         var feed = GtfsQueryMapper.staticFeedsReply(staticFeedPage(List.of())).getItems(0);
 
-        assertEquals("\"storage\"", feed.getObjectEtag());
-        assertEquals("\"source\"", feed.getSourceEtag());
-        assertEquals("Mon, 12 Oct 2026 10:15:00 GMT", feed.getSourceLastModified());
+        assertThat(feed.getObjectEtag()).isEqualTo("\"storage\"");
+        assertThat(feed.getSourceEtag()).isEqualTo("\"source\"");
+        assertThat(feed.getSourceLastModified()).isEqualTo("Mon, 12 Oct 2026 10:15:00 GMT");
     }
 
     @Test
@@ -188,11 +186,11 @@ class GtfsQueryMapperTest {
 
         var reply = GtfsQueryMapper.toReply(overview);
 
-        assertEquals(2, reply.getStaticHealth().getHealthy());
-        assertEquals(1, reply.getStaticHealth().getWarning());
-        assertEquals(4, reply.getRealtimeHealth().getHealthy());
-        assertEquals(2, reply.getRealtimeHealth().getError());
-        assertEquals(0, reply.getRealtimeHealth().getWarning());
+        assertThat(reply.getStaticHealth().getHealthy()).isEqualTo(2);
+        assertThat(reply.getStaticHealth().getWarning()).isEqualTo(1);
+        assertThat(reply.getRealtimeHealth().getHealthy()).isEqualTo(4);
+        assertThat(reply.getRealtimeHealth().getError()).isEqualTo(2);
+        assertThat(reply.getRealtimeHealth().getWarning()).isEqualTo(0);
     }
 
     @Test
@@ -204,8 +202,8 @@ class GtfsQueryMapperTest {
         var none = GtfsQueryMapper.toReply(
                 new OverviewDto(1, 2, 3, 4, 5, 6, null, FeedHealthDto.of(Map.of()), FeedHealthDto.of(Map.of())));
 
-        assertEquals(seen.toEpochSecond(), held.getLastTripUpdateAt().getSeconds());
-        assertFalse(none.hasLastTripUpdateAt());
+        assertThat(held.getLastTripUpdateAt().getSeconds()).isEqualTo(seen.toEpochSecond());
+        assertThat(none.hasLastTripUpdateAt()).isFalse();
     }
 
     @Test
@@ -237,9 +235,9 @@ class GtfsQueryMapperTest {
         var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
                 .getItems(0);
 
-        assertEquals("realtime", item.getKind());
-        assertEquals(PollStatus.POLL_STATUS_NOT_MODIFIED, item.getPollStatus());
-        assertEquals("\"etag\"", item.getSourceEtag());
+        assertThat(item.getKind()).isEqualTo("realtime");
+        assertThat(item.getPollStatus()).isEqualTo(PollStatus.POLL_STATUS_NOT_MODIFIED);
+        assertThat(item.getSourceEtag()).isEqualTo("\"etag\"");
     }
 
     @Test
@@ -277,16 +275,16 @@ class GtfsQueryMapperTest {
         var item = GtfsQueryMapper.staticFeedsReply(new PageResponse<>(List.of(feed), 0, 25, 1, 1))
                 .getItems(0);
 
-        assertEquals(16, item.getValidationViolations());
-        assertEquals(16, item.getValidationSkippedRows());
-        assertEquals(3, item.getValidationWarnings());
-        assertEquals(1, item.getValidationSamplesCount());
+        assertThat(item.getValidationViolations()).isEqualTo(16);
+        assertThat(item.getValidationSkippedRows()).isEqualTo(16);
+        assertThat(item.getValidationWarnings()).isEqualTo(3);
+        assertThat(item.getValidationSamplesCount()).isEqualTo(1);
         var sample = item.getValidationSamples(0);
-        assertEquals("stops.txt", sample.getFile());
-        assertEquals(108003, sample.getLine());
-        assertEquals("stop_lat", sample.getField());
-        assertEquals("gtfs.latitude", sample.getType());
-        assertEquals("ERROR", sample.getSeverity());
+        assertThat(sample.getFile()).isEqualTo("stops.txt");
+        assertThat(sample.getLine()).isEqualTo(108003);
+        assertThat(sample.getField()).isEqualTo("stop_lat");
+        assertThat(sample.getType()).isEqualTo("gtfs.latitude");
+        assertThat(sample.getSeverity()).isEqualTo("ERROR");
     }
 
     @Test
@@ -296,10 +294,12 @@ class GtfsQueryMapperTest {
                         List.of(staticFeedWithIngestion("persisting", started, null, null)), 0, 25, 1, 1))
                 .getItems(0);
 
-        assertEquals(IngestionStage.INGESTION_STAGE_PERSISTING, item.getIngestionStage());
-        assertEquals(started.toEpochSecond(), item.getIngestionStartedAt().getSeconds());
-        assertFalse(item.hasIngestionFinishedAt(), "a run without a finish time is still in progress");
-        assertFalse(item.hasIngestionOutcome());
+        assertThat(item.getIngestionStage()).isEqualTo(IngestionStage.INGESTION_STAGE_PERSISTING);
+        assertThat(item.getIngestionStartedAt().getSeconds()).isEqualTo(started.toEpochSecond());
+        assertThat(item.hasIngestionFinishedAt())
+                .as("a run without a finish time is still in progress")
+                .isFalse();
+        assertThat(item.hasIngestionOutcome()).isFalse();
     }
 
     @Test
@@ -310,9 +310,9 @@ class GtfsQueryMapperTest {
                         List.of(staticFeedWithIngestion("validating", started, finished, "invalid")), 0, 25, 1, 1))
                 .getItems(0);
 
-        assertEquals(IngestionStage.INGESTION_STAGE_VALIDATING, item.getIngestionStage());
-        assertEquals(finished.toEpochSecond(), item.getIngestionFinishedAt().getSeconds());
-        assertEquals("invalid", item.getIngestionOutcome());
+        assertThat(item.getIngestionStage()).isEqualTo(IngestionStage.INGESTION_STAGE_VALIDATING);
+        assertThat(item.getIngestionFinishedAt().getSeconds()).isEqualTo(finished.toEpochSecond());
+        assertThat(item.getIngestionOutcome()).isEqualTo("invalid");
     }
 
     private static StaticFeedDto staticFeedWithIngestion(
@@ -442,8 +442,10 @@ class GtfsQueryMapperTest {
         var scheduled = GtfsQueryMapper.stopTimeUpdatesReply(List.of(stopTimeUpdate("Central Station", false)))
                 .getItems(0);
 
-        assertTrue(live.getRealtime());
-        assertFalse(scheduled.getRealtime(), "rows filled in from the static schedule are not realtime");
+        assertThat(live.getRealtime()).isTrue();
+        assertThat(scheduled.getRealtime())
+                .as("rows filled in from the static schedule are not realtime")
+                .isFalse();
     }
 
     private static StopTimeUpdateDto stopTimeUpdate(String stopName) {
@@ -476,9 +478,9 @@ class GtfsQueryMapperTest {
                         true)))
                 .getItems(0);
 
-        assertTrue(update.hasStopLat());
-        assertTrue(update.hasStopLon());
-        assertEquals(52.52, update.getStopLat());
-        assertEquals(13.405, update.getStopLon());
+        assertThat(update.hasStopLat()).isTrue();
+        assertThat(update.hasStopLon()).isTrue();
+        assertThat(update.getStopLat()).isEqualTo(52.52);
+        assertThat(update.getStopLon()).isEqualTo(13.405);
     }
 }

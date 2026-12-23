@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.view;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
@@ -24,9 +21,15 @@ class LiveUpdatesViewTest {
         withView(view -> {
             view.showTrip(TripRow.stub(7));
 
-            assertTrue(child(view, "trip-detail").isVisible(), "the pane is open before the stop times arrive");
-            assertTrue(child(view, "trip-detail-loading").isVisible(), "the pane shows that data is loading");
-            assertFalse(child(view, "trip-detail-split").isVisible(), "the timeline waits for the stop times");
+            assertThat(child(view, "trip-detail").isVisible())
+                    .as("the pane is open before the stop times arrive")
+                    .isTrue();
+            assertThat(child(view, "trip-detail-loading").isVisible())
+                    .as("the pane shows that data is loading")
+                    .isTrue();
+            assertThat(child(view, "trip-detail-split").isVisible())
+                    .as("the timeline waits for the stop times")
+                    .isFalse();
         });
     }
 
@@ -35,9 +38,15 @@ class LiveUpdatesViewTest {
         withView(view -> {
             view.openTripFromMap(7);
 
-            assertTrue(child(view, "trip-detail").isVisible(), "the marker opens the pane immediately");
-            assertTrue(child(view, "trip-detail-loading").isVisible(), "the pane shows that data is loading");
-            assertFalse(child(view, "trip-detail-split").isVisible(), "the timeline waits for the stop times");
+            assertThat(child(view, "trip-detail").isVisible())
+                    .as("the marker opens the pane immediately")
+                    .isTrue();
+            assertThat(child(view, "trip-detail-loading").isVisible())
+                    .as("the pane shows that data is loading")
+                    .isTrue();
+            assertThat(child(view, "trip-detail-split").isVisible())
+                    .as("the timeline waits for the stop times")
+                    .isFalse();
         });
     }
 
@@ -46,8 +55,10 @@ class LiveUpdatesViewTest {
         withView(view -> {
             view.showTrip(TripRow.stub(7));
 
-            assertSame(child(view, "trip-detail"), overviewSplit(view).getSecondaryComponent());
-            assertFalse(view.detailDialog.isOpened(), "wide viewports keep the split pane, not a dialog");
+            assertThat(overviewSplit(view).getSecondaryComponent()).isSameAs(child(view, "trip-detail"));
+            assertThat(view.detailDialog.isOpened())
+                    .as("wide viewports keep the split pane, not a dialog")
+                    .isFalse();
         });
     }
 
@@ -57,9 +68,14 @@ class LiveUpdatesViewTest {
             view.mobile = true;
             view.showTrip(TripRow.stub(7));
 
-            assertTrue(view.detailDialog.isOpened(), "the pane opens as a modal overlay");
-            assertTrue(view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")));
-            assertNull(overviewSplit(view).getSecondaryComponent(), "the map and table keep the full width");
+            assertThat(view.detailDialog.isOpened())
+                    .as("the pane opens as a modal overlay")
+                    .isTrue();
+            assertThat(view.detailDialog.getChildren().anyMatch(component -> component.hasClassName("trip-detail")))
+                    .isTrue();
+            assertThat(overviewSplit(view).getSecondaryComponent())
+                    .as("the map and table keep the full width")
+                    .isNull();
         });
     }
 

@@ -1,8 +1,6 @@
 package org.example.gtfsynq.ui.component.live;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
@@ -24,14 +22,14 @@ class TripDetailPanelTest {
         var stops =
                 List.of(stopAt("2026-10-30T10:05:00Z"), stopAt("2026-10-30T10:08:00Z"), stopAt("2026-10-30T10:12:00Z"));
 
-        assertEquals(1, TripDetailPanel.currentIndex(stops, NOW));
+        assertThat(TripDetailPanel.currentIndex(stops, NOW)).isEqualTo(1);
     }
 
     @Test
     void hasNoCurrentStopBeforeTheTripStarts() {
         var stops = List.of(stopAt("2026-10-30T10:12:00Z"), stopAt("2026-10-30T10:15:00Z"));
 
-        assertEquals(-1, TripDetailPanel.currentIndex(stops, NOW));
+        assertThat(TripDetailPanel.currentIndex(stops, NOW)).isEqualTo(-1);
     }
 
     private static StopRow stopAt(String instant) {
@@ -48,16 +46,28 @@ class TripDetailPanelTest {
 
             panel.showLoading(trip);
 
-            assertTrue(child(panel, "trip-detail-loading").isVisible(), "the loading indicator fills the pane");
-            assertFalse(child(panel, "trip-detail-split").isVisible(), "the map/timeline split waits for the data");
-            assertFalse(child(panel, "trip-detail-timeline").isVisible(), "the timeline waits for the stop times");
+            assertThat(child(panel, "trip-detail-loading").isVisible())
+                    .as("the loading indicator fills the pane")
+                    .isTrue();
+            assertThat(child(panel, "trip-detail-split").isVisible())
+                    .as("the map/timeline split waits for the data")
+                    .isFalse();
+            assertThat(child(panel, "trip-detail-timeline").isVisible())
+                    .as("the timeline waits for the stop times")
+                    .isFalse();
 
             panel.showTrip(trip, List.of(), NOW);
 
-            assertFalse(child(panel, "trip-detail-loading").isVisible());
-            assertTrue(child(panel, "trip-detail-split").isVisible(), "the map and the timeline share the pane");
-            assertTrue(child(panel, "trip-detail-empty").isVisible(), "a trip without stops says so");
-            assertFalse(child(panel, "trip-detail-timeline").isVisible(), "there is nothing to scroll");
+            assertThat(child(panel, "trip-detail-loading").isVisible()).isFalse();
+            assertThat(child(panel, "trip-detail-split").isVisible())
+                    .as("the map and the timeline share the pane")
+                    .isTrue();
+            assertThat(child(panel, "trip-detail-empty").isVisible())
+                    .as("a trip without stops says so")
+                    .isTrue();
+            assertThat(child(panel, "trip-detail-timeline").isVisible())
+                    .as("there is nothing to scroll")
+                    .isFalse();
         } finally {
             UI.setCurrent(null);
         }
@@ -74,9 +84,13 @@ class TripDetailPanelTest {
 
             panel.showTrip(trip, stops, NOW);
 
-            assertEquals(3, panel.timelineStopCount(), "every stop keeps its own row");
-            assertTrue(child(panel, "trip-detail-timeline").isVisible());
-            assertFalse(child(panel, "trip-detail-empty").isVisible(), "no empty message beside real rows");
+            assertThat(panel.timelineStopCount())
+                    .as("every stop keeps its own row")
+                    .isEqualTo(3);
+            assertThat(child(panel, "trip-detail-timeline").isVisible()).isTrue();
+            assertThat(child(panel, "trip-detail-empty").isVisible())
+                    .as("no empty message beside real rows")
+                    .isFalse();
         } finally {
             UI.setCurrent(null);
         }
@@ -91,9 +105,9 @@ class TripDetailPanelTest {
 
             panel.showTrip(trip, List.of(), NOW);
 
-            assertEquals(0, panel.timelineStopCount());
-            assertFalse(child(panel, "trip-detail-timeline").isVisible());
-            assertTrue(child(panel, "trip-detail-empty").isVisible());
+            assertThat(panel.timelineStopCount()).isEqualTo(0);
+            assertThat(child(panel, "trip-detail-timeline").isVisible()).isFalse();
+            assertThat(child(panel, "trip-detail-empty").isVisible()).isTrue();
         } finally {
             UI.setCurrent(null);
         }

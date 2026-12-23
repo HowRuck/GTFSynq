@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
@@ -36,39 +33,41 @@ class StopRowsTest {
 
         var row = StopRows.of(message);
 
-        assertEquals(3, row.sequence());
-        assertEquals("stop-id", row.stopId());
-        assertEquals("Central Station", row.stopName());
-        assertEquals(Instant.parse("2026-10-30T10:02:00Z"), row.arrival().predicted());
-        assertEquals(Instant.parse("2026-10-30T10:00:00Z"), row.arrival().scheduled());
-        assertEquals(120, row.arrival().delay());
-        assertEquals(Instant.parse("2026-10-30T10:03:00Z"), row.departure().predicted());
-        assertEquals(180, row.departure().delay());
-        assertTrue(row.realtime());
-        assertTrue(row.skipped(), "the feed's SKIPPED is the row's own flag");
-        assertEquals(52.5, row.latitude());
-        assertEquals(13.4, row.longitude());
-        assertTrue(row.hasPosition());
+        assertThat(row.sequence()).isEqualTo(3);
+        assertThat(row.stopId()).isEqualTo("stop-id");
+        assertThat(row.stopName()).isEqualTo("Central Station");
+        assertThat(row.arrival().predicted()).isEqualTo(Instant.parse("2026-10-30T10:02:00Z"));
+        assertThat(row.arrival().scheduled()).isEqualTo(Instant.parse("2026-10-30T10:00:00Z"));
+        assertThat(row.arrival().delay()).isEqualTo(120);
+        assertThat(row.departure().predicted()).isEqualTo(Instant.parse("2026-10-30T10:03:00Z"));
+        assertThat(row.departure().delay()).isEqualTo(180);
+        assertThat(row.realtime()).isTrue();
+        assertThat(row.skipped()).as("the feed's SKIPPED is the row's own flag").isTrue();
+        assertThat(row.latitude()).isEqualTo(52.5);
+        assertThat(row.longitude()).isEqualTo(13.4);
+        assertThat(row.hasPosition()).isTrue();
     }
 
     @Test
     void mapsAnEmptyMessageToAbsentValues() {
         var row = StopRows.of(StopTimeUpdate.getDefaultInstance());
 
-        assertEquals(0, row.sequence());
-        assertNull(row.stopId());
-        assertNull(row.stopName());
-        assertNull(row.id(), "a row without either id names no stop");
-        assertNull(row.arrival().predicted());
-        assertNull(row.arrival().delay(), "an unset delay is not on time");
-        assertNull(row.departure().scheduled());
-        assertNull(row.delay());
-        assertNull(row.bestTime());
-        assertFalse(row.realtime());
-        assertFalse(row.skipped());
-        assertNull(row.latitude());
-        assertNull(row.longitude());
-        assertFalse(row.hasPosition(), "an absent coordinate is not zero degrees");
+        assertThat(row.sequence()).isEqualTo(0);
+        assertThat(row.stopId()).isNull();
+        assertThat(row.stopName()).isNull();
+        assertThat(row.id()).as("a row without either id names no stop").isNull();
+        assertThat(row.arrival().predicted()).isNull();
+        assertThat(row.arrival().delay()).as("an unset delay is not on time").isNull();
+        assertThat(row.departure().scheduled()).isNull();
+        assertThat(row.delay()).isNull();
+        assertThat(row.bestTime()).isNull();
+        assertThat(row.realtime()).isFalse();
+        assertThat(row.skipped()).isFalse();
+        assertThat(row.latitude()).isNull();
+        assertThat(row.longitude()).isNull();
+        assertThat(row.hasPosition())
+                .as("an absent coordinate is not zero degrees")
+                .isFalse();
     }
 
     @Test
@@ -77,8 +76,10 @@ class StopRowsTest {
                 .setScheduledArrivalTime(Timestamp.getDefaultInstance())
                 .build());
 
-        assertNull(row.arrival().scheduled(), "1970-01-01 is a protobuf default, not a schedule");
-        assertNull(row.bestTime());
+        assertThat(row.arrival().scheduled())
+                .as("1970-01-01 is a protobuf default, not a schedule")
+                .isNull();
+        assertThat(row.bestTime()).isNull();
     }
 
     @Test
@@ -86,7 +87,9 @@ class StopRowsTest {
         var row = StopRows.of(
                 StopTimeUpdate.newBuilder().setAssignedStopId("assigned-id").build());
 
-        assertEquals("assigned-id", row.id(), "an added stop is named by the id the feed gave it");
+        assertThat(row.id())
+                .as("an added stop is named by the id the feed gave it")
+                .isEqualTo("assigned-id");
     }
 
     private static Timestamp at(String instant) {

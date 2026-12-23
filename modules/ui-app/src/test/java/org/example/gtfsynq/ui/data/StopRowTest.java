@@ -1,9 +1,6 @@
 package org.example.gtfsynq.ui.data;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import org.example.gtfsynq.ui.data.StopRow.StopEvent;
@@ -19,7 +16,9 @@ class StopRowTest {
     void usesTheScheduledTimeShiftedByADelayOnlyPrediction() {
         var stop = stop(new StopEvent(null, SCHEDULED, 600));
 
-        assertEquals(SCHEDULED.plusSeconds(600), stop.bestTime(), "a feed that only sends a delay still orders stops");
+        assertThat(stop.bestTime())
+                .as("a feed that only sends a delay still orders stops")
+                .isEqualTo(SCHEDULED.plusSeconds(600));
     }
 
     @Test
@@ -27,7 +26,7 @@ class StopRowTest {
         var live = Instant.parse("2026-10-30T10:02:00Z");
         var stop = stop(new StopEvent(live, SCHEDULED, 600));
 
-        assertEquals(live, stop.bestTime());
+        assertThat(stop.bestTime()).isEqualTo(live);
     }
 
     @Test
@@ -46,7 +45,9 @@ class StopRowTest {
                 null,
                 null);
 
-        assertEquals(departure, stop.bestTime(), "a departure prediction counts when the arrival has none");
+        assertThat(stop.bestTime())
+                .as("a departure prediction counts when the arrival has none")
+                .isEqualTo(departure);
     }
 
     @Test
@@ -63,16 +64,17 @@ class StopRowTest {
                 null,
                 null);
 
-        assertNull(stop.bestTime(), "a stop the feed never timed has no position in the trip");
+        assertThat(stop.bestTime())
+                .as("a stop the feed never timed has no position in the trip")
+                .isNull();
     }
 
     @Test
     void namesTheStopByItsScheduleIdAndFallsBackToTheAssignedOne() {
-        assertEquals(
-                "scheduled-id",
-                new StopRow(1, "scheduled-id", "assigned-id", null, NONE, NONE, true, false, null, null).id());
-        assertEquals(
-                "assigned-id", new StopRow(1, null, "assigned-id", null, NONE, NONE, true, false, null, null).id());
+        assertThat(new StopRow(1, "scheduled-id", "assigned-id", null, NONE, NONE, true, false, null, null).id())
+                .isEqualTo("scheduled-id");
+        assertThat(new StopRow(1, null, "assigned-id", null, NONE, NONE, true, false, null, null).id())
+                .isEqualTo("assigned-id");
     }
 
     @Test
@@ -91,17 +93,19 @@ class StopRowTest {
         var departureOnly =
                 new StopRow(1, "A", null, null, NONE, new StopEvent(null, SCHEDULED, 120), true, false, null, null);
 
-        assertEquals(60, both.delay());
-        assertEquals(120, departureOnly.delay());
-        assertNull(new StopRow(1, "A", null, null, NONE, NONE, true, false, null, null).delay());
+        assertThat(both.delay()).isEqualTo(60);
+        assertThat(departureOnly.delay()).isEqualTo(120);
+        assertThat(new StopRow(1, "A", null, null, NONE, NONE, true, false, null, null).delay())
+                .isNull();
     }
 
     @Test
     void placesTheStopOnTheMapOnlyWithBothCoordinates() {
-        assertTrue(new StopRow(1, "A", null, null, NONE, NONE, true, false, 52.5, 13.4).hasPosition());
-        assertFalse(
-                new StopRow(1, "A", null, null, NONE, NONE, true, false, 52.5, null).hasPosition(),
-                "a latitude alone cannot be drawn");
+        assertThat(new StopRow(1, "A", null, null, NONE, NONE, true, false, 52.5, 13.4).hasPosition())
+                .isTrue();
+        assertThat(new StopRow(1, "A", null, null, NONE, NONE, true, false, 52.5, null).hasPosition())
+                .as("a latitude alone cannot be drawn")
+                .isFalse();
     }
 
     private static final StopEvent NONE = new StopEvent(null, null, null);

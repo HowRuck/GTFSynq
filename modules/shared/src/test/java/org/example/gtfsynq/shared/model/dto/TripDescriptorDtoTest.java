@@ -1,7 +1,6 @@
 package org.example.gtfsynq.shared.model.dto;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.assertj.core.api.Assertions.*;
 
 import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
 import java.time.Instant;
@@ -27,7 +26,9 @@ class TripDescriptorDtoTest {
         var first = TripDescriptorDto.fromEntity(trip, FEED, "entity-1", FEED_TS);
         var second = TripDescriptorDto.fromEntity(trip, FEED, "entity-2", FEED_TS);
 
-        assertEquals(first.id(), second.id(), "a renumbered entity id must not create a new trip key");
+        assertThat(second.id())
+                .as("a renumbered entity id must not create a new trip key")
+                .isEqualTo(first.id());
     }
 
     @Test
@@ -45,7 +46,9 @@ class TripDescriptorDtoTest {
                 .setStartTime("08:05:00")
                 .build());
 
-        assertEquals(first.id(), second.id(), "only trip_id and start_date define the trip identity");
+        assertThat(second.id())
+                .as("only trip_id and start_date define the trip identity")
+                .isEqualTo(first.id());
     }
 
     @Test
@@ -64,9 +67,9 @@ class TripDescriptorDtoTest {
                 .build());
         var noDate = descriptor(TripDescriptor.newBuilder().setTripId("trip-1").build());
 
-        assertNotEquals(base.id(), otherTrip.id());
-        assertNotEquals(base.id(), otherDate.id());
-        assertNotEquals(base.id(), noDate.id());
+        assertThat(otherTrip.id()).isNotEqualTo(base.id());
+        assertThat(otherDate.id()).isNotEqualTo(base.id());
+        assertThat(noDate.id()).isNotEqualTo(base.id());
     }
 
     @Test
@@ -93,8 +96,10 @@ class TripDescriptorDtoTest {
         var otherEntity = TripDescriptorDto.fromEntity(
                 TripDescriptor.newBuilder().setRouteId("31M1").build(), "helsinki-hsl", "7990512197997433", FEED_TS);
 
-        assertEquals(first.id(), sameEntity.id(), "without trip_id the entity id alone is the stable key");
-        assertNotEquals(first.id(), otherEntity.id());
+        assertThat(sameEntity.id())
+                .as("without trip_id the entity id alone is the stable key")
+                .isEqualTo(first.id());
+        assertThat(otherEntity.id()).isNotEqualTo(first.id());
     }
 
     @Test
@@ -105,15 +110,13 @@ class TripDescriptorDtoTest {
                 .build();
         var entityOnly = TripDescriptor.newBuilder().setRouteId("route-1").build();
 
-        assertNotEquals(
-                TripDescriptorDto.fromEntity(trip, "feed-a", "entity-1", FEED_TS)
-                        .id(),
-                TripDescriptorDto.fromEntity(trip, "feed-b", "entity-1", FEED_TS)
+        assertThat(TripDescriptorDto.fromEntity(trip, "feed-b", "entity-1", FEED_TS)
+                        .id())
+                .isNotEqualTo(TripDescriptorDto.fromEntity(trip, "feed-a", "entity-1", FEED_TS)
                         .id());
-        assertNotEquals(
-                TripDescriptorDto.fromEntity(entityOnly, "feed-a", "entity-1", FEED_TS)
-                        .id(),
-                TripDescriptorDto.fromEntity(entityOnly, "feed-b", "entity-1", FEED_TS)
+        assertThat(TripDescriptorDto.fromEntity(entityOnly, "feed-b", "entity-1", FEED_TS)
+                        .id())
+                .isNotEqualTo(TripDescriptorDto.fromEntity(entityOnly, "feed-a", "entity-1", FEED_TS)
                         .id());
     }
 
@@ -124,7 +127,7 @@ class TripDescriptorDtoTest {
         var entity = TripDescriptorDto.fromEntity(
                 TripDescriptor.newBuilder().setRouteId("route-1").build(), FEED, "shared", FEED_TS);
 
-        assertNotEquals(trip.id(), entity.id());
+        assertThat(entity.id()).isNotEqualTo(trip.id());
     }
 
     private static TripDescriptorDto descriptor(TripDescriptor trip) {
