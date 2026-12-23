@@ -151,7 +151,7 @@ class GtfsIngestionServiceTest {
 
         assertEquals(
                 List.of("beta https://b.example/1 "
-                        + new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("secret"))),
+                        + new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"))),
                 async.calls);
     }
 

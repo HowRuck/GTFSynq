@@ -40,7 +40,7 @@ public final class PayloadCodec {
     /// @param json the raw JSON payload
     /// @return base64-encoded gzip data (prefixed with {@code H4sI}), or the original JSON
     public static String encode(String json) {
-        if (json == null || json.length() < COMPRESSION_THRESHOLD) {
+        if (json.length() < COMPRESSION_THRESHOLD) {
             return json;
         }
         try {
@@ -56,6 +56,6 @@ public final class PayloadCodec {
 
     /// Whether an encoded payload is gzip-compressed (detectable by the base64 prefix).
     public static boolean isCompressed(String payload) {
-        return payload != null && payload.startsWith(GZIP_BASE64_PREFIX);
+        return payload.startsWith(GZIP_BASE64_PREFIX);
     }
 }

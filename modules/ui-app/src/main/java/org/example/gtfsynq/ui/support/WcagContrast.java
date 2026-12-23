@@ -3,7 +3,8 @@ package org.example.gtfsynq.ui.support;
 import in.virit.color.RgbColor;
 
 /// WCAG 2.2 contrast math on opaque sRGB colors: relative luminance and contrast ratio, as defined
-/// by https://www.w3.org/TR/WCAG22/#dfn-relative-luminance and #dfn-contrast-ratio.
+/// by {@link https://www.w3.org/TR/WCAG22/#dfn-relative-luminance relative-luminance} and
+/// {@link https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio contrast-ratio}.
 public final class WcagContrast {
 
     /// SC 1.4.3 Contrast (Minimum), level AA, for normal text.

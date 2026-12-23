@@ -171,10 +171,10 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     /// current one, so the console can push map updates without polling.
     ///
     /// The subscription stays open for the stream's lifetime and is closed by the cancel handler,
-    /// not by try-with-resources, so the resource warning is suppressed.
+    /// not by try-with-resources, so the resource warning is suppressed on the variable itself.
     @Override
-    @SuppressWarnings("AutoCloseableResource")
     public void watchTripMarkers(TripMarkersRequest request, StreamObserver<TripMarkersReply> observer) {
+        @SuppressWarnings("AutoCloseableResource")
         AutoCloseable subscription;
         try {
             subscription = markers.watch(observer::onNext);

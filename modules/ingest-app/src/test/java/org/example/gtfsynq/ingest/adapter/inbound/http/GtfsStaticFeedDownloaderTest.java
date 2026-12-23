@@ -239,7 +239,7 @@ class GtfsStaticFeedDownloaderTest {
 
     @Test
     void sendsTheApiKeyAsAHeaderWhenHeaderAuthIsConfigured() throws Exception {
-        var auth = new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.of("secret"));
+        var auth = new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.empty(), Optional.of("secret"));
 
         var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
 
@@ -270,7 +270,7 @@ class GtfsStaticFeedDownloaderTest {
 
     @Test
     void sendsTheApiKeyAsAQueryParameterWhenQueryParameterAuthIsConfigured() throws Exception {
-        var auth = new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("secret"));
+        var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"));
 
         var download = downloader.download("gtfs-test", baseUrl + "/feed", StaticFeedValidators.none(), auth);
 

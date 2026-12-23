@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /// caches the bundle lookup internally.
 ///
 /// One-time calls (column headers, constructor-resolved labels) should keep using
-/// {@link Component#getTranslation(String)} directly — they run once and caching adds nothing.
+/// {@code getTranslation(String)} directly — they run once and caching adds nothing.
 public final class Translations {
 
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
@@ -29,7 +29,7 @@ public final class Translations {
 
     /// Returns the translation for {@code key} in the component's locale, cached after the
     /// first lookup. Use this in per-row renderers and value providers; use
-    /// {@link Component#getTranslation(String)} directly for one-time calls.
+    /// {@code getTranslation(String)} directly for one-time calls.
     ///
     /// Falls back to a direct (uncached) call when no UI is available — during unit tests or
     /// before the component is attached, where caching would pin the wrong locale.

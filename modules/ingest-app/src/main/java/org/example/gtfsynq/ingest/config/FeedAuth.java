@@ -27,12 +27,8 @@ public record FeedAuth(
         Optional<String> queryParamName,
         Optional<String> apiKey) {
 
-    private static final FeedAuth NONE = new FeedAuth(Optional.empty(), Optional.empty(), Optional.empty());
-
-    /// Creates auth whose header carries the bare key, without a scheme.
-    public FeedAuth(Optional<String> headerName, Optional<String> queryParamName, Optional<String> apiKey) {
-        this(headerName, Optional.empty(), queryParamName, apiKey);
-    }
+    private static final FeedAuth NONE =
+            new FeedAuth(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
     public FeedAuth {
         headerName = headerName.filter(name -> !name.isBlank());

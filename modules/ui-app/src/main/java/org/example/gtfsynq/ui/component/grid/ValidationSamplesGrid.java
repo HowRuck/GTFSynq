@@ -67,15 +67,12 @@ public class ValidationSamplesGrid extends ConsoleGrid<ValidationSample> {
     }
 
     private void applyFilters(ListDataProvider<ValidationSample> dataProvider, String type, String severity) {
-        dataProvider.setFilter(sample -> {
-            if (type != null && !type.isBlank() && !type.equals(sample.getType())) {
-                return false;
-            }
-            if (severity != null && !severity.isBlank() && !severity.equals(sample.getSeverity())) {
-                return false;
-            }
-            return true;
-        });
+        dataProvider.setFilter(sample -> matches(type, sample.getType()) && matches(severity, sample.getSeverity()));
+    }
+
+    /// Whether a sample passes one filter: an unset (null or blank) filter matches everything.
+    private static boolean matches(String filter, String value) {
+        return filter == null || filter.isBlank() || filter.equals(value);
     }
 
     private static List<String> distinctTypes(List<ValidationSample> samples) {

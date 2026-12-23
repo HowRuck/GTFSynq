@@ -4,6 +4,7 @@ import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Singleton;
 import java.nio.file.Path;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
@@ -59,16 +60,17 @@ public class GtfsStaticFeedIngestionService {
             metrics.recordEventMetadata(event.getSizeBytes(), event.getIngestedAtEpochSeconds());
             var validation = validationService.stage(event);
             archive = validation.archive();
-            if (run.isPresent() && validation.report() != null) {
-                runs.recordValidation(run.getAsLong(), validation.report());
+            var report = validation.report();
+            if (run.isPresent() && report != null) {
+                runs.recordValidation(run.getAsLong(), report);
             }
             if (!validation.valid()) {
                 outcome = validation.outcome().tag();
                 return;
             }
             run.ifPresent(runId -> runs.advance(runId, Stage.PERSISTING));
-            var persistenceOutcome = persistenceService.persist(
-                    event, archive, validation.report().skippedLines());
+            var persistenceOutcome =
+                    persistenceService.persist(event, archive, report == null ? Map.of() : report.skippedLines());
             outcome = persistenceOutcome.tag();
             log.debug(
                     "Static feed {} ({}) validation {} and persistence {}",

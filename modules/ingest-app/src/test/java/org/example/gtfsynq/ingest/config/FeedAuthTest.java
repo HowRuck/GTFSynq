@@ -26,25 +26,26 @@ class FeedAuthTest {
         // A name without a key.
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.empty()));
+                () -> new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.empty(), Optional.empty()));
         // A key without a name.
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("secret")));
+                () -> new FeedAuth(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("secret")));
         // Both names at once.
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new FeedAuth(Optional.of("X-Api-Key"), Optional.of("key"), Optional.of("secret")));
+                () -> new FeedAuth(
+                        Optional.of("X-Api-Key"), Optional.empty(), Optional.of("key"), Optional.of("secret")));
     }
 
     @Test
     void blankPartsCountAsAbsent() {
-        assertFalse(new FeedAuth(Optional.of(" "), Optional.empty(), Optional.empty()).isPresent());
+        assertFalse(new FeedAuth(Optional.of(" "), Optional.empty(), Optional.empty(), Optional.empty()).isPresent());
     }
 
     @Test
     void appendsTheKeyAsQueryParameter() {
-        var auth = new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("secret"));
+        var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"));
 
         assertEquals(
                 URI.create("https://example.com/feed?key=secret"),
@@ -53,7 +54,7 @@ class FeedAuthTest {
 
     @Test
     void appendsToAnExistingQueryAndKeepsTheFragment() {
-        var auth = new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("secret"));
+        var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("secret"));
 
         assertEquals(
                 URI.create("https://example.com/feed?a=1&key=secret#frag"),
@@ -62,7 +63,7 @@ class FeedAuthTest {
 
     @Test
     void percentEncodesTheKey() {
-        var auth = new FeedAuth(Optional.empty(), Optional.of("key"), Optional.of("s e+c&ret"));
+        var auth = new FeedAuth(Optional.empty(), Optional.empty(), Optional.of("key"), Optional.of("s e+c&ret"));
 
         assertEquals(
                 URI.create("https://example.com/feed?key=s%20e%2Bc%26ret"),
@@ -71,7 +72,7 @@ class FeedAuthTest {
 
     @Test
     void addsTheHeaderAndLeavesTheUriUntouchedWhenHeaderAuthIsConfigured() {
-        var auth = new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.of("secret"));
+        var auth = new FeedAuth(Optional.of("X-Api-Key"), Optional.empty(), Optional.empty(), Optional.of("secret"));
         var uri = URI.create("https://example.com/feed");
         var builder = HttpRequest.newBuilder(uri);
 

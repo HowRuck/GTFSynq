@@ -26,6 +26,9 @@ public class MapCspSources {
 
     private static final String OPENSTREETMAP_ORIGIN = "https://tile.openstreetmap.org";
 
+    // Optional is the MicroProfile Config way to read a property that may be absent: an empty
+    // value in application.yaml counts as absent for a plain String injection.
+    @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
     @ConfigProperty(name = "gtfsynq.ui.map.transport-overlay-url")
     Optional<String> transportOverlayUrl;
 

@@ -65,7 +65,7 @@ class MarkerStream {
     /// bytes per trip in heap; the serialized form costs ~50-80. The MarkerSnapshot is
     /// materialised transiently when delivering to watchers, then released. At 500K trips this
     /// saves ~75-150 MB of heap in the app-wide cache.
-    private volatile @Nullable byte[] latestBytes;
+    private volatile byte @Nullable [] latestBytes;
 
     /// When the latest reply arrived, used as the requestedAt fallback when the reply carries
     /// no computed_at timestamp.
