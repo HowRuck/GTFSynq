@@ -247,6 +247,40 @@ gtfs:
         urls: https://proxy.busone.app/trenitalia/gtfs-rt/trip-updates.pb
         poll-interval-seconds: 60
 
+    # Belgium national (data.gtfs.be, the open mirror of the Belgian GTFS feeds): trip
+    # updates for all Belgian operators. Health-checked 2026-12-23 (HTTP 200, valid GTFS-RT
+    # protobuf v2.0). The static zip is 160 MB - poll daily, not the 300s default. Not
+    # configured yet: rt/belgium/vehiclepositions.pb and rt/belgium/alerts.pb - the store
+    # persists TripUpdate entities only (GtfsTripUpdateSink drops the rest).
+    belgium:
+      static-config:
+        url: https://data.gtfs.be/belgium/gtfs/be-gtfs.zip
+        poll-interval-seconds: 86400
+      realtime-config:
+        urls: https://data.gtfs.be/rt/belgium/tripupdates.pb
+        poll-interval-seconds: 60
+
+    # Luxembourg national (openov.lu, the integrated feed referenced on data.public.lu):
+    # trip updates covering mobilité.lu buses and CFL. Health-checked 2026-12-23 (HTTP 200,
+    # valid protobuf). Plain HTTP on purpose - that is where the feed lives. Not configured
+    # yet: /gtfs-rt/tripUpdatesSTIF.pb (rail) - TripUpdates only, the store drops the rest.
+    luxembourg:
+      static-config:
+        url: http://openov.lu/data/gtfs/gtfs-openov-lu.zip
+        poll-interval-seconds: 86400
+      realtime-config:
+        urls: http://openov.lu/gtfs-rt/tripUpdates.pb
+        poll-interval-seconds: 60
+
+    # Croatia - Zagreb ZET (tram + bus). Health-checked 2026-12-23 (HTTP 200, valid protobuf).
+    zet-zagreb:
+      static-config:
+        url: https://zet.hr/gtfs-scheduled/latest
+        poll-interval-seconds: 86400
+      realtime-config:
+        urls: https://zet.hr/gtfs-rt-protobuf
+        poll-interval-seconds: 60
+
     # French urban, regional and European long-distance feeds published on transport.data.gouv.fr,
     # the national access point. All health-checked 2026-12-20: HTTP 200, valid GTFS-RT protobuf,
     # and a paired static GTFS zip in the same dataset. Feeds under proxy.transport.data.gouv.fr
