@@ -133,6 +133,12 @@ vaadin:
     # attach to an app started from a terminal. Dev mode only.
     dev-mcp:
       enabled: true
+    # Redeclare changed classes in-place via JVM instrumentation instead of a
+    # full restart when the change is compatible (method body edits, constant
+    # changes). Structural changes (new methods, fields, annotations) still
+    # trigger a full restart. Browser refresh is still manual for Java changes.
+    live-reload:
+      instrumentation: true
     otel:
       sdk:
         disabled: true
