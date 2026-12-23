@@ -226,10 +226,10 @@ the umbrella `postgres` reference), then the broader one for context.
 
 ### Dev-mode live reload
 
-`ui-app` deliberately uses Quarkus's own `quarkus.live-reload.instrumentation=true` (in its `%dev`
-profile) rather than HotswapAgent + JetBrains Runtime. HotswapAgent was evaluated and rejected:
-Quarkus dev mode already restarts on class change, and the Vaadin docs require disabling other
-reloading solutions, so the two conflict. Revisit only if in-place redefinition of structural
+All four apps deliberately use Quarkus's own `quarkus.live-reload.instrumentation=true` (in their
+`%dev` profiles) rather than HotswapAgent + JetBrains Runtime. HotswapAgent was evaluated and
+rejected: Quarkus dev mode already restarts on class change, and the Vaadin docs require disabling
+other reloading solutions, so the two conflict. Revisit only if in-place redefinition of structural
 changes (new methods, fields) becomes a frequent pain point.
 
 ### Java edits
