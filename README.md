@@ -11,20 +11,20 @@
 
 <br />
 
-> **🎓 Educational Project**: GTFSynq is an educational project to explore modern Java, Quarkus, time-series databases, and real-time data processing. It's functional, but not all features are implemented yet, and the code may not always follow production-grade patterns or performance optimizations.
+> **🎓 Educational Project**: GTFSynq is an educational project to explore modern Java, Quarkus, time-series databases and realtime data processing. It is functional, but not all features are implemented yet, and the code may not always follow production-grade patterns or performance optimizations.
 
-GTFSynq is a modern Quarkus transit data platform for ingesting, processing, storing, and analyzing **GTFS-RT (General Transit Feed Specification - Real-Time)** feeds and **GTFS CSV** static feed data
+GTFSynq is a modern Quarkus transit data platform for ingesting, processing, storing and analyzing **GTFS-RT (General Transit Feed Specification - Realtime)** feeds and **GTFS CSV** static feed data.
 
 <div align="center">
-  <img src="docs/images/live-updates.webp" alt="GTFSynq console on the Live Trip Updates page: a clustered map of every trip with a reported position, the live trip table below it, and the detail pane with the selected trip's route map above its stop timeline" width="100%" />
-  <p><em>The Live Trip Updates page: every trip with a reported position on the overview map, the live table below it, and the selected trip's map and stop timeline in the detail pane</em></p>
+  <img src="docs/images/live-updates.webp" alt="GTFSynq console on the Live Trip Updates page: a clustered map of every trip with a reported position, the live trip table below it and the detail pane with the selected trip's route map above its stop timeline" width="100%" />
+  <p><em>The Live Trip Updates page: every trip with a reported position on the overview map, the live table below it and the selected trip's map and stop timeline in the detail pane</em></p>
 </div>
 
-It is built with **Gradle**, runs on **Java 25**, and is designed to work with **Kafka** and **TimescaleDB** for real-time transit data processing and time-series storage
+It is built with **Gradle**, runs on **Java 25**, and is designed to work with **Kafka** and **TimescaleDB** for realtime transit data processing and time-series storage.
 
 ## Features
 
-- **Real-time processing**: Ingest and process GTFS-RT feeds with low latency
+- **Realtime processing**: Ingest and process GTFS-RT feeds with low latency
 - **Static feed ingestion**: Download GTFS static (CSV) archives, store them in S3-compatible object storage, and publish an ingestion event for validation
 - **Authenticated feeds**: Per-source API keys sent as a header or query parameter (e.g. Trafiklab GTFS Sweden); the key is added to the request only, never to the configured URL, so it stays out of logs and published feed metadata
 - **Agency-filtered static loads**: an optional per-feed agency allowlist (`gtfsynq.static.persistence.agency-allowlist`) loads only the configured operators' rows from a national static archive, following the agency → routes → trips → stop_times reference chain
@@ -43,7 +43,7 @@ It is built with **Gradle**, runs on **Java 25**, and is designed to work with *
 |---|---|---|
 | Backend | Quarkus 4.0 (beta) | Application framework for the backend apps |
 | Console | Vaadin Flow 25.4 + Quarkus 4.0 (beta) | Server-side web console (shares the Quarkus platform and BOM with the other apps) |
-| Build tool | Gradle | Build, test, and packaging |
+| Build tool | Gradle | Build, test and packaging |
 | Language | Java 25 | Application language |
 | Streaming | Apache Kafka | Event streaming and transport |
 | Database | TimescaleDB | Time-series PostgreSQL storage |
@@ -130,7 +130,7 @@ Point it at a different backend with `GTFS_API_GRPC_HOST` and
 The repository includes a Docker Compose setup that starts:
 
 - `api-app` (port 8080, REST and gRPC)
-- `ui-app` (port 8083) — Vaadin console; reaches `api-app` over gRPC
+- `ui-app` (port 8083) - Vaadin console; reaches `api-app` over gRPC
 - `ingest-app` (port 8081)
 - `store-app` (port 8082)
 - Kafka
@@ -161,7 +161,7 @@ http://localhost:8082 # store-app
 ```
 
 To expose a service to the internet, put a reverse proxy (Pangolin/Newt, Caddy,
-nginx) in front of it or use an SSH tunnel — never republish these ports on
+nginx) in front of it or use an SSH tunnel - never republish these ports on
 `0.0.0.0`. Point that proxy at the console on port 8083; the console keeps all
 data access server-side over gRPC, so the browser only talks to `ui-app`.
 
@@ -198,7 +198,7 @@ maps UI, database, build, Quarkus and frontend work to the matching skill under
 steps that apply on top of that skill.
 
 1. Run an app with `./gradlew :api-app:quarkusDev`.
-2. Make changes in `src/main/java` — Quarkus dev mode reloads them on refresh.
+2. Make changes in `src/main/java` - Quarkus dev mode reloads them on refresh.
 3. Re-run `./gradlew test` and `./gradlew build` as needed.
 
 The apps share one Compose project (`gtfsynq`), so a second app started in dev
@@ -239,12 +239,12 @@ no datasource and never calls the REST API.
 
 `AppShell` also carries `@PWA`, so the console is installable: Vaadin serves a web
 application manifest at `/manifest.webmanifest`, links it from the host page, and
-generates the icon set (16–512 px, apple-touch and iOS Splash images) from
+generates the icon set (16-512 px, apple-touch and iOS Splash images) from
 `modules/ui-app/src/main/resources/META-INF/resources/icons/icon.png`. That PNG is
-the brand mark of `src/main/frontend/icons/favicon.svg` — the Kanso-blue squircle
-with the white bus — rendered at 1024 px on an opaque background, so the OS masks
+the brand mark of `src/main/frontend/icons/favicon.svg` - the Kanso-blue squircle
+with the white bus - rendered at 1024 px on an opaque background, so the OS masks
 it cleanly and the iOS Splash gets a blue, not transparent, backdrop; the same
-render supplies the 16–64 px `favicon.ico`. Manifest strings are annotation
+render supplies the 16-64 px `favicon.ico`. Manifest strings are annotation
 constants and cannot be translated, which is why they are the product name and
 the site's one-line description rather than translation keys.
 
@@ -262,7 +262,7 @@ the site's one-line description rather than translation keys.
 | Trips | `/trips` | Trips with their route, service and direction |
 | Live Updates | `/live` | Current trip updates with the agency of each trip's route; select a trip to open its stop timeline and route map beside the table, plus a map of every live trip |
 
-Behaviour shared by the tables:
+Behavior shared by the tables:
 
 - Rows load lazily as you scroll; the backend returns one page at a time, so the
   console never holds a whole table in memory.
@@ -280,28 +280,28 @@ Behaviour shared by the tables:
   plots one marker per live trip at the most advanced stop the trip has actually
   reached (a stop whose predicted time is not in the future), independently of the
   table's filters and paging: the API computes one unpaged `TripMarkersReply` in the
-  background every `gtfsynq.api.markers.refresh-interval` (30 s) and serves it from
+  background every `gtfsynq.api.markers.refresh-interval` (30s) and serves it from
   memory to both streaming watchers and unary readers, so neither ever waits for the
   query; a failed refresh keeps the previous snapshot, and only a cold start waits
   once. The console keeps one stream per ui-app instance and reconnects with bounded
   backoff (`gtfsynq.ui.map.stream-retry`) if it drops. A trip is
   removed once it has reached its final static stop and that stop's predicted (or
-  planned) time is older than `gtfsynq.api.markers.ended-grace` (5 min), rather than
+  planned) time is older than `gtfsynq.api.markers.ended-grace` (5m), rather than
   staying on the map until the hot row is pruned an hour later. Which stop counts as
   reached is resolved by `store-app` as it writes each flush, into `rt_trip_latest_stop`,
   so the marker query is a join rather than a per-trip subquery: deriving it at read time
-  measured ~20 s against 3M hot trips, past the API's 15 s `statement_timeout`. Because
+  measured ~20s against 3M hot trips, past the API's 15s `statement_timeout`. Because
   deduplication drops unchanged updates before they reach the database, that row also stores the
   event time of the trip's next stop; a `store-app` job rebuilds the rows whose next stop time has
-  passed every `gtfsynq.markers.advance-interval` (10 s, up to
+  passed every `gtfsynq.markers.advance-interval` (10s, up to
   `gtfsynq.markers.advance-batch-size` rows), so markers advance with the clock even while a feed
   republishes a stable prediction. It clusters
   markers client-side and falls back to raster tiles when the vector basemap is
-  unreachable. Each marker's delay-coloured dot carries a small white glyph for
-  the trip's GTFS route type (bus, tram, rail, subway, ferry, and the other base
+  unreachable. Each marker's delay-colored dot carries a small white glyph for
+  the trip's GTFS route type (bus, tram, rail, subway, ferry and the other base
   modes; extended route types map to the closest base mode). Marker loads are
   bounded twice:
-  the call has its own deadline (`gtfsynq.ui.map.deadline-seconds`, 10 s) and the view
+  the call has its own deadline (`gtfsynq.ui.map.deadline-seconds`, 10s) and the view
   releases its loading state if no reply arrives within it, so one slow refresh cannot
   leave the map spinning or block the next poll. Marker snapshots travel as compact
   `[lat, lon, label, detail, delay, reachedMinutesAgo, tripUpdateId, routeType]`
@@ -323,10 +323,10 @@ Behaviour shared by the tables:
   stops and a pin on the current stop, followed by a scrollable timeline of every
   stop; a second draggable splitter divides those two, so the route can be made taller
   at the cost of the stop list and the other way round. Reached stops are green, the current stop carries a pin and a badge, upcoming
-  stops are muted, skipped stops are marked, and schedule-filled stops are labelled
+  stops are muted, skipped stops are marked, and schedule-filled stops are labeled
   as such. Stop times and delays come from the merged static/live stop list, loaded
   off the UI thread so the session lock is never held while the backend answers.
-  A centred progress indicator fills the pane until the stop list arrives, keeping
+  A centered progress indicator fills the pane until the stop list arrives, keeping
   the selected trip's header visible instead of showing an empty sidebar.
 - gRPC failures appear as notifications instead of breaking the view. The API
   host and port come from `GTFS_API_GRPC_HOST` / `GTFS_API_GRPC_PORT`.
@@ -423,7 +423,7 @@ The Vaadin Flow web console (see [Web Console](#web-console)):
   table's paging, so the overview stays complete while the table stays lazy
 - English, German and French translations via Vaadin I18N, Aura theme with the
   Inter font and the Kanso palette (pearl for light, ink for dark, blue accent)
-- no database access and no REST calls — it is a pure gRPC client of `api-app`
+- no database access and no REST calls - it is a pure gRPC client of `api-app`
 
 ## Runtime Flow
 
@@ -595,23 +595,6 @@ acquisition, advisory-lock wait, revision lookup, clearing, commit and rollback.
 and the active `in_flight` long-task timer. The `GTFSynq Domain` Grafana dashboard includes panels
 for these signals. The `unchanged` outcome keeps a redelivery visibly distinct from a real replacement.
 
-| Property | Default | Purpose |
-|---|---|---|
-| `gtfsynq.static.persistence.enabled` | `true` | Master switch for the write stage; when false, a validated archive is dropped and the stored revision stays |
-| `gtfsynq.static.persistence.batch-size` | `5000` | Rows per reader callback and JDBC batch |
-
-Storage is configured under `gtfsynq.storage.s3` in both apps - `ingest-app` writes archives
-to it, `store-app` reads them back - so one set of deployment values serves both:
-
-| Property | Default | Purpose |
-|---|---|---|
-| `enabled` | `true` | Master switch; when false, `ingest-app` polls and uploads nothing and `store-app` acknowledges static events without fetching |
-| `endpoint` | `http://localhost:9000` | Endpoint of the S3-compatible service; leave empty for AWS S3 |
-| `region` | `us-east-1` | Region requests are signed for |
-| `bucket` | `gtfsynq-static` | Bucket holding the archives; created on first upload when missing, and only used as a fallback on the read path, which prefers the bucket named by the event |
-| `access-key` / `secret-key` | empty | Static credentials; when empty the AWS default credentials chain is used |
-| `path-style-access` | `true` | Address buckets as `endpoint/bucket`, as local S3 services require (`quarkus.s3.path-style-access`) |
-
 ## Realtime Trip Update Ingestion
 
 The realtime path is independent of the static one: a source may configure either side, and a
@@ -650,7 +633,7 @@ realtime feed is never blocked by a static revision that is missing or late.
    append-only history (`rt_stop_time_updates_ht`) and the current-state tables
    (`rt_trip_updates_hot`, `rt_stop_time_updates_hot`) and the derived latest-reached-stop row per
    trip (`rt_trip_latest_stop`, including its next-stop cursor) on one pooled connection. A job
-   runs every `gtfsynq.markers.advance-interval` (10 s) and rebuilds the rows whose next stop time
+   runs every `gtfsynq.markers.advance-interval` (10s) and rebuilds the rows whose next stop time
    has passed, so a marker advances when its next stop comes due even though deduplication dropped
    the unchanged feed update; it advances at most `gtfsynq.markers.advance-batch-size` (5,000) rows
    per run. Hot rows are
@@ -724,21 +707,7 @@ longer derives anything: the live table, the map markers and the trip detail rea
 Rows written before the columns existed stay `NULL` and show no delay until they age out of the hot
 tables; history aggregates are only valid from the migration's deploy time onward.
 
-| Property | Default | Purpose |
-|---|---|---|
-| `gtfsynq.sink.enabled` | `true` | Master switch for buffered trip-update persistence |
-| `gtfsynq.sink.flush-interval` | `10s` | How often the buffer is drained and written |
-| `gtfsynq.sink.max-buffer-size` | `20000` | Buffered updates that trigger an early flush and hard-cap the buffer |
-| `gtfsynq.sink.max-buffer-stop-rows` | `200000` | Buffered stop-time rows that trigger an early flush and hard-cap the buffer |
-| `gtfsynq.sink.flush-chunk-max-updates` | `2000` | Updates mapped and written per chunk of a flush |
-| `gtfsynq.sink.flush-chunk-max-stop-rows` | `100000` | Stop-time rows mapped and written per chunk of a flush |
-| `gtfsynq.sink.write-timeout` | `120s` | Wall-clock bound on one sink write, covering its query and socket timeouts |
-| `gtfsynq.markers.advance-interval` | `10s` | How often the latest-stop cursor advancer runs |
-| `gtfsynq.markers.advance-batch-size` | `5000` | Due latest-stop rows rebuilt per advancer run |
-| `gtfsynq.retention.hours` | `1h` | Age after which a hot row is pruned |
-| `gtfsynq.retention.rate` | `15m` | How often the pruning job runs |
-
-These properties cover the hot tables only. History retention is a TimescaleDB policy rather than
+History retention is a TimescaleDB policy rather than
 an application setting: chunks of `rt_stop_time_updates_ht` are dropped once they are 30 days old,
 as of the `V20261209_01__history_retention.sql` migration.
 
@@ -748,30 +717,9 @@ Runtime configuration lives in each app's
 `modules/<app>/src/main/resources/application.yaml` and is overridden by
 environment variables (Quarkus maps `gtfsynq.storage.s3.bucket` to
 `GTFSYNQ_STORAGE_S3_BUCKET`, `kafka.bootstrap.servers` to
-`KAFKA_BOOTSTRAP_SERVERS`, and so on).
-
-Important defaults:
-
-- Kafka bootstrap server: `localhost:9092`
-- PostgreSQL / TimescaleDB: `localhost:5432`, database `gtfsynq`
-- S3-compatible object storage: `http://localhost:9000`, bucket `gtfsynq-static`; dev mode's
-  Compose gateway uses `http://localhost:9010` because port 9000 is commonly taken by local
-  services such as the Lemonade server
-- Static persistence: enabled, batch size `5000` rows
-- Realtime polling: per-source `poll-interval-seconds` (default `30s`), one programmatic scheduler job per feed URL; static polling: per-source `static-config.poll-interval-seconds` (default `300s`), processed sequentially one download at a time (due-check tick `30s`)
-- Buffered sink flush interval: `10s`; marker cursor advance every `10s` (batch `5000`); hot data
-  retention `1h`
-- Management endpoints: `/q/health` (the apps never start Dev
-  Services containers; external infrastructure comes from Compose)
-- Console backend: `GTFS_API_GRPC_HOST` (default `localhost`) and
-  `GTFS_API_GRPC_PORT` (default `8080`, the api-app HTTP port)
-- Live-map transport overlay: disabled by default. Set
-  `GTFS_MAP_TRANSPORT_OVERLAY_URL` to a Thunderforest Transport raster template
-  (API key required) and optionally `GTFS_MAP_TRANSPORT_OVERLAY_OPACITY`
-  (default `0.55`). The tiles are attributed to OpenStreetMap contributors and
-  Thunderforest; their usage terms apply.
-
-When running through Docker Compose, these values are overridden with container hostnames.
+`KAFKA_BOOTSTRAP_SERVERS`, and so on). Compose secrets go in `.env` (see
+[Running the Full Stack with Docker](#running-the-full-stack-with-docker)); when running
+through Docker Compose, the remaining values are overridden with container hostnames.
 
 ## Database Migrations
 
@@ -806,7 +754,7 @@ Migrations are applied automatically on startup
 
 ### Build scans
 
-Every build publishes a [Develocity build scan](https://scans.gradle.com) — a
+Every build publishes a [Develocity build scan](https://scans.gradle.com) - a
 shareable report of what the build did (tasks, tests, timings, cache hits).
 Publishing happens on developer machines and in CI alike; in CI the scan URL is
 also collected into the GitHub Actions job summary by `gradle/actions/setup-gradle`.
@@ -825,7 +773,7 @@ also collected into the GitHub Actions job summary by `gradle/actions/setup-grad
 
 ## Container Image Build
 
-All images are built with the Quarkus Jib extension — no Dockerfile and no
+All images are built with the Quarkus Jib extension - no Dockerfile and no
 Docker daemon needed. Every app, including the Vaadin console, is also compiled
 to a GraalVM native executable (see below):
 
@@ -862,7 +810,7 @@ binary you need GraalVM (or Mandrel) 25 on `PATH`:
 ```
 
 Alternatively let Quarkus run the native build in a container (Docker/Podman
-required, ~8 GB RAM recommended, first build takes 5-15 min per service):
+required, ~8 GB RAM recommended, first build takes 5-15m per service):
 
 ```bash
 ./gradlew :api-app:build -Dquarkus.native.enabled=true \
@@ -907,8 +855,8 @@ OpenTelemetry Collector to dedicated VictoriaMetrics stores:
 
 The apps export telemetry via OpenTelemetry:
 
-- **Metrics** are produced by Micrometer — including the custom `gtfs.*` /
-  `offheap.*` domain meters, JVM extras, Agroal pool and Kafka client metrics — and
+- **Metrics** are produced by Micrometer - including the custom `gtfs.*` /
+  `offheap.*` domain meters, JVM extras, Agroal pool and Kafka client metrics - and
   exported over OTLP by the `quarkus-micrometer-opentelemetry` bridge.
 - **Logs** are exported over OTLP by `quarkus-opentelemetry` (`quarkus.otel.logs.enabled`).
 - **Traces** are on by default and cover the HTTP → Kafka → JDBC path.
@@ -920,8 +868,8 @@ The console has a **Metrics** tab that reads the last hour from VictoriaMetrics
 over its HTTP query API and charts ingest rate, feed validation results, the
 trip update and stop time update rates, Kafka consumer lag and JVM heap usage.
 The navbar also shows aggregate CPU and heap usage for the Java processes plus
-the database connection count, database size, and the TimescaleDB container's
-CPU and memory — all from the same source and refreshed every 30 seconds. It
+the database connection count, database size and the TimescaleDB container's
+CPU and memory - all from the same source and refreshed every 30 seconds. It
 stays hidden when no VictoriaMetrics URL is configured.
 It uses `GTFS_METRICS_URL` (default `http://victoriametrics:8428`;
 `http://localhost:8428` in dev mode); set it to an empty value to disable the
@@ -952,7 +900,7 @@ PODMAN_SOCKET=/run/podman/podman.sock docker compose up -d       # rootful Podma
 GTFSynq is primarily intended for educational and exploratory use. It is a good place to experiment with:
 
 - modern Quarkus development
-- real-time transit feed ingestion
+- realtime transit feed ingestion
 - Kafka streaming
 - Flyway database migrations
 - TimescaleDB time-series modeling
