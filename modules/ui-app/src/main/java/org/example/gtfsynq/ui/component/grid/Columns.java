@@ -36,6 +36,11 @@ public final class Columns {
                 .setKey("feedId")
                 .setSortProperty("feedId")
                 .setSortable(true);
+        grid.addColumn(feed -> UiFormat.country(feed.hasCountry() ? feed.getCountry() : null))
+                .setHeader(grid.getTranslation("column.country"))
+                .setKey("country")
+                .setSortProperty("country")
+                .setSortable(true);
         grid.addColumn(feed ->
                         Translations.of(grid, "feed.kind." + (feed.getKind().isEmpty() ? "static" : feed.getKind())))
                 .setHeader(grid.getTranslation("column.kind"))

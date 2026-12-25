@@ -3,6 +3,7 @@ package org.example.gtfsynq.ingest.service;
 import static org.assertj.core.api.Assertions.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.smallrye.config.SmallRyeConfigBuilder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedRateLimitedExce
 import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
 import org.example.gtfsynq.ingest.config.FeedAuth;
+import org.example.gtfsynq.ingest.config.GtfsProperties;
 import org.example.gtfsynq.ingest.service.metrics.StaticFeedMetrics;
 import org.example.gtfsynq.shared.protocol.FeedKind;
 import org.example.gtfsynq.shared.protocol.PollStatus;
@@ -26,7 +28,7 @@ class GtfsStaticIngestionAsyncServiceTest {
 
     private final List<PollStatus> published = new ArrayList<>();
 
-    private final GtfsFeedPollKafkaProducer pollProducer = new GtfsFeedPollKafkaProducer(null, "polls") {
+    private final GtfsFeedPollKafkaProducer pollProducer = new GtfsFeedPollKafkaProducer(null, "polls", emptyProps()) {
         @Override
         public void publish(
                 FeedKind kind,
@@ -66,6 +68,14 @@ class GtfsStaticIngestionAsyncServiceTest {
                         .count())
                 .as("the limited attempt and the skipped poll are both visible")
                 .isEqualTo(2.0);
+    }
+
+    /// A config mapping with no sources, so the producer's country lookup finds nothing.
+    private static GtfsProperties emptyProps() {
+        return new SmallRyeConfigBuilder()
+                .withMapping(GtfsProperties.class)
+                .build()
+                .getConfigMapping(GtfsProperties.class);
     }
 
     /// Answers every download with a throttle, counting how often the origin was contacted.

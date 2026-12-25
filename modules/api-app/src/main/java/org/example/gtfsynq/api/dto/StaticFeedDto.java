@@ -11,6 +11,9 @@ import java.util.List;
 /// {@code null} (counts) or empty (samples) when the run recorded no validation.
 public record StaticFeedDto(
         String feedId,
+        // ISO 3166-1 alpha-2 code from the ingest app's source config, or null when the feed
+        // is not registered in the feeds table.
+        String country,
         String sha256,
         String bucket,
         String objectKey,

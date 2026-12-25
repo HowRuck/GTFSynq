@@ -45,4 +45,8 @@ message StaticFeedIngested {
   // Upstream HTTP Last-Modified value of the archive, verbatim, when the origin sent one.
   // The ingest app sends it back as If-Modified-Since on the next poll.
   string source_last_modified = 10;
+
+  // Country the feed is from, as an ISO 3166-1 alpha-2 code; unset when the ingest app's
+  // source has none configured.
+  optional string country = 11;
 }

@@ -111,6 +111,9 @@ enum IngestionStage {
 
 message StaticFeed {
   string feed_id = 1;
+  // Country the feed is from, as an ISO 3166-1 alpha-2 code, as configured on the ingest
+  // app's source; absent when the feed is not registered there.
+  optional string country = 24;
   string sha256 = 2;
   string bucket = 3;
   string object_key = 4;

@@ -395,6 +395,7 @@ public class GtfsQueryRepository {
 
     private static final Map<String, String> FEED_SORTS = Map.of(
             "feedId", "feed_id",
+            "country", "country",
             "kind", "kind",
             "pollStatus", "poll_status",
             "size", "size_bytes",
@@ -441,6 +442,7 @@ public class GtfsQueryRepository {
                 size,
                 rs -> new StaticFeedDto(
                         rs.getString("feed_id"),
+                        rs.getString("country"),
                         rs.getString("sha256"),
                         rs.getString("bucket"),
                         rs.getString("object_key"),
@@ -475,13 +477,14 @@ public class GtfsQueryRepository {
         // A feed may describe several agencies, so they are aggregated into one array beside the
         // feed's row instead of widening the page by one row per agency.
         var rows = """
-            SELECT f.feed_id::text, f.sha256, f.bucket, f.object_key, f.source_url,
+            SELECT f.feed_id::text, fr.country, f.sha256, f.bucket, f.object_key, f.source_url,
                    f.object_etag, f.source_etag, f.source_last_modified, f.size_bytes,
                    f.ingested_at, f.loaded_at, a.agency_names,
                    'static' AS kind, p.last_status::text AS poll_status, p.last_polled_at,
                    i.ingestion_stage, i.ingestion_started_at, i.ingestion_finished_at, i.ingestion_outcome,
                    i.validation_violations, i.validation_skipped_rows, i.validation_warnings, i.validation_samples
             FROM static_feeds f
+            LEFT JOIN feeds fr ON fr.feed_id = f.feed_id::text
             LEFT JOIN LATERAL (
                 SELECT last_status, last_polled_at
                 FROM feed_poll_state
@@ -517,12 +520,13 @@ public class GtfsQueryRepository {
         if (includeRealtime || "realtime".equals(kind)) {
             rows += """
                 UNION ALL
-                SELECT r.feed_id, COALESCE(r.sha256, ''), '', '', r.source_url,
+                SELECT r.feed_id, fr.country, COALESCE(r.sha256, ''), '', '', r.source_url,
                        NULL, r.source_etag, r.source_last_modified, r.size_bytes,
                        COALESCE(r.last_changed_at, r.last_polled_at), r.last_polled_at, NULL::text[],
                        'realtime', r.last_status::text, r.last_polled_at,
                        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
                 FROM feed_poll_state r
+                LEFT JOIN feeds fr ON fr.feed_id = r.feed_id
                 WHERE r.kind = 'realtime'
                 """;
         }

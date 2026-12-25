@@ -78,6 +78,7 @@ final class GtfsQueryMapper {
                     .setLoadedAt(timestamp(feed.loadedAt()))
                     .addAllAgencyNames(feed.agencyNames())
                     .setKind(feed.kind());
+            setIfPresent(feed.country(), item::setCountry);
             setIfPresent(feed.sourceUrl(), item::setSourceUrl);
             setIfPresent(feed.objectEtag(), item::setObjectEtag);
             setIfPresent(feed.sourceEtag(), item::setSourceEtag);

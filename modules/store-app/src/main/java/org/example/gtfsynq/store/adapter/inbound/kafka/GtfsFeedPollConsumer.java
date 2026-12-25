@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 import org.example.gtfsynq.shared.protocol.FeedPolled;
 import org.example.gtfsynq.store.adapter.outbound.database.FeedPollStateRepository;
+import org.example.gtfsynq.store.adapter.outbound.database.FeedRegistryRepository;
 
 /// Kafka consumer for poll outcomes of static and realtime feeds. Malformed or failing events are logged and dropped:
 /// the next poll supersedes them, so a retry would add nothing.
@@ -18,6 +19,8 @@ import org.example.gtfsynq.store.adapter.outbound.database.FeedPollStateReposito
 public class GtfsFeedPollConsumer {
 
     private final FeedPollStateRepository repository;
+
+    private final FeedRegistryRepository feedRegistry;
 
     @Incoming("gtfs-feed-polls")
     @Blocking
@@ -32,6 +35,9 @@ public class GtfsFeedPollConsumer {
                 return;
             }
             repository.upsert(event);
+            if (event.hasCountry() && !event.getCountry().isBlank()) {
+                feedRegistry.upsertCountry(event.getFeedId(), event.getCountry());
+            }
         } catch (InvalidProtocolBufferException e) {
             log.error("Discarding malformed realtime feed state event (key {})", record.key(), e);
         } catch (RuntimeException e) {

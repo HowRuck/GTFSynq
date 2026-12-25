@@ -210,6 +210,7 @@ class GtfsQueryMapperTest {
     void mapsKindAndPollStatusOnRealtimeFeeds() {
         var feed = new StaticFeedDto(
                 "feed",
+                "DE",
                 "",
                 "",
                 "",
@@ -238,12 +239,14 @@ class GtfsQueryMapperTest {
         assertThat(item.getKind()).isEqualTo("realtime");
         assertThat(item.getPollStatus()).isEqualTo(PollStatus.POLL_STATUS_NOT_MODIFIED);
         assertThat(item.getSourceEtag()).isEqualTo("\"etag\"");
+        assertThat(item.getCountry()).isEqualTo("DE");
     }
 
     @Test
     void mapsValidationDetailOfTheLatestRun() {
         var feed = new StaticFeedDto(
                 "feed",
+                "DE",
                 "sha256",
                 "bucket",
                 "object-key",
@@ -319,6 +322,7 @@ class GtfsQueryMapperTest {
             String stage, OffsetDateTime startedAt, OffsetDateTime finishedAt, String outcome) {
         return new StaticFeedDto(
                 "feed",
+                "DE",
                 "sha256",
                 "bucket",
                 "object-key",
@@ -375,6 +379,7 @@ class GtfsQueryMapperTest {
     private static PageResponse<StaticFeedDto> staticFeedPage(List<String> agencyNames) {
         var feed = new StaticFeedDto(
                 "feed",
+                "DE",
                 "sha256",
                 "bucket",
                 "object-key",

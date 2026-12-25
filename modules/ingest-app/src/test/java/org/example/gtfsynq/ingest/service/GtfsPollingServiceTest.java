@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.smallrye.config.SmallRyeConfigBuilder;
 import jakarta.enterprise.inject.Vetoed;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -22,6 +23,7 @@ import org.example.gtfsynq.ingest.adapter.inbound.http.StaticFeedValidators;
 import org.example.gtfsynq.ingest.adapter.inbound.protobuf.GtfsNativeFilter;
 import org.example.gtfsynq.ingest.adapter.outbound.kafka.GtfsFeedPollKafkaProducer;
 import org.example.gtfsynq.ingest.config.FeedAuth;
+import org.example.gtfsynq.ingest.config.GtfsProperties;
 import org.example.gtfsynq.ingest.config.HttpTimeouts;
 import org.example.gtfsynq.ingest.service.metrics.RealtimeFeedMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
@@ -221,6 +223,14 @@ class GtfsPollingServiceTest {
         }
     }
 
+    /// A config mapping with no sources, so the producer's country lookup finds nothing.
+    private static GtfsProperties emptyProps() {
+        return new SmallRyeConfigBuilder()
+                .withMapping(GtfsProperties.class)
+                .build()
+                .getConfigMapping(GtfsProperties.class);
+    }
+
     /// Records the published poll outcome.
     private static final class RecordingPollProducer extends GtfsFeedPollKafkaProducer {
 
@@ -229,7 +239,7 @@ class GtfsPollingServiceTest {
         private String sha256;
 
         private RecordingPollProducer() {
-            super(null, "polls");
+            super(null, "polls", emptyProps());
         }
 
         @Override

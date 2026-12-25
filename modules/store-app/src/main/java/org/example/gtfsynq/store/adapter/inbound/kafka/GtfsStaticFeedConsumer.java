@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
+import org.example.gtfsynq.store.adapter.outbound.database.FeedRegistryRepository;
 import org.example.gtfsynq.store.service.GtfsStaticFeedIngestionService;
 import org.example.gtfsynq.store.service.metrics.StaticValidationMetrics;
 
@@ -26,6 +27,8 @@ public class GtfsStaticFeedConsumer {
     private final GtfsStaticFeedIngestionService ingestionService;
 
     private final StaticValidationMetrics metrics;
+
+    private final FeedRegistryRepository feedRegistry;
 
     /// Validates and, when valid, persists the archive referenced by an ingestion event.
     ///
@@ -51,6 +54,17 @@ public class GtfsStaticFeedConsumer {
             metrics.recordResult(keyOrUnknown(record), StaticValidationMetrics.Result.MALFORMED_EVENT);
             log.error("Discarding static feed ingestion event without a feed id or object key (key {})", record.key());
             return;
+        }
+
+        // Register the feed's country even when the archive later fails validation: the event
+        // carries it and the feed is known regardless of its content. A registry failure must
+        // not block ingestion, so it is logged and swallowed here.
+        if (event.hasCountry() && !event.getCountry().isBlank()) {
+            try {
+                feedRegistry.upsertCountry(event.getFeedId(), event.getCountry());
+            } catch (RuntimeException e) {
+                log.error("Failed to register country for feed {} (key {})", event.getFeedId(), record.key(), e);
+            }
         }
 
         ingestionService.ingest(event);

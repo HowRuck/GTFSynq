@@ -110,6 +110,20 @@ public final class UiFormat {
         return value == null || value.isBlank() ? NOT_AVAILABLE : value;
     }
 
+    /// A feed's country as {@code Germany (DE)}: the ISO 3166-1 alpha-2 code with its display
+    /// name in the UI's locale (the JVM default outside a browser request, as in tests).
+    /// Unknown codes and absent values fall back to the bare code and {@link #NOT_AVAILABLE}
+    /// respectively.
+    public static String country(@Nullable String code) {
+        if (code == null || code.isBlank()) {
+            return NOT_AVAILABLE;
+        }
+        var ui = UI.getCurrent();
+        var locale = ui == null ? Locale.getDefault() : ui.getLocale();
+        var name = Locale.of("", code).getDisplayCountry(locale);
+        return name.isBlank() || name.equals(code) ? code : name + " (" + code + ")";
+    }
+
     /// GTFS times may exceed 24:00:00, so only the first 8 characters are shown.
     public static String time(@Nullable String value) {
         if (value == null || value.isBlank()) {

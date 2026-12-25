@@ -58,4 +58,9 @@ message FeedPolled {
 
   // Upstream Last-Modified, verbatim; empty when the origin sent none or the poll failed.
   string source_last_modified = 7;
+
+  // Country the feed is from, as an ISO 3166-1 alpha-2 code; unset when the ingest app's
+  // source has none configured. Carried on every poll so the store can register the feed
+  // even before its first archive is ingested.
+  optional string country = 10;
 }
