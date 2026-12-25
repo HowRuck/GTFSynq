@@ -1,11 +1,13 @@
 package org.example.gtfsynq.ui.view;
 
+import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import jakarta.inject.Inject;
 import org.example.gtfsynq.shared.protocol.query.Stop;
+import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
@@ -13,23 +15,39 @@ import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
-/// Static GTFS stops and stations.
+/// Static GTFS stops and stations, plus the cross-feed merge of those stops: one cluster per
+/// physical stop, as computed by the store app's stop merge. The feed and search filters drive
+/// both tables; the location-type filter only applies to feed-local stops.
 @Route(value = "stops", layout = MainLayout.class)
 public class StopsView extends VerticalLayout implements HasDynamicTitle {
 
     @Inject
     public StopsView(GtfsQueryClient client) {
-        var table = new LazyGrid<Stop>(client::stops, "stopName", SortDirection.ASCENDING, Columns::stops);
-        var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
+        var stopsTable = new LazyGrid<Stop>(client::stops, "stopName", SortDirection.ASCENDING, Columns::stops);
+        var clustersTable = new LazyGrid<StopCluster>(
+                client::stopClusters, "stopName", SortDirection.ASCENDING, Columns::stopClusters);
+        var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), value -> {
+            stopsTable.setFeedId(value);
+            clustersTable.setFeedId(value);
+        });
         var locationType = Filters.locationType(
                 getTranslation("filter.locationType.placeholder"),
                 type -> getTranslation("filter.locationType." + type),
-                table::setLocationType);
-        var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
+                stopsTable::setLocationType);
+        var search = Filters.search(getTranslation("filter.search.placeholder"), value -> {
+            stopsTable.setSearch(value);
+            clustersTable.setSearch(value);
+        });
 
         setSizeFull();
-        add(PageHeader.create(feed, locationType, search), table);
-        setFlexGrow(1, table);
+        add(
+                PageHeader.create(feed, locationType, search),
+                new H3(getTranslation("stops.section.feedLocal")),
+                stopsTable,
+                new H3(getTranslation("stops.section.clusters")),
+                clustersTable);
+        setFlexGrow(1, stopsTable);
+        setFlexGrow(1, clustersTable);
     }
 
     @Override

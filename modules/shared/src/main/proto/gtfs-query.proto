@@ -33,6 +33,10 @@ service GtfsQueryService {
   // Static GTFS stops and stations.
   rpc ListStops(StopsRequest) returns (StopsReply);
 
+  // Merged stop clusters: one row per physical stop across all feeds, as
+  // computed by the store app's cross-feed stop merge (stop_clusters).
+  rpc ListStopClusters(StopClustersRequest) returns (StopClustersReply);
+
   // Static GTFS trips.
   rpc ListTrips(TripsRequest) returns (TripsReply);
 
@@ -242,6 +246,34 @@ message StopsRequest {
 
 message StopsReply {
   repeated Stop items = 1;
+  PageInfo page = 2;
+}
+
+// One physical stop merged across feeds: the canonical row of a stop_clusters
+// cluster, plus how many feeds and feed-local stops belong to it.
+message StopCluster {
+  string stop_uid = 1;
+  string stop_name = 2;
+  optional double lat = 3;
+  optional double lon = 4;
+  string canonical_feed = 5;
+  string canonical_stop_id = 6;
+  int32 feed_count = 7;
+  int32 member_count = 8;
+}
+
+message StopClustersRequest {
+  // Only clusters that contain a stop of this feed; unset means all feeds.
+  optional string feed_id = 1;
+  string search = 2;
+  int32 page = 3;
+  int32 size = 4;
+  string sort = 5;
+  string direction = 6;
+}
+
+message StopClustersReply {
+  repeated StopCluster items = 1;
   PageInfo page = 2;
 }
 

@@ -11,6 +11,7 @@ import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripDto;
@@ -26,6 +27,8 @@ import org.example.gtfsynq.shared.protocol.query.RoutesReply;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsReply;
 import org.example.gtfsynq.shared.protocol.query.Stop;
+import org.example.gtfsynq.shared.protocol.query.StopCluster;
+import org.example.gtfsynq.shared.protocol.query.StopClustersReply;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdate;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesReply;
 import org.example.gtfsynq.shared.protocol.query.StopsReply;
@@ -142,6 +145,27 @@ final class GtfsQueryMapper {
                 item.setLocationType(stop.locationType());
             }
             setIfPresent(stop.parentStation(), item::setParentStation);
+            reply.addItems(item);
+        }
+        return reply.build();
+    }
+
+    static StopClustersReply stopClustersReply(PageResponse<StopClusterDto> page) {
+        var reply = StopClustersReply.newBuilder().setPage(pageInfo(page));
+        for (var cluster : page.items()) {
+            var item = StopCluster.newBuilder()
+                    .setStopUid(cluster.stopUid())
+                    .setStopName(cluster.stopName())
+                    .setCanonicalFeed(cluster.canonicalFeed())
+                    .setCanonicalStopId(cluster.canonicalStopId())
+                    .setFeedCount(cluster.feedCount())
+                    .setMemberCount((int) cluster.memberCount());
+            if (cluster.lat() != null) {
+                item.setLat(cluster.lat());
+            }
+            if (cluster.lon() != null) {
+                item.setLon(cluster.lon());
+            }
             reply.addItems(item);
         }
         return reply.build();

@@ -10,6 +10,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.TripDto;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
@@ -56,6 +57,18 @@ public class StaticResource {
             @QueryParam("sort") @DefaultValue("stopName") String sort,
             @QueryParam("dir") @DefaultValue("asc") String direction) {
         return repository.stops(feedId, search, locationType, page, size, sort, direction);
+    }
+
+    @GET
+    @Path("/stops/clusters")
+    public PageResponse<StopClusterDto> stopClusters(
+            @QueryParam("feedId") String feedId,
+            @QueryParam("search") @DefaultValue("") String search,
+            @QueryParam("page") @DefaultValue("0") int page,
+            @QueryParam("size") @DefaultValue("25") int size,
+            @QueryParam("sort") @DefaultValue("stopName") String sort,
+            @QueryParam("dir") @DefaultValue("asc") String direction) {
+        return repository.stopClusters(feedId, search, page, size, sort, direction);
     }
 
     @GET

@@ -26,6 +26,7 @@ import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripDto;
@@ -70,6 +71,13 @@ public class GtfsQueryRepository {
 
     private static final Map<String, String> STOP_SORTS =
             Map.of("stopId", "stop_id", "stopName", "stop_name", "locationType", "location_type");
+
+    private static final Map<String, String> STOP_CLUSTER_SORTS = Map.of(
+            "stopName", "c.stop_name",
+            "canonicalFeed", "c.canonical_feed",
+            "canonicalStopId", "c.canonical_stop_id",
+            "feedCount", "c.feed_count",
+            "memberCount", "c.member_count");
 
     private static final Map<String, String> TRIP_SORTS =
             Map.of("tripId", "trip_id", "routeId", "route_id", "serviceId", "service_id");
@@ -641,6 +649,58 @@ public class GtfsQueryRepository {
                         nullableDouble(rs, "stop_lon"),
                         nullableInt(rs, "location_type"),
                         rs.getString("parent_station")));
+    }
+
+    /// The merged view of stops across feeds: one row per {@code stop_clusters} cluster with its
+    /// canonical member and its member count from {@code static_stop_aliases}. A feed filter
+    /// keeps only clusters that contain a stop of that feed.
+    public PageResponse<StopClusterDto> stopClusters(
+            String feedId, String search, int page, int size, String sort, String direction) {
+        List<String> conditions = new ArrayList<>();
+        List<Object> parameters = new ArrayList<>();
+        if (hasText(feedId)) {
+            conditions.add(
+                    "EXISTS (SELECT 1 FROM static_stop_aliases f WHERE f.stop_uid = c.stop_uid AND f.feed_id = CAST(?"
+                            + " AS feed_id_enum))");
+            parameters.add(feedId);
+        }
+        var searchTerm = normalizedSearch(search);
+        if (searchTerm != null) {
+            conditions.add("(c.stop_uid || ' ' || c.stop_name || ' ' || c.canonical_stop_id) ILIKE ? ESCAPE '\\\\'");
+            addLike(parameters, searchTerm);
+        }
+
+        // The aggregate lives in a subquery because the page helper appends WHERE after the select.
+        var select = """
+            SELECT * FROM (
+                SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
+                       c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
+                       c.feed_count, count(a.stop_id) AS member_count
+                FROM stop_clusters c
+                LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
+                GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count
+            ) c
+            """;
+        var count = "SELECT count(*) FROM stop_clusters c";
+        var order =
+                sortColumn(STOP_CLUSTER_SORTS, sort, "c.stop_name") + " " + direction(direction) + ", c.stop_uid ASC";
+        return page(
+                select,
+                count,
+                conditions,
+                parameters,
+                order,
+                page,
+                size,
+                rs -> new StopClusterDto(
+                        rs.getString("stop_uid"),
+                        rs.getString("stop_name"),
+                        nullableDouble(rs, "stop_lat"),
+                        nullableDouble(rs, "stop_lon"),
+                        rs.getString("canonical_feed"),
+                        rs.getString("canonical_stop_id"),
+                        rs.getInt("feed_count"),
+                        rs.getLong("member_count")));
     }
 
     public PageResponse<TripDto> trips(

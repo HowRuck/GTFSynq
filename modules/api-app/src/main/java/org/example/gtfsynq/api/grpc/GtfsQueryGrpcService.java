@@ -20,6 +20,8 @@ import org.example.gtfsynq.shared.protocol.query.RoutesReply;
 import org.example.gtfsynq.shared.protocol.query.RoutesRequest;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsReply;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsRequest;
+import org.example.gtfsynq.shared.protocol.query.StopClustersReply;
+import org.example.gtfsynq.shared.protocol.query.StopClustersRequest;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesReply;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.StopsReply;
@@ -113,6 +115,19 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
                         request.getFeedId(),
                         request.getSearch(),
                         request.hasLocationType() ? request.getLocationType() : null,
+                        request.getPage(),
+                        request.getSize(),
+                        request.getSort(),
+                        request.getDirection())));
+    }
+
+    @Override
+    public void listStopClusters(StopClustersRequest request, StreamObserver<StopClustersReply> observer) {
+        unary(
+                observer,
+                () -> GtfsQueryMapper.stopClustersReply(repository.stopClusters(
+                        request.getFeedId(),
+                        request.getSearch(),
                         request.getPage(),
                         request.getSize(),
                         request.getSort(),

@@ -11,6 +11,7 @@ import java.time.Instant;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.Stop;
+import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.shared.protocol.query.Trip;
 import org.example.gtfsynq.shared.protocol.query.ValidationSample;
 import org.example.gtfsynq.ui.component.UiComponents;
@@ -130,6 +131,38 @@ public final class Columns {
                 .setSortable(true);
         grid.addColumn(stop -> stop.hasParentStation() ? stop.getParentStation() : UiFormat.NOT_AVAILABLE)
                 .setHeader(grid.getTranslation("column.parentStation"));
+    }
+
+    public static void stopClusters(Grid<StopCluster> grid) {
+        grid.addColumn(StopCluster::getStopName)
+                .setHeader(grid.getTranslation("column.name"))
+                .setKey("stopName")
+                .setSortProperty("stopName")
+                .setSortable(true);
+        grid.addColumn(StopCluster::getCanonicalFeed)
+                .setHeader(grid.getTranslation("column.feed"))
+                .setKey("canonicalFeed")
+                .setSortProperty("canonicalFeed")
+                .setSortable(true);
+        grid.addComponentColumn(cluster -> label(cluster.getCanonicalStopId()))
+                .setHeader(grid.getTranslation("column.stopId"))
+                .setKey("canonicalStopId")
+                .setSortProperty("canonicalStopId")
+                .setSortable(true);
+        grid.addColumn(cluster -> String.valueOf(cluster.getFeedCount()))
+                .setHeader(grid.getTranslation("column.feeds"))
+                .setKey("feedCount")
+                .setSortProperty("feedCount")
+                .setSortable(true);
+        grid.addColumn(cluster -> String.valueOf(cluster.getMemberCount()))
+                .setHeader(grid.getTranslation("column.members"))
+                .setKey("memberCount")
+                .setSortProperty("memberCount")
+                .setSortable(true);
+        grid.addColumn(cluster -> cluster.hasLat() ? UiFormat.coordinate(cluster.getLat()) : UiFormat.NOT_AVAILABLE)
+                .setHeader(grid.getTranslation("column.latitude"));
+        grid.addColumn(cluster -> cluster.hasLon() ? UiFormat.coordinate(cluster.getLon()) : UiFormat.NOT_AVAILABLE)
+                .setHeader(grid.getTranslation("column.longitude"));
     }
 
     public static void trips(Grid<Trip> grid) {

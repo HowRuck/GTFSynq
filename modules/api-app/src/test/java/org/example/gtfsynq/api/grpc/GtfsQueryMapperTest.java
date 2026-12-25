@@ -9,6 +9,7 @@ import org.example.gtfsynq.api.dto.FeedHealthDto;
 import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
@@ -39,6 +40,30 @@ class GtfsQueryMapperTest {
 
         assertThat(update.hasRouteType()).isTrue();
         assertThat(update.getRouteType()).isEqualTo(3);
+    }
+
+    @Test
+    void mapsStopClustersWithOptionalCoordinates() {
+        var withCoords = new StopClusterDto("entur-a", "Oslo Sentralstasjon", 59.911, 10.75, "sncf", "b", 2, 3);
+        var withoutCoords = new StopClusterDto("ovapi-c", "Bergen", null, null, "ovapi", "c", 1, 1);
+
+        var reply =
+                GtfsQueryMapper.stopClustersReply(new PageResponse<>(List.of(withCoords, withoutCoords), 0, 25, 2, 1));
+
+        var first = reply.getItems(0);
+        assertThat(first.getStopUid()).isEqualTo("entur-a");
+        assertThat(first.getStopName()).isEqualTo("Oslo Sentralstasjon");
+        assertThat(first.hasLat()).isTrue();
+        assertThat(first.getLat()).isEqualTo(59.911);
+        assertThat(first.getCanonicalFeed()).isEqualTo("sncf");
+        assertThat(first.getCanonicalStopId()).isEqualTo("b");
+        assertThat(first.getFeedCount()).isEqualTo(2);
+        assertThat(first.getMemberCount()).isEqualTo(3);
+        assertThat(reply.getPage().getTotal()).isEqualTo(2);
+
+        var second = reply.getItems(1);
+        assertThat(second.hasLat()).isFalse();
+        assertThat(second.hasLon()).isFalse();
     }
 
     @Test

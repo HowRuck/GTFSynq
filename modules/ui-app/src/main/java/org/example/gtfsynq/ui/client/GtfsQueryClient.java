@@ -23,6 +23,8 @@ import org.example.gtfsynq.shared.protocol.query.RoutesRequest;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsRequest;
 import org.example.gtfsynq.shared.protocol.query.Stop;
+import org.example.gtfsynq.shared.protocol.query.StopCluster;
+import org.example.gtfsynq.shared.protocol.query.StopClustersRequest;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.StopsRequest;
 import org.example.gtfsynq.shared.protocol.query.Trip;
@@ -178,6 +180,22 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource {
         }
         return call(() -> {
             var reply = stub().listStops(request.build());
+            return page(reply.getItemsList(), reply.getPage());
+        });
+    }
+
+    public PagedResult<StopCluster> stopClusters(PageQuery query) {
+        var request = StopClustersRequest.newBuilder()
+                .setSearch(query.search())
+                .setPage(query.page())
+                .setSize(query.size())
+                .setSort(query.sort())
+                .setDirection(query.direction());
+        if (query.feedId() != null) {
+            request.setFeedId(query.feedId());
+        }
+        return call(() -> {
+            var reply = stub().listStopClusters(request.build());
             return page(reply.getItemsList(), reply.getPage());
         });
     }
