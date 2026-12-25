@@ -242,6 +242,18 @@ gtfsynq:
       # unchanged): new agencies load with the next upstream revision, or force one by clearing
       # the feed's static_feeds.sha256. The trafiklab entry lives in the "%prod" profile
       # section below, next to the feed source it filters.
+    # ---- Cross-feed stop merge ------------------------------------------------
+    # Recomputes stop_clusters / static_stop_aliases when any static_feeds.sha256 changed since
+    # the last merge: stops of different feeds within radius-meters whose normalized names are
+    # at least name-threshold similar (pg_trgm) are clustered, and the most-used, most-complete
+    # stop of a cluster becomes its canonical row. location-types lists the location_type values
+    # that take part in matching; a blank location_type always counts as a stop.
+    merge:
+      enabled: true
+      interval: 5m
+      radius-meters: 100
+      name-threshold: 0.6
+      location-types: [0]
 
   # ---- Buffered sink -------------------------------------------------------
   sink:
