@@ -21,6 +21,26 @@ class GtfsPropertiesMappingTest {
     }
 
     @Test
+    void mapsTheCountryOfASource() {
+        var properties = map(
+                "gtfs.sources.gtfs-de.country",
+                "DE",
+                "gtfs.sources.gtfs-de.static-config.url",
+                "https://example.com/gtfs.zip");
+
+        var source = properties.sources().get("gtfs-de");
+
+        assertThat(source.country()).contains("DE");
+    }
+
+    @Test
+    void countryIsEmptyWhenNotConfigured() {
+        var properties = map("gtfs.sources.static-only.static-config.url", "https://example.com/gtfs.zip");
+
+        assertThat(properties.sources().get("static-only").country()).isEmpty();
+    }
+
+    @Test
     void mapsARealtimeOnlySource() {
         var properties = map(
                 "gtfs.sources.realtime-only.realtime-config.urls",

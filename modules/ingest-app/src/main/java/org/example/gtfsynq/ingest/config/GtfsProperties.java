@@ -19,6 +19,7 @@ import org.example.gtfsynq.ingest.config.enums.GtfsStaticFeedFile;
 /// gtfs:
 ///   sources:
 ///     my-agency:
+///       country: DE
 ///       static-config:
 ///         url: {@code https://example.com/gtfs.zip}
 ///       realtime-config:
@@ -52,6 +53,11 @@ public interface GtfsProperties {
     /// Feed source configuration for a GTFS feed. Contains separate configurations for static
     /// data and realtime updates.
     interface FeedSource {
+
+        /// Country the feed is from, as an ISO 3166-1 alpha-2 code (e.g. `DE`, `NO`, `FI`). For
+        /// feeds spanning several countries (Eurostar, FlixBus) this is the operator's home
+        /// country. Required; validated at startup.
+        Optional<String> country();
 
         /// Configuration for static GTFS feed data (routes, stops, schedules, etc.).
         StaticConfig staticConfig();

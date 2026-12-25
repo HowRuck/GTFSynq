@@ -9,6 +9,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /// Validates the ingest configuration at startup with [YAVI](https://github.com/making/yavi).
@@ -37,6 +39,8 @@ public class IngestConfigValidation {
             .constraint(S3StorageProperties::bucket, "bucket", CharSequenceConstraint::notBlank)
             .build();
 
+    private static final Set<String> ISO_COUNTRY_CODES = Set.of(Locale.getISOCountries());
+
     private final GtfsProperties gtfsProperties;
     private final S3StorageProperties storageProperties;
 
@@ -52,6 +56,13 @@ public class IngestConfigValidation {
 
         gtfsProperties.sources().forEach((name, source) -> {
             var prefix = "gtfs.sources." + name;
+
+            var country = source.country().filter(c -> !c.isBlank());
+            if (country.isEmpty()) {
+                problems.add(prefix + ".country: is required (ISO 3166-1 alpha-2 code, e.g. DE)");
+            } else if (!ISO_COUNTRY_CODES.contains(country.get())) {
+                problems.add(prefix + ".country: must be an ISO 3166-1 alpha-2 code, got '" + country.get() + "'");
+            }
 
             // A source may legitimately configure only realtime feeds, or only a static feed.
             source.staticConfig()
