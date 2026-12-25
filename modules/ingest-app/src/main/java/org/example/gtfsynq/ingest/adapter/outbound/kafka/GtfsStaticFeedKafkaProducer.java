@@ -46,7 +46,8 @@ public class GtfsStaticFeedKafkaProducer {
             if (source != null) {
                 var country = source.country().filter(c -> !c.isBlank());
                 if (country.isPresent()) {
-                    eventToSend = eventToSend.toBuilder().setCountry(country.get()).build();
+                    eventToSend =
+                            eventToSend.toBuilder().setCountry(country.get()).build();
                 }
             }
         }
