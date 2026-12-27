@@ -677,7 +677,7 @@ public class GtfsQueryRepository {
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add("(c.stop_uid || ' ' || c.stop_name || ' ' || c.canonical_stop_id) ILIKE ? ESCAPE '\\\\'");
+            conditions.add("(c.stop_uid || ' ' || c.stop_name || ' ' || c.canonical_stop_id) ILIKE ? ESCAPE '\\'");
             addLike(parameters, searchTerm);
         }
 
