@@ -3,6 +3,7 @@ package org.example.gtfsynq.ui;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.applayout.AppLayout;
+import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -11,17 +12,14 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
-import com.vaadin.flow.component.tabs.Tab;
-import com.vaadin.flow.component.tabs.Tabs;
-import com.vaadin.flow.router.AfterNavigationEvent;
-import com.vaadin.flow.router.AfterNavigationObserver;
+import com.vaadin.flow.component.orderedlayout.Scroller;
+import com.vaadin.flow.component.sidenav.SideNav;
+import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.inject.Inject;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.metrics.HeaderUsage;
 import org.example.gtfsynq.ui.view.BoardView;
@@ -35,16 +33,21 @@ import org.example.gtfsynq.ui.view.StopsView;
 import org.example.gtfsynq.ui.view.TripsView;
 
 /// Top navigation and router shell shared by all views.
-public class MainLayout extends AppLayout implements AfterNavigationObserver {
+///
+/// Navigation lives in the drawer: a toggle in the navbar opens a {@link SideNav} whose items
+/// highlight the current route automatically, and the drawer overlays the content on narrow
+/// screens, where nine navbar tabs would not fit. The navbar keeps the brand and the status
+/// controls (usage, language, clock).
+public class MainLayout extends AppLayout {
 
     private static final List<Locale> LANGUAGES = List.of(Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH);
 
-    private final Tabs tabs = new Tabs();
-    private final Map<Tab, NavItem> routes = new LinkedHashMap<>();
-
     @Inject
     public MainLayout(MetricsClient metrics) {
-        setPrimarySection(Section.NAVBAR);
+        setPrimarySection(Section.DRAWER);
+
+        var toggle = new DrawerToggle();
+        toggle.setAriaLabel(getTranslation("nav.toggle"));
 
         var brandName = new RouterLink(getTranslation("app.name"), OverviewView.class);
         brandName.addClassName("app-brand");
@@ -52,25 +55,39 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
         brand.setPadding(false);
         brand.setAlignItems(Alignment.CENTER);
 
-        addTab(getTranslation("nav.overview"), "", OverviewView.class);
-        addTab(getTranslation("nav.feeds"), "feeds", FeedsView.class);
-        addTab(getTranslation("nav.routes"), "routes", RoutesView.class);
-        addTab(getTranslation("nav.stops"), "stops", StopsView.class);
-        addTab(getTranslation("nav.board"), "board", BoardView.class);
-        addTab(getTranslation("nav.trips"), "trips", TripsView.class);
-        addTab(getTranslation("nav.live"), "live", LiveUpdatesView.class);
-        addTab(getTranslation("nav.metrics"), "metrics", MetricsView.class);
-        addTab(getTranslation("nav.settings"), "settings", SettingsView.class);
+        // The spacer takes the free space so the status controls stay at the far right.
+        var spacer = new Span();
 
-        var navbar = new HorizontalLayout(brand, tabs, new HeaderUsage(metrics), languageSwitcher(), clock());
+        var navbar = new HorizontalLayout(toggle, brand, spacer, new HeaderUsage(metrics), languageSwitcher(), clock());
         navbar.addClassName("app-navbar");
         navbar.setPadding(false);
         navbar.setWidthFull();
         navbar.setAlignItems(Alignment.CENTER);
-        // The tabs take the free space so the switcher and clock stay at the far right.
-        navbar.expand(tabs);
+        navbar.expand(spacer);
 
         addToNavbar(navbar);
+        addToDrawer(new Scroller(sideNav()));
+    }
+
+    /// The drawer navigation: one item per view, each with its icon. SideNav highlights the item
+    /// matching the current URL by itself, so no navigation listener is needed.
+    private SideNav sideNav() {
+        var nav = new SideNav();
+        nav.addClassName("app-sidenav");
+        addItem(nav, "nav.overview", OverviewView.class, VaadinIcon.DASHBOARD);
+        addItem(nav, "nav.feeds", FeedsView.class, VaadinIcon.RSS);
+        addItem(nav, "nav.routes", RoutesView.class, VaadinIcon.ROAD);
+        addItem(nav, "nav.stops", StopsView.class, VaadinIcon.MAP_MARKER);
+        addItem(nav, "nav.board", BoardView.class, VaadinIcon.CALENDAR_CLOCK);
+        addItem(nav, "nav.trips", TripsView.class, VaadinIcon.TRAIN);
+        addItem(nav, "nav.live", LiveUpdatesView.class, VaadinIcon.SIGNAL);
+        addItem(nav, "nav.metrics", MetricsView.class, VaadinIcon.LINE_CHART);
+        addItem(nav, "nav.settings", SettingsView.class, VaadinIcon.COG);
+        return nav;
+    }
+
+    private void addItem(SideNav nav, String labelKey, Class<? extends Component> view, VaadinIcon icon) {
+        nav.addItem(new SideNavItem(getTranslation(labelKey), view, icon.create()));
     }
 
     /// Lets the user override the browser's language. The trigger is an icon-only button so it stays
@@ -118,24 +135,4 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
                 event -> event.getUI().getPage().executeModuleJs(ClockJs.class).startClock(clock.getElement()));
         return clock;
     }
-
-    private void addTab(String label, String path, Class<? extends Component> view) {
-        var link = new RouterLink(label, view);
-        link.addClassName("nav-link");
-        var tab = new Tab(link);
-        tabs.add(tab);
-        routes.put(tab, new NavItem(path));
-    }
-
-    @Override
-    public void afterNavigation(AfterNavigationEvent event) {
-        var path = event.getLocation().getPath();
-        routes.entrySet().stream()
-                .filter(entry -> entry.getValue().path().equals(path))
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .ifPresent(tabs::setSelectedTab);
-    }
-
-    private record NavItem(String path) {}
 }

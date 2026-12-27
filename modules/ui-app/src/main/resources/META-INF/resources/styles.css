@@ -55,17 +55,6 @@ html {
   --vaadin-button-shadow: none;
 }
 
-/* The navigation links fill their tab so the whole tab label is a real link target. */
-.nav-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 100%;
-  block-size: 100%;
-  color: inherit;
-  text-decoration: none;
-}
-
 /* Brand and page headers: one dominant title, one quiet supporting line. */
 .app-brand {
   color: var(--vaadin-text-color);
@@ -149,7 +138,8 @@ html {
 
 /*
  * The shell keeps every navigation and status control on one line on desktop. Below this width the
- * clock and usage button would force the tab strip to scroll for no benefit, so they step aside.
+ * clock and usage button would crowd the brand and the drawer toggle, so they step aside; the
+ * drawer itself overlays the content on narrow screens.
  */
 @media (max-width: 900px) {
   .app-navbar .app-clock,
@@ -158,25 +148,9 @@ html {
   }
 }
 
-/*
- * Below this width the brand, language switcher and tab strip no longer fit on one line. Let the
- * tab strip take its own row; Aura's back/forward buttons then have room to scroll the remaining
- * tabs, and the language switcher stays at the end of the first row.
- */
-@media (max-width: 600px) {
-  .app-navbar {
-    flex-wrap: wrap;
-  }
-
-  .app-navbar > vaadin-tabs {
-    flex-basis: 100%;
-    order: 3;
-  }
-
-  .app-navbar .app-language {
-    order: 1;
-    margin-inline-start: auto;
-  }
+/* Breathing room around the side navigation inside the drawer. */
+.app-sidenav {
+  margin: var(--vaadin-gap-s);
 }
 
 /*
