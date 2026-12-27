@@ -361,7 +361,14 @@ for when to reach for it.
    # apply against a test database, then run the affected queries and EXPLAIN
    ```
 5. Document the lock level, expected duration, rollback/forward-fix, and any backfill.
-6. Run `store-app` tests and verify the migration applies cleanly on a fresh database.
+6. Run `store-app` tests and verify the migration applies cleanly on a fresh database:
+   ```bash
+   docker compose -f docker-compose.dev.yaml up -d timescaledb
+   podman exec gtfsynq_timescaledb_1 psql -U postgres -c 'CREATE DATABASE gtfsynq_fresh'
+   QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://localhost:5432/gtfsynq_fresh ./gradlew :store-app:quarkusDev
+   # the whole chain must apply, concurrent index builds included, and the app must come up
+   podman exec gtfsynq_timescaledb_1 psql -U postgres -c 'DROP DATABASE gtfsynq_fresh WITH (FORCE)'
+   ```
 
 #### Long index builds
 
@@ -392,7 +399,11 @@ Therefore:
    Flyway reads it through `SqlScriptMetadata.getMetadataResource()`. Writes keep flowing and no
    long transaction is held. The price: a failed concurrent build leaves an `INVALID` index that
    must be dropped and rebuilt, and `flyway repair` does not help — it fixes checksums only, and
-   never marks a migration applied.
+   never marks a migration applied. Concurrent scripts are safe anywhere in the chain, including
+   mid-run on a fresh database: `FlywayMigrationRunner` sets
+   `postgresql.transactional.lock=false`, without which Flyway 13's transaction-held schema lock
+   self-deadlocks with any concurrent script that is not the first migration of the run (this
+   hung fresh-database provisioning at `V20261214_03` until the runner existed).
 3. Give the build memory. The default 64 MB `maintenance_work_mem` spilled gigabytes of GIN
    tuples to temp files on the production table; `store-app` now passes
    `-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB` through
