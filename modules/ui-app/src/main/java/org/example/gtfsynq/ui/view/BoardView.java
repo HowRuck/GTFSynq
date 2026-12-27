@@ -84,8 +84,12 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         return station;
     }
 
-    /// One page of name matches for the typed filter.
+    /// One page of name matches for the typed filter. The page and limit are read before the
+    /// early return: Vaadin's callback provider requires the limit to be read on every fetch,
+    /// also when the filter asks for nothing.
     private Stream<StopCluster> fetchClusters(GtfsQueryClient client, Query<StopCluster, String> query) {
+        var page = query.getPage();
+        var limit = query.getLimit();
         var filter = query.getFilter().orElse("").strip();
         if (filter.length() < MIN_SEARCH_LENGTH) {
             return Stream.empty();
@@ -100,8 +104,8 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
                         null,
                         null,
                         null,
-                        query.getPage(),
-                        query.getLimit(),
+                        page,
+                        limit,
                         "stopName",
                         false))
                 .items()
