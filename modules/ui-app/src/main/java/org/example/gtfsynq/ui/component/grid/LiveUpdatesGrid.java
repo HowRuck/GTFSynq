@@ -10,6 +10,7 @@ import com.vaadin.flow.data.provider.SortDirection;
 import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.function.SerializableConsumer;
+import com.vaadin.flow.js.JsSnippets;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Objects;
@@ -27,6 +28,8 @@ import org.example.gtfsynq.ui.support.BackgroundLoads;
 /// instead of expanding the row into a tree. Trips are loaded lazily page by page, and a poll
 /// replaces the visible page while keeping the open trip highlighted.
 public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
+
+    private static final LiveTripTemplates TEMPLATES = JsSnippets.of(LiveTripTemplates.class);
 
     private final LiveUpdatesDataProvider provider;
     private final String loadErrorPattern;
