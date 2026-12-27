@@ -82,10 +82,13 @@ public class GtfsStaticFeedPersistenceService {
             writer.commit();
             if (!writer.unchanged()) {
                 // The feed's static schedule has just been replaced, so the derived latest-stop
-                // rows were validated against a revision that no longer applies. Dropping them
-                // lets each live trip rebuild its marker against the new one on its next update.
+                // and terminal-stop rows were validated against a revision that no longer applies.
+                // Dropping them lets each live trip rebuild its marker against the new one on its
+                // next update.
                 var dropped = tripUpdates.deleteLatestStopsByFeed(event.getFeedId());
                 log.debug("Dropped {} derived latest-stop rows for {}", dropped, event.getFeedId());
+                var droppedTerminals = tripUpdates.deleteTerminalStopsByFeed(event.getFeedId());
+                log.debug("Dropped {} derived terminal-stop rows for {}", droppedTerminals, event.getFeedId());
             }
             var result = writer.unchanged() ? Result.UNCHANGED : Result.LOADED;
             metrics.recordResult(event.getFeedId(), result);

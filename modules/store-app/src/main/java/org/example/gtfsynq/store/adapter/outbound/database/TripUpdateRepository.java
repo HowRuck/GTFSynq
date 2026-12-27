@@ -267,6 +267,73 @@ public class TripUpdateRepository {
             updated_at = NOW()
         """.replace("${stop_time}", STOP_EVENT_TIME);
 
+    /// Drops the terminal-stop rows for the trips this batch touched. Paired with
+    /// {@link #INSERT_TERMINAL_STOPS_SQL} as a delete-then-insert, mirroring the latest-stop pair,
+    /// so a trip whose schedule no longer has any stop time loses its terminal row instead of
+    /// keeping a stale one.
+    private static final String DELETE_TERMINAL_STOPS_SQL = """
+        DELETE FROM rt_trip_terminal_stop
+        WHERE trip_update_id = ANY(?::bigint[])
+        """;
+
+    /// Rebuilds the terminal stop of the trips this batch touched: the final stop of the trip's
+    /// static schedule and that stop's planned-time offset, so the marker query reads one row per
+    /// trip instead of probing static_stop_times per hot row on every refresh.
+    ///
+    /// The derived values match what the marker query used to compute per request:
+    /// - {@code last_stop_sequence} is the highest stop sequence of the trip's static schedule;
+    /// - {@code last_stop_offset} is the terminal stop's event time as an interval since midnight
+    ///   of the service day - COALESCE(arrival_time, departure_time) plus its overflow days, the
+    ///   same expression the read-time lateral computed. The reader adds it to the trip's
+    ///   start_date and resolves the agency timezone, which keeps that join in the read where the
+    ///   agency row already is. The offset is NULL when the terminal stop publishes no time; the
+    ///   row is still inserted because the sequence alone already tells a finished trip from a
+    ///   running one.
+    ///
+    /// The descriptor join is inner on purpose: a hot row without a descriptor does not occur (the
+    /// store writes both in one transaction), and without a trip id there is no schedule to find a
+    /// terminal stop in - the read path treated that case as "no terminal stop" too.
+    ///
+    /// Only the batch write rebuilds these rows. Unlike the latest-stop cursor, the terminal stop
+    /// does not depend on now(), so the scheduled advancer never refreshes it; it changes only
+    /// when the trip's static schedule does, which {@link #deleteTerminalStopsByFeed(String)}
+    /// handles by dropping the feed's rows for the next update to rebuild.
+    private static final String INSERT_TERMINAL_STOPS_SQL = """
+        INSERT INTO rt_trip_terminal_stop (
+            trip_update_id,
+            feed_id,
+            last_stop_sequence,
+            last_stop_offset,
+            updated_at
+        )
+        SELECT h.trip_update_id,
+               h.feed_id,
+               term.last_stop_sequence,
+               term.last_stop_offset,
+               NOW()
+        FROM rt_trip_updates_hot h
+        JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+        CROSS JOIN LATERAL (
+            SELECT st.stop_sequence AS last_stop_sequence,
+                   COALESCE(st.arrival_time, st.departure_time)::interval
+                       + make_interval(days => COALESCE(
+                             st.arrival_time_overflow_days,
+                             st.departure_time_overflow_days,
+                             0)) AS last_stop_offset
+            FROM static_stop_times st
+            WHERE st.feed_id = h.feed_id
+              AND st.trip_id = m.trip_id
+            ORDER BY st.stop_sequence DESC
+            LIMIT 1
+        ) term
+        WHERE h.trip_update_id = ANY(?::bigint[])
+        ON CONFLICT (trip_update_id) DO UPDATE SET
+            feed_id = EXCLUDED.feed_id,
+            last_stop_sequence = EXCLUDED.last_stop_sequence,
+            last_stop_offset = EXCLUDED.last_stop_offset,
+            updated_at = NOW()
+        """;
+
     /// Selects the latest-stop rows whose next stop time has come due. The rows are locked only
     /// after their parents in {@link #LOCK_DUE_TRIP_PARENTS_SQL}: the retention job deletes
     /// {@code rt_trip_updates_hot} first and its cascade then locks the latest-stop rows, so
@@ -389,7 +456,8 @@ public class TripUpdateRepository {
         }
     }
 
-    /// Rebuilds {@code rt_trip_latest_stop} for the trips this batch touched.
+    /// Rebuilds the derived rows ({@code rt_trip_latest_stop} and {@code rt_trip_terminal_stop})
+    /// for the trips this batch touched.
     ///
     /// Both statements run on the batch's own connection, so the rebuild stays in whatever
     /// transaction the caller opened and never checks out a second connection. The trips are
@@ -409,7 +477,9 @@ public class TripUpdateRepository {
             return;
         }
 
-        rebuildLatestStops(connection, tripUpdateIds.toArray(Long[]::new), timeout);
+        var ids = tripUpdateIds.toArray(Long[]::new);
+        rebuildLatestStops(connection, ids, timeout);
+        rebuildTerminalStops(connection, ids, timeout);
     }
 
     /// Rebuilds the latest-stop rows whose next stop time has passed.
@@ -507,6 +577,28 @@ public class TripUpdateRepository {
         }
     }
 
+    /// Deletes and re-inserts the terminal-stop rows for the given trip update ids on one
+    /// connection. Called only from the batch write path: the terminal stop does not depend on
+    /// now(), so the scheduled advancer never rebuilds it.
+    private void rebuildTerminalStops(Connection connection, Long[] tripUpdateIds, WriteTimeout timeout)
+            throws SQLException {
+        var array = connection.createArrayOf("bigint", tripUpdateIds);
+        try {
+            try (PreparedStatement delete = connection.prepareStatement(DELETE_TERMINAL_STOPS_SQL)) {
+                delete.setArray(1, array);
+                timeout.beforeExecute(delete);
+                delete.executeUpdate();
+            }
+            try (PreparedStatement insert = connection.prepareStatement(INSERT_TERMINAL_STOPS_SQL)) {
+                insert.setArray(1, array);
+                timeout.beforeExecute(insert);
+                insert.executeUpdate();
+            }
+        } finally {
+            array.free();
+        }
+    }
+
     /// Drops the derived latest-stop rows of one feed, for when its static schedule has been
     /// replaced.
     ///
@@ -520,6 +612,31 @@ public class TripUpdateRepository {
     public int deleteLatestStopsByFeed(String feedId) {
         var sql = """
             DELETE FROM rt_trip_latest_stop
+            WHERE feed_id = ?
+            """;
+
+        try (Connection connection = dataSource.getConnection();
+                var preparedStatement = connection.prepareStatement(sql)) {
+            preparedStatement.setObject(1, feedId, Types.OTHER);
+            return preparedStatement.executeUpdate();
+        } catch (SQLException e) {
+            throw new PersistenceException(SqlLogSanitizer.sanitize(e));
+        }
+    }
+
+    /// Drops the derived terminal-stop rows of one feed, for when its static schedule has been
+    /// replaced.
+    ///
+    /// Each row carries the final stop of the revision current at the time. A new revision can
+    /// move that stop or re-time it, so the rows are dropped and rebuilt by the next update of
+    /// each trip - for a live trip, its next feed poll - the same reasoning as
+    /// {@link #deleteLatestStopsByFeed(String)}.
+    ///
+    /// @param feedId the feed whose static revision was just rewritten
+    /// @return how many rows were dropped
+    public int deleteTerminalStopsByFeed(String feedId) {
+        var sql = """
+            DELETE FROM rt_trip_terminal_stop
             WHERE feed_id = ?
             """;
 

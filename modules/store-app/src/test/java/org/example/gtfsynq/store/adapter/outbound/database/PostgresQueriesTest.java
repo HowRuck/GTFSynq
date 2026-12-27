@@ -310,6 +310,53 @@ class PostgresQueriesTest {
     }
 
     @Test
+    void materializesTheTerminalStopOnWrite() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-t1")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-terminal",
+                FEED_TS);
+        var row = stopTimeUpdate(descriptor.id(), 1, "pgtest-a", Instant.now().minusSeconds(300));
+        repository.write(new TripUpdateRows(
+                List.of(descriptor),
+                List.of(row),
+                List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
+                List.of(row)));
+
+        assertThat(single("SELECT last_stop_sequence || '|' || last_stop_offset::text"
+                        + " FROM rt_trip_terminal_stop WHERE trip_update_id = " + descriptor.id()))
+                .as("the terminal stop is the schedule's last stop, with its overnight offset")
+                .isEqualTo("3|1 day 01:00:00");
+
+        // A trip whose schedule has no stop times gets no terminal row; the marker query treats
+        // that as "no terminal stop", exactly like the read-time lateral did.
+        var unscheduled = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-unscheduled")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-terminal-unscheduled",
+                FEED_TS);
+        repository.write(new TripUpdateRows(
+                List.of(unscheduled), List.of(), List.of(new HotTripRow(unscheduled.id(), FEED, FEED_TS)), List.of()));
+        assertThat(single("SELECT count(*) FROM rt_trip_terminal_stop WHERE trip_update_id = " + unscheduled.id()))
+                .as("a trip without a static schedule has no terminal row")
+                .isEqualTo("0");
+
+        assertThat(repository.deleteTerminalStopsByFeed(FEED))
+                .as("the by-feed drop removes the feed's rows")
+                .isEqualTo(1);
+        assertThat(single("SELECT count(*) FROM rt_trip_terminal_stop WHERE trip_update_id = " + descriptor.id()))
+                .as("the dropped row stays dropped until the trip's next update")
+                .isEqualTo("0");
+    }
+
+    @Test
     void theHistoryDuplicateProbeIsServedByThePrimaryKey() throws SQLException {
         // One poll's worth of rows sharing a feed_ts: a probe served by the time-column index
         // would filter all of them per row, which is what wedged production.

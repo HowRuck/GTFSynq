@@ -1343,14 +1343,16 @@ public class GtfsQueryRepository {
     /// reduced to the one whose reached stop has the latest actual time, so a cluster counts trips,
     /// not updates.
     public List<TripMarkerDto> liveTripMarkers() {
-        // Reads the per-trip latest reached stop that store-app maintains as it writes the hot
-        // tables, instead of resolving it here with a lateral subquery per hot trip. That lateral
-        // was millions of correlated probes into the partitioned static_stop_times and measured
-        // ~20s at 3M hot trips, past this datasource's 15s statement_timeout - where a timed-out
-        // refresh is swallowed and the map silently keeps its last good snapshot.
+        // Reads the per-trip latest reached stop and the trip's terminal stop, both materialized
+        // by store-app as it writes the hot tables, instead of resolving either here with a
+        // lateral subquery per hot trip. Those laterals were millions of correlated probes into
+        // the partitioned static_stop_times per refresh and measured past this datasource's 15s
+        // statement_timeout at production hot-table sizes - where a timed-out refresh is
+        // swallowed and the map silently keeps its last good snapshot.
         //
-        // The terminal check stays here: it compares the reached stop with the trip's final static
-        // stop, which is a property of the static schedule rather than of the live update.
+        // The terminal comparison itself stays here: it compares the reached stop with the trip's
+        // final static stop, which is a property of the static schedule rather than of the live
+        // update.
         var sql = """
             SELECT h.feed_id::text AS feed_id, h.trip_update_id,
                    ls.stop_time, ls.stop_sequence,
@@ -1368,24 +1370,15 @@ public class GtfsQueryRepository {
                    ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
             LEFT JOIN static_stops latest
                    ON latest.feed_id = h.feed_id AND latest.stop_id = ls.stop_id
-            -- The trip's final static stop, used to tell a running trip from one that has
-            -- already finished. The hot tables keep an ended trip for the retention window
-            -- (one hour by default) after its last update, so the map has to stop drawing it
-            -- from the schedule rather than wait for the row to be pruned.
-            LEFT JOIN LATERAL (
-                SELECT st.stop_sequence AS last_stop_sequence,
-                       ((m.start_date + COALESCE(st.arrival_time, st.departure_time)
-                          + make_interval(days => COALESCE(
-                                st.arrival_time_overflow_days,
-                                st.departure_time_overflow_days,
-                                0)))
-                        AT TIME ZONE COALESCE(a.agency_timezone, 'UTC')) AS planned_time
-                FROM static_stop_times st
-                WHERE st.feed_id = h.feed_id
-                  AND st.trip_id = m.trip_id
-                ORDER BY st.stop_sequence DESC
-                LIMIT 1
-            ) terminal ON TRUE
+            -- The trip's final static stop, materialized by store-app as it writes the hot
+            -- tables: the schedule's last stop sequence and its planned-time offset, so this
+            -- refresh pays no per-row probe into static_stop_times. Used to tell a running trip
+            -- from one that has already finished - the hot tables keep an ended trip for the
+            -- retention window (one hour by default) after its last update, so the map has to
+            -- stop drawing it from the schedule rather than wait for the row to be pruned. A trip
+            -- whose row is missing (written before the materialization existed, or dropped by a
+            -- static revision swap) simply keeps its marker until its next update rebuilds it.
+            LEFT JOIN rt_trip_terminal_stop terminal ON terminal.trip_update_id = h.trip_update_id
             -- The materialized row carries a cursor while the trip has not reached its first stop
             -- yet (stop_sequence IS NULL); such a trip has no reached stop to plot until the
             -- store-app advancer rebuilds the row, so it is filtered out here.
@@ -1397,12 +1390,16 @@ public class GtfsQueryRepository {
               -- Once the reached stop is the final one and its predicted (or, when the feed
               -- publishes no prediction there, its planned) time has passed, the trip is over.
               -- The grace period keeps a trip visible while it is arriving, even though the
-              -- terminal time has just gone by.
+              -- terminal time has just gone by. The planned time is the materialized offset added
+              -- to the service day and resolved in the agency timezone - the same expression the
+              -- read-time lateral used to compute per row.
               AND NOT (
                   terminal.last_stop_sequence IS NOT NULL
                   AND ls.stop_sequence >= terminal.last_stop_sequence
-                  AND COALESCE(ls.stop_time, terminal.planned_time) IS NOT NULL
-                  AND COALESCE(ls.stop_time, terminal.planned_time)
+                  AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
+                      AT TIME ZONE COALESCE(a.agency_timezone, 'UTC'))) IS NOT NULL
+                  AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
+                      AT TIME ZONE COALESCE(a.agency_timezone, 'UTC')))
                       < now() - make_interval(secs => ?)
               )
             """;
