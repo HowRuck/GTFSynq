@@ -500,7 +500,11 @@ vaadin-grid::part(active-trip first-column-cell) {
     font-size: var(--aura-font-size-m);
 }
 
-.trip-detail-loading {
+/*
+ * The shared loading indicator (UiComponents.loadingIndicator()): every panel that waits for
+ * data shows the same indeterminate bar and label, so the label stays quiet next to the bar.
+ */
+.loading-indicator {
     color: var(--vaadin-text-color-secondary);
     font-size: var(--aura-font-size-s);
 }

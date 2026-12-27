@@ -46,7 +46,7 @@ class TripDetailPanelTest {
 
             panel.showLoading(trip);
 
-            assertThat(child(panel, "trip-detail-loading").isVisible())
+            assertThat(child(panel, "loading-indicator").isVisible())
                     .as("the loading indicator fills the pane")
                     .isTrue();
             assertThat(child(panel, "trip-detail-split").isVisible())
@@ -58,7 +58,7 @@ class TripDetailPanelTest {
 
             panel.showTrip(trip, List.of(), NOW);
 
-            assertThat(child(panel, "trip-detail-loading").isVisible()).isFalse();
+            assertThat(child(panel, "loading-indicator").isVisible()).isFalse();
             assertThat(child(panel, "trip-detail-split").isVisible())
                     .as("the map and the timeline share the pane")
                     .isTrue();

@@ -7,12 +7,12 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.progressbar.ProgressBar;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
+import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.data.MetricSource.Point;
 import org.example.gtfsynq.ui.data.MetricSource.Series;
 import org.example.gtfsynq.ui.format.UiFormat;
@@ -83,12 +83,7 @@ public class MetricsChart extends ChartContainer {
 
     @Override
     public void showLoading() {
-        var progress = new ProgressBar();
-        progress.setIndeterminate(true);
-        progress.setWidth("2.5rem");
-        var label = new Span(getTranslation("metrics.loading"));
-        label.addClassName("metrics-chart-state-detail");
-        showState("metrics-chart-state-loading", progress, label);
+        showState("metrics-chart-state-loading", UiComponents.loadingIndicator(this, "metrics.loading"));
     }
 
     @Override

@@ -13,10 +13,8 @@ import com.vaadin.flow.component.html.H4;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
-import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
 import com.vaadin.flow.component.virtuallist.VirtualList;
 import com.vaadin.flow.data.provider.ListDataProvider;
@@ -26,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
@@ -59,7 +58,7 @@ public class TripDetailPanel extends VerticalLayout {
     private final Span empty = new Span();
     private final VerticalLayout timelineArea = new VerticalLayout();
     private final SplitLayout split = new SplitLayout(mapArea, timelineArea);
-    private final HorizontalLayout loading = new HorizontalLayout();
+    private final HorizontalLayout loading;
     private final Span error = new Span();
     private long renderedTripId = Long.MIN_VALUE;
     // Fingerprint of the stops the map and timeline last rendered; a poll that changes nothing skips
@@ -130,16 +129,7 @@ public class TripDetailPanel extends VerticalLayout {
         empty.addClassName("trip-detail-empty");
         empty.setVisible(false);
 
-        var progress = new ProgressBar();
-        progress.setIndeterminate(true);
-        progress.setWidth("10rem");
-        loading.add(progress, new Span(getTranslation("live.detail.loading")));
-        loading.setPadding(false);
-        loading.setWidthFull();
-        loading.setAlignItems(Alignment.CENTER);
-        loading.setJustifyContentMode(JustifyContentMode.CENTER);
-        loading.getElement().setAttribute("aria-live", "polite");
-        loading.addClassName("trip-detail-loading");
+        loading = UiComponents.loadingIndicator(this, "live.detail.loading");
         loading.setVisible(false);
 
         error.addClassName("trip-detail-error");

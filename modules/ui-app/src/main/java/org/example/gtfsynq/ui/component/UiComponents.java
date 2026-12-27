@@ -7,7 +7,9 @@ import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
+import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.dom.DomEvent;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
@@ -188,5 +190,26 @@ public final class UiComponents {
     /// Formats a nullable string for a cell.
     public static String nullable(String value) {
         return UiFormat.text(value);
+    }
+
+    /// Width of the indeterminate bar in the shared loading indicator.
+    private static final String LOADING_BAR_WIDTH = "10rem";
+
+    /// The one loading indicator every panel shows while it waits for data: an indeterminate
+    /// progress bar next to the translated label, centered and announced politely. Panels pass
+    /// their own label key so the sentence names what is loading; the look stays identical
+    /// everywhere (the stylesheet colors it through the {@code loading-indicator} class).
+    public static HorizontalLayout loadingIndicator(Component context, String labelKey) {
+        var progress = new ProgressBar();
+        progress.setIndeterminate(true);
+        progress.setWidth(LOADING_BAR_WIDTH);
+        var layout = new HorizontalLayout(progress, new Span(context.getTranslation(labelKey)));
+        layout.setPadding(false);
+        layout.setWidthFull();
+        layout.setAlignItems(Alignment.CENTER);
+        layout.setJustifyContentMode(JustifyContentMode.CENTER);
+        layout.getElement().setAttribute("aria-live", "polite");
+        layout.addClassName("loading-indicator");
+        return layout;
     }
 }

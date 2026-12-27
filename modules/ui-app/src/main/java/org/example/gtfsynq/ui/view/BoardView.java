@@ -5,6 +5,7 @@ import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.combobox.ComboBoxVariant;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
@@ -20,6 +21,7 @@ import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
+import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.component.grid.BoardGrid;
 import org.example.gtfsynq.ui.data.BoardDirection;
 import org.example.gtfsynq.ui.data.PageQuery;
@@ -42,6 +44,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
     private final BoardGrid board;
     private final H3 heading;
     private final Span status;
+    private final HorizontalLayout loading;
     private final String loadErrorPattern;
 
     @Inject
@@ -58,9 +61,11 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         heading = new H3();
         status = new Span();
         status.getElement().setAttribute("aria-live", "polite");
+        loading = UiComponents.loadingIndicator(this, "board.loading");
+        loading.setVisible(false);
 
         setSizeFull();
-        add(PageHeader.create(station, direction, refresh), heading, status, board);
+        add(PageHeader.create(station, direction, refresh), heading, status, loading, board);
         setFlexGrow(1, board);
 
         Signal.effect(heading, this::renderHeading);
@@ -133,16 +138,28 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
 
     private void renderStatus(BoardState state) {
         switch (state) {
-            case BoardState.Loading _ -> show(getTranslation("board.loading"));
+            case BoardState.Loading _ -> showLoading();
             case BoardState.Empty _ -> show(getTranslation("board.empty"));
             case BoardState.Failed failed -> show(MessageFormat.format(loadErrorPattern, failed.message()));
-            case BoardState.Idle _, BoardState.Loaded _ -> status.setVisible(false);
+            case BoardState.Idle _, BoardState.Loaded _ -> hideStatus();
         }
     }
 
+    /// The shared loading indicator replaces the status text while a load is in flight.
+    private void showLoading() {
+        status.setVisible(false);
+        loading.setVisible(true);
+    }
+
     private void show(String text) {
+        loading.setVisible(false);
         status.setText(text);
         status.setVisible(true);
+    }
+
+    private void hideStatus() {
+        status.setVisible(false);
+        loading.setVisible(false);
     }
 
     @Override

@@ -24,7 +24,7 @@ class LiveUpdatesViewTest {
             assertThat(child(view, "trip-detail").isVisible())
                     .as("the pane is open before the stop times arrive")
                     .isTrue();
-            assertThat(child(view, "trip-detail-loading").isVisible())
+            assertThat(child(view, "loading-indicator").isVisible())
                     .as("the pane shows that data is loading")
                     .isTrue();
             assertThat(child(view, "trip-detail-split").isVisible())
@@ -41,7 +41,7 @@ class LiveUpdatesViewTest {
             assertThat(child(view, "trip-detail").isVisible())
                     .as("the marker opens the pane immediately")
                     .isTrue();
-            assertThat(child(view, "trip-detail-loading").isVisible())
+            assertThat(child(view, "loading-indicator").isVisible())
                     .as("the pane shows that data is loading")
                     .isTrue();
             assertThat(child(view, "trip-detail-split").isVisible())
