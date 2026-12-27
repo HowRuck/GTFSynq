@@ -37,7 +37,7 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
     private TripRow activeTrip;
     /// The handler invoked by the per-row open button.
     @Setter
-    private SerializableConsumer<TripRow> openTripHandler = trip -> {};
+    private SerializableConsumer<TripRow> openTripHandler = _ -> {};
 
     public LiveUpdatesGrid(LiveTripSource source, String defaultSort, SortDirection defaultDirection) {
         super(Columns::liveUpdates);
