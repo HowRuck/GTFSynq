@@ -49,7 +49,16 @@ quarkus:
   # ---- Migrations ----------------------------------------------------------
   flyway:
     locations: classpath:db/migration
-    migrate-at-start: true
+    # False because the migration runs from FlywayMigrationRunner instead of the
+    # extension's startup call: Flyway 13 holds its schema-lock connection's
+    # transaction open for the whole migrate run, and a CREATE INDEX CONCURRENTLY
+    # script (executeInTransaction=false) then waits for that very transaction once
+    # it has written history rows - a self-deadlock that hung fresh-database
+    # provisioning at V20261214_03. The runner sets postgresql.transactional.lock
+    # to false, which the extension exposes no property for. The extension stays
+    # enabled so its build-time native-image registrations keep applying; the
+    # remaining keys below are read by the runner.
+    migrate-at-start: false
     validate-on-migrate: true
     baseline-on-migrate: true
 

@@ -16,5 +16,7 @@ dependencies {
     implementation(libs.quarkus.amazon.s3)
     implementation(libs.aws.sdk.url.connection.client)
 
-    runtimeOnly(libs.flyway.database.postgresql)
+    // Compile scope, not runtimeOnly: FlywayMigrationRunner calls
+    // PostgreSQLConfigurationExtension.setTransactionalLock directly.
+    implementation(libs.flyway.database.postgresql)
 }
