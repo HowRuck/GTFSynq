@@ -76,7 +76,11 @@ public class FlywayMigrationRunner {
         }
         postgresql.setTransactionalLock(false);
         Flyway flyway = new Flyway(config);
-        if (flyway.info().resolved().length == 0) {
+        MigrationInfo[] all = flyway.info().all();
+        boolean anyResolved = Arrays.stream(all)
+                .anyMatch(m -> m.getState() != MigrationState.MISSING_SUCCESS
+                        && m.getState() != MigrationState.MISSING_FAILED);
+        if (all.length == 0 || !anyResolved) {
             throw new IllegalStateException("no migrations resolved from " + locations
                     + "; the migration scripts are missing from the runtime classpath"
                     + " (native image: check quarkus.native.resources.includes)");
