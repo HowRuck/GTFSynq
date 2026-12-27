@@ -104,6 +104,14 @@ public final class BoardViewModel {
         load();
     }
 
+    /// Clears the selection back to the prompt state; a reply for the cleared station must not land.
+    public void clearStation() {
+        stopUid = null;
+        stationName.set("");
+        requestToken.incrementAndGet();
+        state.set(new BoardState.Idle());
+    }
+
     /// Reads the other event time and loads again.
     public void setDirection(BoardDirection direction) {
         this.direction = direction;

@@ -109,9 +109,11 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
     }
 
     private void pickStation(StopCluster cluster) {
-        if (cluster != null) {
-            viewModel.selectStation(cluster.getStopUid(), cluster.getStopName());
+        if (cluster == null) {
+            viewModel.clearStation();
+            return;
         }
+        viewModel.selectStation(cluster.getStopUid(), cluster.getStopName());
     }
 
     private Tabs directionTabs() {

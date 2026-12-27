@@ -118,6 +118,25 @@ class BoardViewModelTest {
     }
 
     @Test
+    void clearingTheStationReturnsToThePromptState() {
+        var queue = new ArrayDeque<Runnable>();
+        var source = new FakeSource(_ -> List.of(row("A")));
+        var model = new BoardViewModel(source, queue::add, CLOCK);
+        model.selectStation("uid-1", "Central");
+        queue.poll().run();
+        assertThat(model.board().peek()).isInstanceOf(BoardState.Loaded.class);
+
+        model.clearStation();
+
+        assertThat(model.board().peek())
+                .as("the board returns to the prompt state")
+                .isInstanceOf(BoardState.Idle.class);
+        assertThat(model.stationName().peek()).isEmpty();
+        model.load();
+        assertThat(source.calls).as("no station, no further query").hasSize(1);
+    }
+
+    @Test
     void aLoadAskedMidFlightIsRepeatedOnce() {
         var queue = new ArrayDeque<Runnable>();
         var source = new FakeSource(_ -> List.of(row("A")));
