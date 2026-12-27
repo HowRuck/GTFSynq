@@ -8,6 +8,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
+import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.signals.Signal;
@@ -56,15 +57,13 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         board = new BoardGrid();
         heading = new H3();
         status = new Span();
+        status.getElement().setAttribute("aria-live", "polite");
 
         setSizeFull();
         add(PageHeader.create(station, direction, refresh), heading, status, board);
         setFlexGrow(1, board);
 
-        Signal.effect(heading, () -> {
-            var name = viewModel.stationName().get();
-            heading.setText(name.isEmpty() ? getTranslation("board.searchPrompt") : name);
-        });
+        Signal.effect(heading, this::renderHeading);
         Signal.effect(board, () -> renderBoard(viewModel.board().get()));
         Signal.effect(status, () -> renderStatus(viewModel.board().get()));
     }
@@ -80,42 +79,51 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         station.setWidth("22rem");
         station.addThemeVariants(ComboBoxVariant.SMALL);
         station.setItemLabelGenerator(cluster -> cluster.getStopName() + " · " + cluster.getCanonicalFeed());
-        station.setItems(query -> {
-            var filter = query.getFilter().orElse("").strip();
-            if (filter.length() < MIN_SEARCH_LENGTH) {
-                return Stream.empty();
-            }
-            return client
-                    .stopClusters(new PageQuery(
-                            null,
-                            filter,
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            query.getPage(),
-                            query.getLimit(),
-                            "stopName",
-                            false))
-                    .items()
-                    .stream();
-        });
-        station.addValueChangeListener(event -> {
-            var cluster = event.getValue();
-            if (cluster != null) {
-                viewModel.selectStation(cluster.getStopUid(), cluster.getStopName());
-            }
-        });
+        station.setItems(query -> fetchClusters(client, query));
+        station.addValueChangeListener(event -> pickStation(event.getValue()));
         return station;
+    }
+
+    /// One page of name matches for the typed filter.
+    private Stream<StopCluster> fetchClusters(GtfsQueryClient client, Query<StopCluster, String> query) {
+        var filter = query.getFilter().orElse("").strip();
+        if (filter.length() < MIN_SEARCH_LENGTH) {
+            return Stream.empty();
+        }
+        return client
+                .stopClusters(new PageQuery(
+                        null,
+                        filter,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        query.getPage(),
+                        query.getLimit(),
+                        "stopName",
+                        false))
+                .items()
+                .stream();
+    }
+
+    private void pickStation(StopCluster cluster) {
+        if (cluster != null) {
+            viewModel.selectStation(cluster.getStopUid(), cluster.getStopName());
+        }
     }
 
     private Tabs directionTabs() {
         var tabs = new Tabs(new Tab(getTranslation("board.departures")), new Tab(getTranslation("board.arrivals")));
-        tabs.addSelectedChangeListener(event -> viewModel.setDirection(
+        tabs.addSelectedChangeListener(_ -> viewModel.setDirection(
                 tabs.getSelectedIndex() == 1 ? BoardDirection.ARRIVALS : BoardDirection.DEPARTURES));
         return tabs;
+    }
+
+    private void renderHeading() {
+        var name = viewModel.stationName().get();
+        heading.setText(name.isEmpty() ? getTranslation("board.searchPrompt") : name);
     }
 
     /// Loading keeps the previous rows on screen; every other state replaces them.
@@ -123,7 +131,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         switch (state) {
             case BoardState.Loaded loaded -> board.setItems(loaded.rows());
             case BoardState.Loading _ -> {}
-            default -> board.setItems(List.of());
+            case BoardState.Idle _, BoardState.Empty _, BoardState.Failed _ -> board.setItems(List.of());
         }
     }
 
@@ -132,7 +140,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
             case BoardState.Loading _ -> show(getTranslation("board.loading"));
             case BoardState.Empty _ -> show(getTranslation("board.empty"));
             case BoardState.Failed failed -> show(MessageFormat.format(loadErrorPattern, failed.message()));
-            default -> status.setVisible(false);
+            case BoardState.Idle _, BoardState.Loaded _ -> status.setVisible(false);
         }
     }
 
