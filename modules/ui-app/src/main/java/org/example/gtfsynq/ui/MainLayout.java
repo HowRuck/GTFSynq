@@ -17,6 +17,8 @@ import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.signals.Signal;
+import com.vaadin.flow.signals.local.ValueSignal;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +50,14 @@ public class MainLayout extends AppLayout {
 
         var toggle = new DrawerToggle();
         toggle.setAriaLabel(getTranslation("nav.toggle"));
+
+        // The toggle icon follows the drawer state: the hamburger while the drawer is closed, a
+        // chevron pointing back while it is open. The binding writes client-side toggles into the
+        // signal, and the effect redraws the icon on every change, including the initial sync.
+        var drawerOpened = new ValueSignal<>(false);
+        bindDrawerOpened(drawerOpened, drawerOpened::set);
+        Signal.effect(
+                toggle, () -> toggle.setIcon((drawerOpened.get() ? VaadinIcon.ANGLE_LEFT : VaadinIcon.MENU).create()));
 
         var brandName = new RouterLink(getTranslation("app.name"), OverviewView.class);
         brandName.addClassName("app-brand");
