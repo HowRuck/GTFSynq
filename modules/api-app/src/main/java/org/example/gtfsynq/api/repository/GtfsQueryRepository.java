@@ -1544,6 +1544,8 @@ public class GtfsQueryRepository {
     /// Departures read the departure time, arrivals the arrival time, each falling back to the
     /// other when a feed sends only one. A prediction that names its stop only through
     /// {@code assigned_stop_id} does not match, because the stop index leads with {@code stop_id}.
+    /// Every row carries the trip's destination, the name of its last scheduled stop, resolved
+    /// from the static schedule only for the rows the limit kept.
     public List<StationBoardEntryDto> stationBoard(
             String stopUid, String direction, Instant from, Instant to, int limit) {
         var arrivals = "ARRIVALS".equals(direction);
@@ -1552,106 +1554,128 @@ public class GtfsQueryRepository {
         var staticEventTime =
                 arrivals ? "COALESCE(sr.resolved_arr, sr.resolved_dep)" : "COALESCE(sr.resolved_dep, sr.resolved_arr)";
         var sql = """
-            WITH RECURSIVE family(feed_id, stop_id) AS (
-                SELECT a.feed_id, a.stop_id
-                FROM static_stop_aliases a
-                WHERE a.stop_uid = ?
-                UNION
-                SELECT n.feed_id, n.stop_id
-                FROM family f
-                CROSS JOIN LATERAL (
-                    SELECT s.feed_id, s.parent_station AS stop_id
-                    FROM static_stops s
-                    WHERE s.feed_id = f.feed_id AND s.stop_id = f.stop_id
-                      AND s.parent_station IS NOT NULL AND s.parent_station <> ''
-                    UNION ALL
-                    SELECT c.feed_id, c.stop_id
-                    FROM static_stops c
-                    WHERE c.feed_id = f.feed_id AND c.parent_station = f.stop_id
-                ) n
-            ),
-            -- Station-driven gap fill: read the schedule rows AT the family stops through the
-            -- (feed_id, stop_id) index, then keep only those whose trip is currently live. The
-            -- previous orientation probed the static schedule once per hot trip, so the board
-            -- cost grew with the whole hot table - seconds at a hundred thousand hot trips,
-            -- past the datasource statement timeout at production sizes - while nearly every
-            -- probe found nothing because most live trips never serve the selected station.
-            station_schedule AS MATERIALIZED (
-                SELECT st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
-                       st.arrival_time, st.arrival_time_overflow_days,
-                       st.departure_time, st.departure_time_overflow_days,
-                       t.route_id, r.route_short_name, r.agency_id, s.stop_name
-                FROM family f
-                CROSS JOIN LATERAL (
+            SELECT b.trip_update_id, b.feed_id::text AS feed_id, b.stop_sequence, b.stop_id,
+                   b.trip_id, b.route_id, b.route_short_name, b.stop_name,
+                   b.event_time,
+                   b.scheduled_arrival_time, b.scheduled_departure_time,
+                   b.arrival_delay_seconds, b.departure_delay_seconds,
+                   b.schedule_relationship,
+                   d.stop_name AS destination
+            FROM (
+                WITH RECURSIVE family(feed_id, stop_id) AS (
+                    SELECT a.feed_id, a.stop_id
+                    FROM static_stop_aliases a
+                    WHERE a.stop_uid = ?
+                    UNION
+                    SELECT n.feed_id, n.stop_id
+                    FROM family f
+                    CROSS JOIN LATERAL (
+                        SELECT s.feed_id, s.parent_station AS stop_id
+                        FROM static_stops s
+                        WHERE s.feed_id = f.feed_id AND s.stop_id = f.stop_id
+                          AND s.parent_station IS NOT NULL AND s.parent_station <> ''
+                        UNION ALL
+                        SELECT c.feed_id, c.stop_id
+                        FROM static_stops c
+                        WHERE c.feed_id = f.feed_id AND c.parent_station = f.stop_id
+                    ) n
+                ),
+                -- Station-driven gap fill: read the schedule rows AT the family stops through the
+                -- (feed_id, stop_id) index, then keep only those whose trip is currently live. The
+                -- previous orientation probed the static schedule once per hot trip, so the board
+                -- cost grew with the whole hot table - seconds at a hundred thousand hot trips,
+                -- past the datasource statement timeout at production sizes - while nearly every
+                -- probe found nothing because most live trips never serve the selected station.
+                station_schedule AS MATERIALIZED (
                     SELECT st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
                            st.arrival_time, st.arrival_time_overflow_days,
-                           st.departure_time, st.departure_time_overflow_days
-                    FROM static_stop_times st
-                    WHERE st.feed_id = f.feed_id AND st.stop_id = f.stop_id
-                ) st
-                JOIN static_trips t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id
-                LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
-                LEFT JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
-            ),
-            static_candidates AS (
-                SELECT x.trip_update_id, ss.feed_id, ss.stop_sequence, ss.stop_id, ss.trip_id,
-                       ss.route_id, ss.route_short_name, ss.stop_name, x.start_date,
-                       ss.arrival_time, COALESCE(ss.arrival_time_overflow_days, 0) AS arr_overflow,
-                       ss.departure_time, COALESCE(ss.departure_time_overflow_days, 0) AS dep_overflow,
-                       COALESCE(
-                           (SELECT a.agency_timezone FROM static_agency a
-                             WHERE a.feed_id = ss.feed_id AND a.agency_id = COALESCE(ss.agency_id, '')),
-                           (SELECT a.agency_timezone FROM static_agency a WHERE a.feed_id = ss.feed_id LIMIT 1),
-                           'UTC') AS tz
-                FROM station_schedule ss
-                CROSS JOIN LATERAL (
-                    SELECT m.id AS trip_update_id, m.start_date
-                    FROM rt_trip_updates_meta m
-                    JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
-                    WHERE m.feed_id = ss.feed_id AND m.trip_id = ss.trip_id
-                      AND NOT EXISTS (
-                          SELECT 1 FROM rt_stop_time_updates_hot h2
-                          WHERE h2.trip_update_id = m.id
-                            AND h2.stop_sequence = ss.stop_sequence
-                            AND (h2.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
-                                 OR COALESCE(h2.departure_time, h2.arrival_time) IS NOT NULL))
-                ) x
-            ),
-            static_rows AS (
-                SELECT sc.*,
-                       (sc.start_date + sc.departure_time + sc.dep_overflow * interval '1 day')
-                           AT TIME ZONE sc.tz AS resolved_dep,
-                       (sc.start_date + sc.arrival_time + sc.arr_overflow * interval '1 day')
-                           AT TIME ZONE sc.tz AS resolved_arr
-                FROM static_candidates sc
-            )
-            SELECT h.trip_update_id, h.feed_id::text AS feed_id, h.stop_sequence, h.stop_id,
-                   m.trip_id, m.route_id, r.route_short_name, s.stop_name,
-                   %1$s AS event_time,
-                   h.scheduled_arrival_time, h.scheduled_departure_time,
-                   COALESCE(h.effective_arrival_delay, h.arrival_delay) AS arrival_delay_seconds,
-                   COALESCE(h.effective_departure_delay, h.departure_delay) AS departure_delay_seconds,
-                   h.schedule_relationship::text AS schedule_relationship
-            FROM rt_stop_time_updates_hot h
-            JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-            LEFT JOIN static_routes r ON r.feed_id = h.feed_id AND r.route_id = m.route_id
-            LEFT JOIN static_stops s ON s.feed_id = h.feed_id AND s.stop_id = h.stop_id
-            WHERE (h.feed_id, h.stop_id) IN (SELECT feed_id, stop_id FROM family)
-              AND %1$s >= ? AND %1$s < ?
-              AND h.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
-            UNION ALL
-            SELECT sr.trip_update_id, sr.feed_id::text AS feed_id, sr.stop_sequence, sr.stop_id,
-                   sr.trip_id, sr.route_id, sr.route_short_name, sr.stop_name,
-                   %2$s AS event_time,
-                   sr.resolved_arr AS scheduled_arrival_time,
-                   sr.resolved_dep AS scheduled_departure_time,
-                   NULL::integer AS arrival_delay_seconds,
-                   NULL::integer AS departure_delay_seconds,
-                   'SCHEDULED' AS schedule_relationship
-            FROM static_rows sr
-            WHERE %2$s >= ? AND %2$s < ?
-            ORDER BY event_time ASC, trip_update_id ASC, stop_sequence ASC
-            LIMIT ?
+                           st.departure_time, st.departure_time_overflow_days,
+                           t.route_id, r.route_short_name, r.agency_id, s.stop_name
+                    FROM family f
+                    CROSS JOIN LATERAL (
+                        SELECT st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
+                               st.arrival_time, st.arrival_time_overflow_days,
+                               st.departure_time, st.departure_time_overflow_days
+                        FROM static_stop_times st
+                        WHERE st.feed_id = f.feed_id AND st.stop_id = f.stop_id
+                    ) st
+                    JOIN static_trips t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id
+                    LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
+                    LEFT JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
+                ),
+                static_candidates AS (
+                    SELECT x.trip_update_id, ss.feed_id, ss.stop_sequence, ss.stop_id, ss.trip_id,
+                           ss.route_id, ss.route_short_name, ss.stop_name, x.start_date,
+                           ss.arrival_time, COALESCE(ss.arrival_time_overflow_days, 0) AS arr_overflow,
+                           ss.departure_time, COALESCE(ss.departure_time_overflow_days, 0) AS dep_overflow,
+                           COALESCE(
+                               (SELECT a.agency_timezone FROM static_agency a
+                                 WHERE a.feed_id = ss.feed_id AND a.agency_id = COALESCE(ss.agency_id, '')),
+                               (SELECT a.agency_timezone FROM static_agency a WHERE a.feed_id = ss.feed_id LIMIT 1),
+                               'UTC') AS tz
+                    FROM station_schedule ss
+                    CROSS JOIN LATERAL (
+                        SELECT m.id AS trip_update_id, m.start_date
+                        FROM rt_trip_updates_meta m
+                        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
+                        WHERE m.feed_id = ss.feed_id AND m.trip_id = ss.trip_id
+                          AND NOT EXISTS (
+                              SELECT 1 FROM rt_stop_time_updates_hot h2
+                              WHERE h2.trip_update_id = m.id
+                                AND h2.stop_sequence = ss.stop_sequence
+                                AND (h2.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
+                                     OR COALESCE(h2.departure_time, h2.arrival_time) IS NOT NULL))
+                    ) x
+                ),
+                static_rows AS (
+                    SELECT sc.*,
+                           (sc.start_date + sc.departure_time + sc.dep_overflow * interval '1 day')
+                               AT TIME ZONE sc.tz AS resolved_dep,
+                           (sc.start_date + sc.arrival_time + sc.arr_overflow * interval '1 day')
+                               AT TIME ZONE sc.tz AS resolved_arr
+                    FROM static_candidates sc
+                )
+                SELECT h.trip_update_id, h.feed_id, h.stop_sequence, h.stop_id,
+                       m.trip_id, m.route_id, r.route_short_name, s.stop_name,
+                       %1$s AS event_time,
+                       h.scheduled_arrival_time, h.scheduled_departure_time,
+                       COALESCE(h.effective_arrival_delay, h.arrival_delay) AS arrival_delay_seconds,
+                       COALESCE(h.effective_departure_delay, h.departure_delay) AS departure_delay_seconds,
+                       h.schedule_relationship::text AS schedule_relationship
+                FROM rt_stop_time_updates_hot h
+                JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+                LEFT JOIN static_routes r ON r.feed_id = h.feed_id AND r.route_id = m.route_id
+                LEFT JOIN static_stops s ON s.feed_id = h.feed_id AND s.stop_id = h.stop_id
+                WHERE (h.feed_id, h.stop_id) IN (SELECT feed_id, stop_id FROM family)
+                  AND %1$s >= ? AND %1$s < ?
+                  AND h.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
+                UNION ALL
+                SELECT sr.trip_update_id, sr.feed_id, sr.stop_sequence, sr.stop_id,
+                       sr.trip_id, sr.route_id, sr.route_short_name, sr.stop_name,
+                       %2$s AS event_time,
+                       sr.resolved_arr AS scheduled_arrival_time,
+                       sr.resolved_dep AS scheduled_departure_time,
+                       NULL::integer AS arrival_delay_seconds,
+                       NULL::integer AS departure_delay_seconds,
+                       'SCHEDULED' AS schedule_relationship
+                FROM static_rows sr
+                WHERE %2$s >= ? AND %2$s < ?
+                ORDER BY event_time ASC, trip_update_id ASC, stop_sequence ASC
+                LIMIT ?
+            ) b
+            -- The destination is the trip's last scheduled stop, resolved only for the rows the
+            -- limit kept: one backward probe on the stop-times primary key per returned row
+            -- rather than one per candidate. A trip without static stop times (an ADDED one)
+            -- keeps its row with a null destination.
+            LEFT JOIN LATERAL (
+                SELECT s.stop_name
+                FROM static_stop_times st
+                JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
+                WHERE st.feed_id = b.feed_id AND st.trip_id = b.trip_id
+                ORDER BY st.stop_sequence DESC
+                LIMIT 1
+            ) d ON TRUE
+            ORDER BY b.event_time ASC, b.trip_update_id ASC, b.stop_sequence ASC
             """.formatted(liveEventTime, staticEventTime);
         try (Connection connection = dataSource.getConnection();
                 var statement = connection.prepareStatement(sql)) {
@@ -1676,7 +1700,8 @@ public class GtfsQueryRepository {
                             offsetDateTime(rs, "event_time"),
                             offsetDateTime(rs, arrivals ? "scheduled_arrival_time" : "scheduled_departure_time"),
                             nullableInt(rs, arrivals ? "arrival_delay_seconds" : "departure_delay_seconds"),
-                            rs.getString("schedule_relationship")));
+                            rs.getString("schedule_relationship"),
+                            rs.getString("destination")));
                 }
                 return items;
             }

@@ -494,6 +494,9 @@ message StationBoardEntry {
   optional int32 delay_seconds = 11;
   // SCHEDULED, SKIPPED, NO_DATA, UNSCHEDULED or ADDED.
   string schedule_relationship = 12;
+  // The name of the trip's last scheduled stop, resolved from the static schedule;
+  // absent when the trip has no static stop times (for example an ADDED trip).
+  optional string destination = 13;
 }
 
 // A station board is one bounded list, not a page: the window and the limit

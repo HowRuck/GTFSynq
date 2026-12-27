@@ -33,7 +33,8 @@ final class StationBoardRows {
                 instant(message.getEventTime()),
                 instant(message.hasScheduledTime(), message.getScheduledTime()),
                 message.hasDelaySeconds() ? message.getDelaySeconds() : null,
-                message.getScheduleRelationship());
+                message.getScheduleRelationship(),
+                text(message.hasDestination(), message.getDestination()));
     }
 
     private static @Nullable String text(boolean present, String value) {

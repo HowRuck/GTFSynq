@@ -9,6 +9,7 @@ import org.example.gtfsynq.api.dto.FeedHealthDto;
 import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
@@ -512,5 +513,32 @@ class GtfsQueryMapperTest {
         assertThat(update.hasStopLon()).isTrue();
         assertThat(update.getStopLat()).isEqualTo(52.52);
         assertThat(update.getStopLon()).isEqualTo(13.405);
+    }
+
+    @Test
+    void mapsTheBoardDestinationOnlyWhenOneWasResolved() {
+        var reply = GtfsQueryMapper.stationBoardReply(List.of(boardEntry("Central - North"), boardEntry(null)));
+
+        var first = reply.getItems(0);
+        assertThat(first.hasDestination()).isTrue();
+        assertThat(first.getDestination()).isEqualTo("Central - North");
+        assertThat(reply.getItems(1).hasDestination()).isFalse();
+    }
+
+    private static StationBoardEntryDto boardEntry(String destination) {
+        return new StationBoardEntryDto(
+                1L,
+                "feed",
+                "trip",
+                "route",
+                "10",
+                "stop",
+                "Stop",
+                1,
+                OffsetDateTime.now(),
+                OffsetDateTime.now(),
+                0,
+                "SCHEDULED",
+                destination);
     }
 }

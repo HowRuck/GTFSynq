@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
 ///
 /// A plain value instead of the generated protocol message, so the board renders without the
 /// schema and a test builds a row without a protobuf builder. A feed may omit the trip, route,
-/// stop name, scheduled time and delay, so absence is `null` rather than a presence flag.
+/// stop name, scheduled time, delay and destination, so absence is `null` rather than a presence
+/// flag.
 public record StationBoardRow(
         long tripUpdateId,
         String feedId,
@@ -21,7 +22,8 @@ public record StationBoardRow(
         Instant eventTime,
         @Nullable Instant scheduledTime,
         @Nullable Integer delaySeconds,
-        String scheduleRelationship) {
+        String scheduleRelationship,
+        @Nullable String destination) {
 
     /// The line label: the static short name when the feed publishes one, otherwise the route id.
     public String line() {

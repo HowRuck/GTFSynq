@@ -7,6 +7,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.Grid.Column;
 import com.vaadin.flow.component.grid.HeaderRow;
 import com.vaadin.flow.component.html.Span;
+import java.time.Duration;
 import java.time.Instant;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
@@ -172,9 +173,16 @@ public final class Columns {
         grid.addColumn(row -> UiFormat.time(row.eventTime()))
                 .setHeader(grid.getTranslation("column.time"))
                 .setKey("time");
+        grid.addColumn(row -> countdownText(grid, row))
+                .setHeader(grid.getTranslation("column.countdown"))
+                .setKey("countdown")
+                .setPartNameGenerator(row -> countdownPart(row.eventTime(), Instant.now()));
         grid.addColumn(StationBoardRow::line)
                 .setHeader(grid.getTranslation("column.route"))
                 .setKey("line");
+        grid.addColumn(row -> UiFormat.text(row.destination()))
+                .setHeader(grid.getTranslation("column.destination"))
+                .setKey("destination");
         grid.addColumn(StationBoardRow::feedId)
                 .setHeader(grid.getTranslation("column.feed"))
                 .setKey("feed");
@@ -381,5 +389,37 @@ public final class Columns {
             return "delay-late";
         }
         return "delay-on-time";
+    }
+
+    /// Whole minutes from {@code now} until the board event, truncated toward zero; negative
+    /// once the event has passed.
+    private static long minutesUntil(Instant eventTime, Instant now) {
+        return Duration.between(now, eventTime).toMinutes();
+    }
+
+    /// Countdown cell text: the translated "now" inside the last minute, otherwise the
+    /// translated "in N minutes" pattern.
+    private static String countdownText(Grid<StationBoardRow> grid, StationBoardRow row) {
+        var minutes = minutesUntil(row.eventTime(), Instant.now());
+        return minutes < 1
+                ? grid.getTranslation("board.countdown.now")
+                : grid.getTranslation("board.countdown.minutes", minutes);
+    }
+
+    /// Part name that colors a countdown by urgency: red with extra weight once the event is
+    /// due, orange within five minutes, blue within a quarter hour, and the default text color
+    /// beyond that. The stylesheet colors the parts, as it does the delay parts.
+    public static String countdownPart(Instant eventTime, Instant now) {
+        var minutes = minutesUntil(eventTime, now);
+        if (minutes < 1) {
+            return "countdown-now";
+        }
+        if (minutes <= 5) {
+            return "countdown-soon";
+        }
+        if (minutes <= 15) {
+            return "countdown-upcoming";
+        }
+        return null;
     }
 }

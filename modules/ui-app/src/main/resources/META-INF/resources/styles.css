@@ -215,6 +215,24 @@ vaadin-grid::part(delay-severe) {
 }
 
 /*
+ * Station board countdown: color the "in N min" cell by how soon the event is.
+ * The part names come from Columns.countdownPart(); the tokens are Aura's
+ * accessible text colors, so they follow the light and dark color schemes.
+ */
+vaadin-grid::part(countdown-now) {
+    color: var(--aura-red-text);
+    font-weight: var(--aura-font-weight-semibold);
+}
+
+vaadin-grid::part(countdown-soon) {
+    color: var(--aura-orange-text);
+}
+
+vaadin-grid::part(countdown-upcoming) {
+    color: var(--aura-blue-text);
+}
+
+/*
  * Clock in the navbar. Tabular figures keep the ticking digits from shifting
  * the surrounding layout, and the secondary color keeps it from competing with
  * the navigation.
