@@ -95,19 +95,8 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
             return Stream.empty();
         }
         return client
-                .stopClusters(new PageQuery(
-                        null,
-                        filter,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        page,
-                        limit,
-                        "stopName",
-                        false))
+                .stopClusters(
+                        new PageQuery(null, filter, null, null, null, null, null, null, page, limit, "stopName", false))
                 .items()
                 .stream();
     }
