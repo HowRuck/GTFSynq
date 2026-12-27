@@ -50,8 +50,9 @@ public class RealtimeResource {
         return repository.liveStopTimeUpdates(tripUpdateId);
     }
 
-    /// The live board of one merged stop cluster. The window defaults to the next two hours from
-    /// now; {@code from} and {@code to} are ISO-8601 instants.
+    /// The board of one merged stop cluster: live predictions with the static schedule filling
+    /// the gaps of trips that are live. The window defaults to the next two hours from now;
+    /// {@code from} and {@code to} are ISO-8601 instants.
     @GET
     @Path("/station-board")
     public List<StationBoardEntryDto> stationBoard(

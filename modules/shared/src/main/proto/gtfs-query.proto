@@ -472,7 +472,8 @@ message StationBoardRequest {
   int32 limit = 5;
 }
 
-// One prediction at one member stop of the cluster.
+// One board event at one member stop of the cluster: a live prediction, or the scheduled time
+// where the feed sent none for a trip that is live.
 message StationBoardEntry {
   int64 trip_update_id = 1;
   string feed_id = 2;

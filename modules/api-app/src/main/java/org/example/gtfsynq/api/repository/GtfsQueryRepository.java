@@ -1530,18 +1530,24 @@ public class GtfsQueryRepository {
         return TripStopMerge.merge(scheduledStops(tripUpdateId), liveStopTimes(tripUpdateId));
     }
 
-    /// The live board of one merged stop cluster: the predictions at its station family across
-    /// feeds, ordered by event time. The family is the cluster's member stops plus their parent
-    /// stations and every sibling platform, so one board answers for a whole station. Departures
-    /// read the departure time, arrivals the arrival time, each falling back to the other when a
-    /// feed sends only one; skipped stops are not board events. A prediction that names its stop
-    /// only through {@code assigned_stop_id} does not match, because the stop index leads with
-    /// {@code stop_id}.
+    /// The board of one merged stop cluster: the predictions at its station family across feeds,
+    /// ordered by event time, with the static schedule filling the gaps. The family is the
+    /// cluster's member stops plus their parent stations and every sibling platform, so one board
+    /// answers for a whole station. A trip counts as live while it sits in
+    /// {@code rt_trip_updates_hot}; its scheduled stop times resolve against the start date the
+    /// live message carries and the agency time zone, the same rule the trip detail pane uses. A
+    /// family stop with a usable live prediction, or a SKIPPED one, keeps the live row alone; a
+    /// stop the feed never updated, or updated without times, falls back to its scheduled time.
+    /// Departures read the departure time, arrivals the arrival time, each falling back to the
+    /// other when a feed sends only one. A prediction that names its stop only through
+    /// {@code assigned_stop_id} does not match, because the stop index leads with {@code stop_id}.
     public List<StationBoardEntryDto> stationBoard(
             String stopUid, String direction, Instant from, Instant to, int limit) {
         var arrivals = "ARRIVALS".equals(direction);
-        var eventTime =
+        var liveEventTime =
                 arrivals ? "COALESCE(h.arrival_time, h.departure_time)" : "COALESCE(h.departure_time, h.arrival_time)";
+        var staticEventTime =
+                arrivals ? "COALESCE(sr.resolved_arr, sr.resolved_dep)" : "COALESCE(sr.resolved_dep, sr.resolved_arr)";
         var sql = """
             WITH RECURSIVE family(feed_id, stop_id) AS (
                 SELECT a.feed_id, a.stop_id
@@ -1560,6 +1566,42 @@ public class GtfsQueryRepository {
                     FROM static_stops c
                     WHERE c.feed_id = f.feed_id AND c.parent_station = f.stop_id
                 ) n
+            ),
+            live_trips AS (
+                SELECT h.trip_update_id, h.feed_id, m.trip_id, m.start_date
+                FROM rt_trip_updates_hot h
+                JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+            ),
+            static_candidates AS (
+                SELECT lt.trip_update_id, st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
+                       t.route_id, r.route_short_name, s.stop_name, lt.start_date,
+                       st.arrival_time, COALESCE(st.arrival_time_overflow_days, 0) AS arr_overflow,
+                       st.departure_time, COALESCE(st.departure_time_overflow_days, 0) AS dep_overflow,
+                       COALESCE(
+                           (SELECT a.agency_timezone FROM static_agency a
+                             WHERE a.feed_id = st.feed_id AND a.agency_id = COALESCE(r.agency_id, '')),
+                           (SELECT a.agency_timezone FROM static_agency a WHERE a.feed_id = st.feed_id LIMIT 1),
+                           'UTC') AS tz
+                FROM live_trips lt
+                JOIN static_stop_times st ON st.feed_id = lt.feed_id AND st.trip_id = lt.trip_id
+                JOIN static_trips t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id
+                LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
+                LEFT JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
+                WHERE (st.feed_id, st.stop_id) IN (SELECT feed_id, stop_id FROM family)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM rt_stop_time_updates_hot h
+                      WHERE h.trip_update_id = lt.trip_update_id
+                        AND h.stop_sequence = st.stop_sequence
+                        AND (h.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
+                             OR COALESCE(h.departure_time, h.arrival_time) IS NOT NULL))
+            ),
+            static_rows AS (
+                SELECT sc.*,
+                       (sc.start_date + sc.departure_time + sc.dep_overflow * interval '1 day')
+                           AT TIME ZONE sc.tz AS resolved_dep,
+                       (sc.start_date + sc.arrival_time + sc.arr_overflow * interval '1 day')
+                           AT TIME ZONE sc.tz AS resolved_arr
+                FROM static_candidates sc
             )
             SELECT h.trip_update_id, h.feed_id::text AS feed_id, h.stop_sequence, h.stop_id,
                    m.trip_id, m.route_id, r.route_short_name, s.stop_name,
@@ -1575,15 +1617,28 @@ public class GtfsQueryRepository {
             WHERE (h.feed_id, h.stop_id) IN (SELECT feed_id, stop_id FROM family)
               AND %1$s >= ? AND %1$s < ?
               AND h.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
-            ORDER BY %1$s ASC, h.trip_update_id ASC, h.stop_sequence ASC
+            UNION ALL
+            SELECT sr.trip_update_id, sr.feed_id::text AS feed_id, sr.stop_sequence, sr.stop_id,
+                   sr.trip_id, sr.route_id, sr.route_short_name, sr.stop_name,
+                   %2$s AS event_time,
+                   sr.resolved_arr AS scheduled_arrival_time,
+                   sr.resolved_dep AS scheduled_departure_time,
+                   NULL::integer AS arrival_delay_seconds,
+                   NULL::integer AS departure_delay_seconds,
+                   'SCHEDULED' AS schedule_relationship
+            FROM static_rows sr
+            WHERE %2$s >= ? AND %2$s < ?
+            ORDER BY event_time ASC, trip_update_id ASC, stop_sequence ASC
             LIMIT ?
-            """.formatted(eventTime);
+            """.formatted(liveEventTime, staticEventTime);
         try (Connection connection = dataSource.getConnection();
                 var statement = connection.prepareStatement(sql)) {
             statement.setString(1, stopUid);
             statement.setObject(2, OffsetDateTime.ofInstant(from, ZoneOffset.UTC));
             statement.setObject(3, OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
-            statement.setInt(4, Math.clamp(limit, 1, MAX_PAGE_SIZE));
+            statement.setObject(4, OffsetDateTime.ofInstant(from, ZoneOffset.UTC));
+            statement.setObject(5, OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
+            statement.setInt(6, Math.clamp(limit, 1, MAX_PAGE_SIZE));
             try (ResultSet rs = statement.executeQuery()) {
                 List<StationBoardEntryDto> items = new ArrayList<>();
                 while (rs.next()) {

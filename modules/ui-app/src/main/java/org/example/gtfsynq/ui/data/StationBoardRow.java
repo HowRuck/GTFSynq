@@ -3,7 +3,8 @@ package org.example.gtfsynq.ui.data;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
-/// One row of a station board: a live prediction at one member stop of the selected cluster.
+/// One row of a station board: a live prediction, or the scheduled time filling a gap the feed
+/// left, at one member stop of the selected cluster.
 ///
 /// A plain value instead of the generated protocol message, so the board renders without the
 /// schema and a test builds a row without a protobuf builder. A feed may omit the trip, route,

@@ -227,7 +227,8 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoa
         });
     }
 
-    /// The live board of one merged stop cluster over {@code [from, to)}.
+    /// The board of one merged stop cluster over {@code [from, to)}: live predictions with the
+    /// static schedule filling the gaps of trips that are live.
     @Override
     public List<StationBoardRow> stationBoard(
             String stopUid, BoardDirection direction, Instant from, Instant to, int limit) {

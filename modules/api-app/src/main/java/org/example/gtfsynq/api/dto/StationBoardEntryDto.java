@@ -2,9 +2,10 @@ package org.example.gtfsynq.api.dto;
 
 import java.time.OffsetDateTime;
 
-/// One row of a station board: a live prediction at one member stop of the merged cluster, with
-/// the line name resolved from the static schedule. The event time is the departure or arrival
-/// the board was asked for, delay included.
+/// One row of a station board: a live prediction, or the scheduled time filling a gap the feed
+/// left, at one member stop of the merged cluster, with the line name resolved from the static
+/// schedule. The event time is the departure or arrival the board was asked for, delay included
+/// when a live prediction carries one.
 public record StationBoardEntryDto(
         long tripUpdateId,
         String feedId,
