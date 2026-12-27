@@ -122,9 +122,12 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         return tabs;
     }
 
+    /// The heading names the selected station; with no selection it stays hidden — the search
+    /// field above already says what to do, so no prompt sentence is needed.
     private void renderHeading() {
         var name = viewModel.stationName().get();
-        heading.setText(name.isEmpty() ? getTranslation("board.searchPrompt") : name);
+        heading.setText(name);
+        heading.setVisible(!name.isEmpty());
     }
 
     /// Loading keeps the previous rows on screen; every other state replaces them.
