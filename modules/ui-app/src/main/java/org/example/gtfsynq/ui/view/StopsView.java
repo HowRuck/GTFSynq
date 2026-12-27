@@ -17,7 +17,8 @@ import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
 /// Static GTFS stops and stations, plus the cross-feed merge of those stops: one cluster per
 /// physical stop, as computed by the store app's stop merge. The feed and search filters drive
-/// both tables; the location-type filter only applies to feed-local stops.
+/// both tables; the location-type filter only applies to feed-local stops, the cluster-size
+/// filter only to the merged clusters.
 @Route(value = "stops", layout = MainLayout.class)
 public class StopsView extends VerticalLayout implements HasDynamicTitle {
 
@@ -34,6 +35,10 @@ public class StopsView extends VerticalLayout implements HasDynamicTitle {
                 getTranslation("filter.locationType.placeholder"),
                 type -> getTranslation("filter.locationType." + type),
                 stopsTable::setLocationType);
+        var clusterSize = Filters.clusterSize(
+                getTranslation("filter.clusterSize.placeholder"),
+                preset -> getTranslation("filter.clusterSize." + preset.key()),
+                clustersTable::setClusterSize);
         var search = Filters.search(getTranslation("filter.search.placeholder"), value -> {
             stopsTable.setSearch(value);
             clustersTable.setSearch(value);
@@ -41,7 +46,7 @@ public class StopsView extends VerticalLayout implements HasDynamicTitle {
 
         setSizeFull();
         add(
-                PageHeader.create(feed, locationType, search),
+                PageHeader.create(feed, locationType, clusterSize, search),
                 new H3(getTranslation("stops.section.feedLocal")),
                 stopsTable,
                 new H3(getTranslation("stops.section.clusters")),

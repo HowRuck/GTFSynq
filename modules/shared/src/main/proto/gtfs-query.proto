@@ -270,6 +270,11 @@ message StopClustersRequest {
   int32 size = 4;
   string sort = 5;
   string direction = 6;
+  // Size bounds on the cluster: its member count (feed-local stops merged into
+  // it) and its feed count. Unset means unbounded.
+  optional int32 min_member_count = 7;
+  optional int32 max_member_count = 8;
+  optional int32 min_feed_count = 9;
 }
 
 message StopClustersReply {

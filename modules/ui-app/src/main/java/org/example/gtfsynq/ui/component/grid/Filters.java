@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.example.gtfsynq.ui.data.ClusterSizeFilter;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.support.BackgroundLoads;
 
@@ -128,6 +129,16 @@ public final class Filters {
             options.put(type, label.apply(type));
         }
         return select(placeholder, "13rem", options, onChange);
+    }
+
+    /// Merged stop-cluster size selector; an empty value means all sizes.
+    public static ComboBox<ClusterSizeFilter> clusterSize(
+            String placeholder, Function<ClusterSizeFilter, String> label, Consumer<ClusterSizeFilter> onChange) {
+        var options = new LinkedHashMap<ClusterSizeFilter, String>();
+        for (var preset : ClusterSizeFilter.PRESETS) {
+            options.put(preset, label.apply(preset));
+        }
+        return select(placeholder, "12rem", options, onChange);
     }
 
     /// Feed kind selector: static or realtime; an empty value means both.

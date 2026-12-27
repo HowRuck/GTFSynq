@@ -194,6 +194,18 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource {
         if (query.feedId() != null) {
             request.setFeedId(query.feedId());
         }
+        var clusterSize = query.clusterSize();
+        if (clusterSize != null) {
+            if (clusterSize.minMemberCount() != null) {
+                request.setMinMemberCount(clusterSize.minMemberCount());
+            }
+            if (clusterSize.maxMemberCount() != null) {
+                request.setMaxMemberCount(clusterSize.maxMemberCount());
+            }
+            if (clusterSize.minFeedCount() != null) {
+                request.setMinFeedCount(clusterSize.minFeedCount());
+            }
+        }
         return call(() -> {
             var reply = stub().listStopClusters(request.build());
             return page(reply.getItemsList(), reply.getPage());

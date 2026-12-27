@@ -128,6 +128,9 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
                 () -> GtfsQueryMapper.stopClustersReply(repository.stopClusters(
                         request.getFeedId(),
                         request.getSearch(),
+                        request.hasMinMemberCount() ? request.getMinMemberCount() : null,
+                        request.hasMaxMemberCount() ? request.getMaxMemberCount() : null,
+                        request.hasMinFeedCount() ? request.getMinFeedCount() : null,
                         request.getPage(),
                         request.getSize(),
                         request.getSort(),

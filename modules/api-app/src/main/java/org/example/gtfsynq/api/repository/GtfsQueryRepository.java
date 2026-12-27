@@ -653,9 +653,18 @@ public class GtfsQueryRepository {
 
     /// The merged view of stops across feeds: one row per {@code stop_clusters} cluster with its
     /// canonical member and its member count from {@code static_stop_aliases}. A feed filter
-    /// keeps only clusters that contain a stop of that feed.
+    /// keeps only clusters that contain a stop of that feed; the size bounds keep clusters by
+    /// their member count and feed count.
     public PageResponse<StopClusterDto> stopClusters(
-            String feedId, String search, int page, int size, String sort, String direction) {
+            String feedId,
+            String search,
+            Integer minMemberCount,
+            Integer maxMemberCount,
+            Integer minFeedCount,
+            int page,
+            int size,
+            String sort,
+            String direction) {
         List<String> conditions = new ArrayList<>();
         List<Object> parameters = new ArrayList<>();
         if (hasText(feedId)) {
@@ -670,18 +679,31 @@ public class GtfsQueryRepository {
             addLike(parameters, searchTerm);
         }
 
-        // The aggregate lives in a subquery because the page helper appends WHERE after the select.
-        var select = """
-            SELECT * FROM (
-                SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
-                       c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
-                       c.feed_count, count(a.stop_id) AS member_count
-                FROM stop_clusters c
-                LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
-                GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count
-            ) c
+        if (minMemberCount != null) {
+            conditions.add("c.member_count >= ?");
+            parameters.add(minMemberCount);
+        }
+        if (maxMemberCount != null) {
+            conditions.add("c.member_count <= ?");
+            parameters.add(maxMemberCount);
+        }
+        if (minFeedCount != null) {
+            conditions.add("c.feed_count >= ?");
+            parameters.add(minFeedCount);
+        }
+
+        // The aggregate lives in a subquery because the page helper appends WHERE after the
+        // select; the count repeats it so the member-count conditions apply to both.
+        var aggregate = """
+            SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
+                   c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
+                   c.feed_count, count(a.stop_id) AS member_count
+            FROM stop_clusters c
+            LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
+            GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count
             """;
-        var count = "SELECT count(*) FROM stop_clusters c";
+        var select = "SELECT * FROM (" + aggregate + ") c";
+        var count = "SELECT count(*) FROM (" + aggregate + ") c";
         var order =
                 sortColumn(STOP_CLUSTER_SORTS, sort, "c.stop_name") + " " + direction(direction) + ", c.stop_uid ASC";
         return page(

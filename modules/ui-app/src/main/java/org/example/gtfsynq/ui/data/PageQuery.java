@@ -15,6 +15,7 @@ public record PageQuery(
         @Nullable Integer routeType,
         @Nullable Integer directionId,
         @Nullable Integer locationType,
+        @Nullable ClusterSizeFilter clusterSize,
         int page,
         int size,
         String sort,

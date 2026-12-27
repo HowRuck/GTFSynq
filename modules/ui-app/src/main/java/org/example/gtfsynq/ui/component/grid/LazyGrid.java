@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import org.example.gtfsynq.ui.data.ClusterSizeFilter;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.PageLoader;
 import org.example.gtfsynq.ui.data.PageQuery;
@@ -33,6 +34,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     private Integer routeType;
     private Integer directionId;
     private Integer locationType;
+    private ClusterSizeFilter clusterSize;
     private String lastError;
 
     public LazyGrid(
@@ -102,6 +104,15 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
+    /// Filters stop clusters by a size preset; {@code null} means all sizes.
+    public void setClusterSize(ClusterSizeFilter value) {
+        if (Objects.equals(clusterSize, value)) {
+            return;
+        }
+        clusterSize = value;
+        refresh();
+    }
+
     /// Reloads the grid from the backend.
     public void refresh() {
         getDataProvider().refreshAll();
@@ -126,6 +137,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
                             routeType,
                             directionId,
                             locationType,
+                            clusterSize,
                             page,
                             size,
                             sortKey,
