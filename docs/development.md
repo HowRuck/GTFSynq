@@ -400,10 +400,11 @@ Therefore:
    long transaction is held. The price: a failed concurrent build leaves an `INVALID` index that
    must be dropped and rebuilt, and `flyway repair` does not help — it fixes checksums only, and
    never marks a migration applied. Concurrent scripts are safe anywhere in the chain, including
-   mid-run on a fresh database: `FlywayMigrationRunner` sets
-   `postgresql.transactional.lock=false`, without which Flyway 13's transaction-held schema lock
-   self-deadlocks with any concurrent script that is not the first migration of the run (this
-   hung fresh-database provisioning at `V20261214_03` until the runner existed).
+   mid-run on a fresh database: `FlywayTransactionalLockCustomizer` sets
+   `postgresql.transactional.lock=false` through the extension's configuration-customizer SPI,
+   without which Flyway 13's transaction-held schema lock self-deadlocks with any concurrent
+   script that is not the first migration of the run (this hung fresh-database provisioning at
+   `V20261214_03`).
 3. Give the build memory. The default 64 MB `maintenance_work_mem` spilled gigabytes of GIN
    tuples to temp files on the production table; `store-app` now passes
    `-c idle_in_transaction_session_timeout=0 -c maintenance_work_mem=1GB` through
