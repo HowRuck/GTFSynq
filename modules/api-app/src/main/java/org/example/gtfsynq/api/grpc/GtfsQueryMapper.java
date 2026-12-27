@@ -11,6 +11,7 @@ import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
@@ -26,6 +27,8 @@ import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.RoutesReply;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsReply;
+import org.example.gtfsynq.shared.protocol.query.StationBoardEntry;
+import org.example.gtfsynq.shared.protocol.query.StationBoardReply;
 import org.example.gtfsynq.shared.protocol.query.Stop;
 import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.shared.protocol.query.StopClustersReply;
@@ -166,6 +169,29 @@ final class GtfsQueryMapper {
             if (cluster.lon() != null) {
                 item.setLon(cluster.lon());
             }
+            reply.addItems(item);
+        }
+        return reply.build();
+    }
+
+    static StationBoardReply stationBoardReply(List<StationBoardEntryDto> entries) {
+        var reply = StationBoardReply.newBuilder();
+        for (var entry : entries) {
+            var item = StationBoardEntry.newBuilder()
+                    .setTripUpdateId(entry.tripUpdateId())
+                    .setFeedId(entry.feedId())
+                    .setStopId(entry.stopId())
+                    .setStopSequence(entry.stopSequence())
+                    .setEventTime(timestamp(entry.eventTime()))
+                    .setScheduleRelationship(entry.scheduleRelationship());
+            setIfPresent(entry.tripId(), item::setTripId);
+            setIfPresent(entry.routeId(), item::setRouteId);
+            setIfPresent(entry.routeShortName(), item::setRouteShortName);
+            setIfPresent(entry.stopName(), item::setStopName);
+            if (entry.scheduledTime() != null) {
+                item.setScheduledTime(timestamp(entry.scheduledTime()));
+            }
+            setIfPresent(entry.delaySeconds(), item::setDelaySeconds);
             reply.addItems(item);
         }
         return reply.build();

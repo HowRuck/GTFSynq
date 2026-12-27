@@ -57,6 +57,10 @@ service GtfsQueryService {
 
   // The stop time updates of one trip update, ordered by stop sequence.
   rpc ListStopTimeUpdates(StopTimeUpdatesRequest) returns (StopTimeUpdatesReply);
+
+  // The live departure or arrival board of one merged stop cluster: the
+  // predictions at its member stops across feeds, ordered by event time.
+  rpc GetStationBoard(StationBoardRequest) returns (StationBoardReply);
 }
 
 message OverviewRequest {}
@@ -450,4 +454,46 @@ message StopTimeUpdatesRequest {
 // the static schedule with the live stop time updates layered on top.
 message StopTimeUpdatesReply {
   repeated StopTimeUpdate items = 1;
+}
+
+message StationBoardRequest {
+  // The merged cluster (stop_clusters.stop_uid) whose member stops the board covers.
+  string stop_uid = 1;
+  // DEPARTURES reads the departure times, ARRIVALS the arrival times.
+  string direction = 2;
+  // The window start, inclusive; usually now.
+  google.protobuf.Timestamp from = 3;
+  // The window end, exclusive.
+  google.protobuf.Timestamp to = 4;
+  // Maximum rows returned, earliest first.
+  int32 limit = 5;
+}
+
+// One prediction at one member stop of the cluster.
+message StationBoardEntry {
+  int64 trip_update_id = 1;
+  string feed_id = 2;
+  optional string trip_id = 3;
+  optional string route_id = 4;
+  // Line name from the static schedule; absent when the route is unknown.
+  optional string route_short_name = 5;
+  // The feed-local member stop this event happens at.
+  string stop_id = 6;
+  // The member stop's own name, which can differ from the cluster name.
+  optional string stop_name = 7;
+  int32 stop_sequence = 8;
+  // The predicted event time, delay included.
+  google.protobuf.Timestamp event_time = 9;
+  // The scheduled event time; absent when the feed sends no schedule.
+  optional google.protobuf.Timestamp scheduled_time = 10;
+  // The event's delay in seconds; absent when the feed publishes none.
+  optional int32 delay_seconds = 11;
+  // SCHEDULED, SKIPPED, NO_DATA, UNSCHEDULED or ADDED.
+  string schedule_relationship = 12;
+}
+
+// A station board is one bounded list, not a page: the window and the limit
+// bound it, so the reply carries the whole board.
+message StationBoardReply {
+  repeated StationBoardEntry items = 1;
 }

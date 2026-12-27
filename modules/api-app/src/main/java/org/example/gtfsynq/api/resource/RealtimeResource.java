@@ -8,8 +8,11 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import org.example.gtfsynq.api.dto.PageResponse;
+import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
@@ -45,5 +48,20 @@ public class RealtimeResource {
     @Path("/trip-updates/{tripUpdateId}/stop-time-updates")
     public List<StopTimeUpdateDto> stopTimeUpdates(@PathParam("tripUpdateId") long tripUpdateId) {
         return repository.liveStopTimeUpdates(tripUpdateId);
+    }
+
+    /// The live board of one merged stop cluster. The window defaults to the next two hours from
+    /// now; {@code from} and {@code to} are ISO-8601 instants.
+    @GET
+    @Path("/station-board")
+    public List<StationBoardEntryDto> stationBoard(
+            @QueryParam("stopUid") String stopUid,
+            @QueryParam("direction") @DefaultValue("DEPARTURES") String direction,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to,
+            @QueryParam("limit") @DefaultValue("50") int limit) {
+        var start = from == null ? Instant.now() : Instant.parse(from);
+        var end = to == null ? start.plus(Duration.ofHours(2)) : Instant.parse(to);
+        return repository.stationBoard(stopUid, direction, start, end, limit);
     }
 }

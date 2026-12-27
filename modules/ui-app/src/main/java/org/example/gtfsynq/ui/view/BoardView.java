@@ -1,0 +1,148 @@
+package org.example.gtfsynq.ui.view;
+
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.combobox.ComboBox;
+import com.vaadin.flow.component.combobox.ComboBoxVariant;
+import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.tabs.Tab;
+import com.vaadin.flow.component.tabs.Tabs;
+import com.vaadin.flow.router.HasDynamicTitle;
+import com.vaadin.flow.router.Route;
+import com.vaadin.flow.signals.Signal;
+import jakarta.inject.Inject;
+import java.text.MessageFormat;
+import java.util.List;
+import java.util.stream.Stream;
+import org.example.gtfsynq.shared.protocol.query.StopCluster;
+import org.example.gtfsynq.ui.MainLayout;
+import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.component.PageHeader;
+import org.example.gtfsynq.ui.component.grid.BoardGrid;
+import org.example.gtfsynq.ui.data.BoardDirection;
+import org.example.gtfsynq.ui.data.PageQuery;
+import org.example.gtfsynq.ui.viewmodel.BoardViewModel;
+import org.example.gtfsynq.ui.viewmodel.BoardViewModel.BoardState;
+
+/// The live departure and arrival board of one merged stop cluster.
+///
+/// The search box asks the cluster list for name matches as the user types; picking a station
+/// loads the predictions at its member stops across feeds, so one board answers for every feed
+/// that serves the physical stop. `BoardViewModel` owns the window and the load rules; the view
+/// owns the controls, the columns and the translations.
+@Route(value = "board", layout = MainLayout.class)
+public class BoardView extends VerticalLayout implements HasDynamicTitle {
+
+    /// Shorter terms are ignored, matching the search filter everywhere else in the console.
+    private static final int MIN_SEARCH_LENGTH = 3;
+
+    private final BoardViewModel viewModel;
+    private final BoardGrid board;
+    private final H3 heading;
+    private final Span status;
+    private final String loadErrorPattern;
+
+    @Inject
+    public BoardView(GtfsQueryClient client) {
+        viewModel = new BoardViewModel(client);
+        // Resolve the localised pattern on the UI thread; the effects may run during a load.
+        loadErrorPattern = getTranslation("grid.error.load", "{0}");
+
+        var station = stationSearch(client);
+        var direction = directionTabs();
+        var refresh = new Button(getTranslation("board.refresh"), _ -> viewModel.load());
+
+        board = new BoardGrid();
+        heading = new H3();
+        status = new Span();
+
+        setSizeFull();
+        add(PageHeader.create(station, direction, refresh), heading, status, board);
+        setFlexGrow(1, board);
+
+        Signal.effect(heading, () -> {
+            var name = viewModel.stationName().get();
+            heading.setText(name.isEmpty() ? getTranslation("board.searchPrompt") : name);
+        });
+        Signal.effect(board, () -> renderBoard(viewModel.board().get()));
+        Signal.effect(status, () -> renderStatus(viewModel.board().get()));
+    }
+
+    /// The station picker: name matches from the merged cluster list, fetched as the user types.
+    private ComboBox<StopCluster> stationSearch(GtfsQueryClient client) {
+        var station = new ComboBox<StopCluster>();
+        var placeholder = getTranslation("filter.search.placeholder");
+        station.setPlaceholder(placeholder);
+        station.getElement().setAttribute("aria-label", placeholder);
+        station.setClearButtonVisible(true);
+        station.setAllowCustomValue(false);
+        station.setWidth("22rem");
+        station.addThemeVariants(ComboBoxVariant.SMALL);
+        station.setItemLabelGenerator(cluster -> cluster.getStopName() + " · " + cluster.getCanonicalFeed());
+        station.setItems(query -> {
+            var filter = query.getFilter().orElse("").strip();
+            if (filter.length() < MIN_SEARCH_LENGTH) {
+                return Stream.empty();
+            }
+            return client
+                    .stopClusters(new PageQuery(
+                            null,
+                            filter,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            query.getPage(),
+                            query.getLimit(),
+                            "stopName",
+                            false))
+                    .items()
+                    .stream();
+        });
+        station.addValueChangeListener(event -> {
+            var cluster = event.getValue();
+            if (cluster != null) {
+                viewModel.selectStation(cluster.getStopUid(), cluster.getStopName());
+            }
+        });
+        return station;
+    }
+
+    private Tabs directionTabs() {
+        var tabs = new Tabs(new Tab(getTranslation("board.departures")), new Tab(getTranslation("board.arrivals")));
+        tabs.addSelectedChangeListener(event -> viewModel.setDirection(
+                tabs.getSelectedIndex() == 1 ? BoardDirection.ARRIVALS : BoardDirection.DEPARTURES));
+        return tabs;
+    }
+
+    /// Loading keeps the previous rows on screen; every other state replaces them.
+    private void renderBoard(BoardState state) {
+        switch (state) {
+            case BoardState.Loaded loaded -> board.setItems(loaded.rows());
+            case BoardState.Loading _ -> {}
+            default -> board.setItems(List.of());
+        }
+    }
+
+    private void renderStatus(BoardState state) {
+        switch (state) {
+            case BoardState.Loading _ -> show(getTranslation("board.loading"));
+            case BoardState.Empty _ -> show(getTranslation("board.empty"));
+            case BoardState.Failed failed -> show(MessageFormat.format(loadErrorPattern, failed.message()));
+            default -> status.setVisible(false);
+        }
+    }
+
+    private void show(String text) {
+        status.setText(text);
+        status.setVisible(true);
+    }
+
+    @Override
+    public String getPageTitle() {
+        return getTranslation("document.title", getTranslation("page.board.title"));
+    }
+}

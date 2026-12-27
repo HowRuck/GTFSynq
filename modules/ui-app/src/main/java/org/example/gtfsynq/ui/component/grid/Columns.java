@@ -15,6 +15,7 @@ import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.shared.protocol.query.Trip;
 import org.example.gtfsynq.shared.protocol.query.ValidationSample;
 import org.example.gtfsynq.ui.component.UiComponents;
+import org.example.gtfsynq.ui.data.StationBoardRow;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.format.TripStatus;
@@ -163,6 +164,26 @@ public final class Columns {
                 .setHeader(grid.getTranslation("column.latitude"));
         grid.addColumn(cluster -> cluster.hasLon() ? UiFormat.coordinate(cluster.getLon()) : UiFormat.NOT_AVAILABLE)
                 .setHeader(grid.getTranslation("column.longitude"));
+    }
+
+    /// The station board: one live prediction per row. The rows arrive ordered by event time, so
+    /// no column is sortable; the keys name the columns for tests and part generators.
+    public static void stationBoard(Grid<StationBoardRow> grid) {
+        grid.addColumn(row -> UiFormat.time(row.eventTime()))
+                .setHeader(grid.getTranslation("column.time"))
+                .setKey("time");
+        grid.addColumn(StationBoardRow::line)
+                .setHeader(grid.getTranslation("column.route"))
+                .setKey("line");
+        grid.addColumn(StationBoardRow::feedId)
+                .setHeader(grid.getTranslation("column.feed"))
+                .setKey("feed");
+        grid.addColumn(row -> row.stopName() == null ? row.stopId() : row.stopName())
+                .setHeader(grid.getTranslation("column.name"))
+                .setKey("stop");
+        grid.addColumn(row -> UiFormat.delay(row.delaySeconds()))
+                .setHeader(grid.getTranslation("column.currentDelay"))
+                .setKey("delay");
     }
 
     public static void trips(Grid<Trip> grid) {

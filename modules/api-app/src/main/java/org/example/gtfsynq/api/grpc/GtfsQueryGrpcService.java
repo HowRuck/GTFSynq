@@ -7,6 +7,7 @@ import io.grpc.stub.StreamObserver;
 import io.quarkus.grpc.GrpcService;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
+import java.time.Instant;
 import java.util.function.Supplier;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesReply;
@@ -20,6 +21,8 @@ import org.example.gtfsynq.shared.protocol.query.RoutesReply;
 import org.example.gtfsynq.shared.protocol.query.RoutesRequest;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsReply;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsRequest;
+import org.example.gtfsynq.shared.protocol.query.StationBoardReply;
+import org.example.gtfsynq.shared.protocol.query.StationBoardRequest;
 import org.example.gtfsynq.shared.protocol.query.StopClustersReply;
 import org.example.gtfsynq.shared.protocol.query.StopClustersRequest;
 import org.example.gtfsynq.shared.protocol.query.StopTimeUpdatesReply;
@@ -219,6 +222,22 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
         unary(
                 observer,
                 () -> GtfsQueryMapper.stopTimeUpdatesReply(repository.liveStopTimeUpdates(request.getTripUpdateId())));
+    }
+
+    @Override
+    public void getStationBoard(StationBoardRequest request, StreamObserver<StationBoardReply> observer) {
+        unary(
+                observer,
+                () -> GtfsQueryMapper.stationBoardReply(repository.stationBoard(
+                        request.getStopUid(),
+                        request.getDirection(),
+                        instant(request.getFrom()),
+                        instant(request.getTo()),
+                        request.getLimit())));
+    }
+
+    private static Instant instant(com.google.protobuf.Timestamp value) {
+        return Instant.ofEpochSecond(value.getSeconds(), value.getNanos());
     }
 
     /// Runs a blocking JDBC query and surfaces failures as a gRPC error instead of dropping the

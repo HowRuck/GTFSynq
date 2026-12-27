@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.metrics.HeaderUsage;
+import org.example.gtfsynq.ui.view.BoardView;
 import org.example.gtfsynq.ui.view.FeedsView;
 import org.example.gtfsynq.ui.view.LiveUpdatesView;
 import org.example.gtfsynq.ui.view.MetricsView;
@@ -55,6 +56,7 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver {
         addTab(getTranslation("nav.feeds"), "feeds", FeedsView.class);
         addTab(getTranslation("nav.routes"), "routes", RoutesView.class);
         addTab(getTranslation("nav.stops"), "stops", StopsView.class);
+        addTab(getTranslation("nav.board"), "board", BoardView.class);
         addTab(getTranslation("nav.trips"), "trips", TripsView.class);
         addTab(getTranslation("nav.live"), "live", LiveUpdatesView.class);
         addTab(getTranslation("nav.metrics"), "metrics", MetricsView.class);

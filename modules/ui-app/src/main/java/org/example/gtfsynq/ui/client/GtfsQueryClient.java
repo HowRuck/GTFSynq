@@ -22,6 +22,7 @@ import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.RoutesRequest;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.shared.protocol.query.StaticFeedsRequest;
+import org.example.gtfsynq.shared.protocol.query.StationBoardRequest;
 import org.example.gtfsynq.shared.protocol.query.Stop;
 import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.shared.protocol.query.StopClustersRequest;
@@ -32,6 +33,7 @@ import org.example.gtfsynq.shared.protocol.query.TripMarkersRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdateRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdatesRequest;
 import org.example.gtfsynq.shared.protocol.query.TripsRequest;
+import org.example.gtfsynq.ui.data.BoardDirection;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.MarkerSnapshot;
@@ -39,6 +41,8 @@ import org.example.gtfsynq.ui.data.MarkerSource;
 import org.example.gtfsynq.ui.data.OverviewSnapshot;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
+import org.example.gtfsynq.ui.data.StationBoardRow;
+import org.example.gtfsynq.ui.data.StationBoardSource;
 import org.example.gtfsynq.ui.data.StopRow;
 import org.example.gtfsynq.ui.data.TripRow;
 import org.example.gtfsynq.ui.i18n.UiI18nProvider;
@@ -52,7 +56,7 @@ import org.jspecify.annotations.Nullable;
 /// push refreshed markers to their sessions instead of polling.
 @ApplicationScoped
 @SuppressWarnings("NotNullFieldNotInitialized")
-public class GtfsQueryClient implements LiveTripSource, MarkerSource {
+public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoardSource {
 
     private static final long DEADLINE_SECONDS = 15;
 
@@ -210,6 +214,27 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource {
             var reply = stub().listStopClusters(request.build());
             return page(reply.getItemsList(), reply.getPage());
         });
+    }
+
+    /// The live board of one merged stop cluster over {@code [from, to)}.
+    @Override
+    public List<StationBoardRow> stationBoard(
+            String stopUid, BoardDirection direction, Instant from, Instant to, int limit) {
+        var request = StationBoardRequest.newBuilder()
+                .setStopUid(stopUid)
+                .setDirection(direction.name())
+                .setFrom(timestamp(from))
+                .setTo(timestamp(to))
+                .setLimit(limit)
+                .build();
+        return call(() -> StationBoardRows.of(stub().getStationBoard(request).getItemsList()));
+    }
+
+    private static com.google.protobuf.Timestamp timestamp(Instant value) {
+        return com.google.protobuf.Timestamp.newBuilder()
+                .setSeconds(value.getEpochSecond())
+                .setNanos(value.getNano())
+                .build();
     }
 
     public PagedResult<Trip> trips(PageQuery query) {

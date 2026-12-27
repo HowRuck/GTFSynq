@@ -8,6 +8,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -26,6 +27,7 @@ import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
+import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
@@ -1505,6 +1507,65 @@ public class GtfsQueryRepository {
     /// fan out across stop sequences.
     public List<StopTimeUpdateDto> liveStopTimeUpdates(long tripUpdateId) {
         return TripStopMerge.merge(scheduledStops(tripUpdateId), liveStopTimes(tripUpdateId));
+    }
+
+    /// The live board of one merged stop cluster: the predictions at its member stops across
+    /// feeds, ordered by event time. Departures read the departure time, arrivals the arrival
+    /// time, each falling back to the other when a feed sends only one; skipped stops are not
+    /// board events. A prediction that names its stop only through {@code assigned_stop_id} does
+    /// not match, because the stop index leads with {@code stop_id}.
+    public List<StationBoardEntryDto> stationBoard(
+            String stopUid, String direction, Instant from, Instant to, int limit) {
+        var arrivals = "ARRIVALS".equals(direction);
+        var eventTime =
+                arrivals ? "COALESCE(h.arrival_time, h.departure_time)" : "COALESCE(h.departure_time, h.arrival_time)";
+        var sql = """
+            SELECT h.trip_update_id, h.feed_id::text AS feed_id, h.stop_sequence, h.stop_id,
+                   m.trip_id, m.route_id, r.route_short_name, s.stop_name,
+                   %1$s AS event_time,
+                   h.scheduled_arrival_time, h.scheduled_departure_time,
+                   COALESCE(h.effective_arrival_delay, h.arrival_delay) AS arrival_delay_seconds,
+                   COALESCE(h.effective_departure_delay, h.departure_delay) AS departure_delay_seconds,
+                   h.schedule_relationship::text AS schedule_relationship
+            FROM rt_stop_time_updates_hot h
+            JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+            LEFT JOIN static_routes r ON r.feed_id = h.feed_id AND r.route_id = m.route_id
+            LEFT JOIN static_stops s ON s.feed_id = h.feed_id AND s.stop_id = h.stop_id
+            WHERE (h.feed_id, h.stop_id) IN (
+                      SELECT a.feed_id, a.stop_id FROM static_stop_aliases a WHERE a.stop_uid = ?)
+              AND %1$s >= ? AND %1$s < ?
+              AND h.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
+            ORDER BY %1$s ASC, h.trip_update_id ASC, h.stop_sequence ASC
+            LIMIT ?
+            """.formatted(eventTime);
+        try (Connection connection = dataSource.getConnection();
+                var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, stopUid);
+            statement.setObject(2, OffsetDateTime.ofInstant(from, ZoneOffset.UTC));
+            statement.setObject(3, OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
+            statement.setInt(4, Math.clamp(limit, 1, MAX_PAGE_SIZE));
+            try (ResultSet rs = statement.executeQuery()) {
+                List<StationBoardEntryDto> items = new ArrayList<>();
+                while (rs.next()) {
+                    items.add(new StationBoardEntryDto(
+                            rs.getLong("trip_update_id"),
+                            rs.getString("feed_id"),
+                            rs.getString("trip_id"),
+                            rs.getString("route_id"),
+                            rs.getString("route_short_name"),
+                            rs.getString("stop_id"),
+                            rs.getString("stop_name"),
+                            rs.getInt("stop_sequence"),
+                            offsetDateTime(rs, "event_time"),
+                            offsetDateTime(rs, arrivals ? "scheduled_arrival_time" : "scheduled_departure_time"),
+                            nullableInt(rs, arrivals ? "arrival_delay_seconds" : "departure_delay_seconds"),
+                            rs.getString("schedule_relationship")));
+                }
+                return items;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to query GTFS data", e);
+        }
     }
 
     /// Live stop time updates of one trip, with static stop names resolved.

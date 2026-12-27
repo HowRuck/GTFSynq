@@ -1,0 +1,20 @@
+package org.example.gtfsynq.api.dto;
+
+import java.time.OffsetDateTime;
+
+/// One row of a station board: a live prediction at one member stop of the merged cluster, with
+/// the line name resolved from the static schedule. The event time is the departure or arrival
+/// the board was asked for, delay included.
+public record StationBoardEntryDto(
+        long tripUpdateId,
+        String feedId,
+        String tripId,
+        String routeId,
+        String routeShortName,
+        String stopId,
+        String stopName,
+        int stopSequence,
+        OffsetDateTime eventTime,
+        OffsetDateTime scheduledTime,
+        Integer delaySeconds,
+        String scheduleRelationship) {}
