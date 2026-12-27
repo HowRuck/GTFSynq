@@ -126,6 +126,14 @@ quarkus:
   # default serial GC is used (valid --gc values are epsilon and serial).
   native:
     additional-build-args: "-H:+UnlockExperimentalVMOptions,-H:+SharedArenaSupport"
+    # The migration scripts must ship inside the binary: with migrate-at-start
+    # false the flyway extension's own resource registration is pruned from the
+    # build chain, and without this include a native image resolves zero
+    # migrations - silently applying none on a fresh database. FlywayMigrationRunner
+    # also fails the boot loudly when zero migrations resolve, so a recurrence
+    # cannot start silently again.
+    resources:
+      includes: db/migration/**
 
 # ---- Kafka consumer ------------------------------------------------------
 kafka:

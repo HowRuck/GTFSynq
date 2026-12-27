@@ -31,6 +31,13 @@ import org.flywaydb.database.postgresql.PostgreSQLConfigurationExtension;
 /// same StartupEvent without a priority of its own, preserving the guarantee that the schema
 /// exists before any writer runs. A migration failure propagates and fails the boot, as the
 /// extension's call did.
+///
+/// The runner also refuses to boot when zero migrations resolve from {@code locations}: with
+/// migrate-at-start false the extension's resource registration is pruned from the build chain,
+/// so a native image built without {@code quarkus.native.resources.includes} silently shipped no
+/// migration scripts - Flyway merely warned and started anyway, which on a fresh database would
+/// mean an empty schema. Failing loudly turns that class of packaging mistake into a boot
+/// failure instead.
 @Singleton
 public class FlywayMigrationRunner {
 
@@ -68,6 +75,13 @@ public class FlywayMigrationRunner {
                     "flyway-database-postgresql is not registered; cannot disable the transactional lock");
         }
         postgresql.setTransactionalLock(false);
-        new Flyway(config).migrate();
+        Flyway flyway = new Flyway(config);
+        if (flyway.info().resolved().length == 0) {
+            throw new IllegalStateException(
+                    "no migrations resolved from " + locations
+                            + "; the migration scripts are missing from the runtime classpath"
+                            + " (native image: check quarkus.native.resources.includes)");
+        }
+        flyway.migrate();
     }
 }
