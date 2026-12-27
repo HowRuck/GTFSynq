@@ -174,18 +174,13 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
     /// The {@code live-trip-open} CSS class sizes the button to one text line; the {@code title}
     /// attribute provides a native browser tooltip instead of Vaadin's styled tooltip.
     ///
-    /// The label is inlined into the template (escaped for HTML attribute context) rather than
-    /// bound via {@code withProperty} — it is constant across all rows, so per-row property
-    /// binding adds nothing.
+    /// The template is declared in {@link LiveTripTemplates} rather than passed as a string:
+    /// the console runs a strict Content Security Policy, which blocks templates the browser
+    /// would have to compile from a string. The label goes in as a template argument, sent once
+    /// when the renderer is set up.
     private void openTripColumn() {
-        var openLabel = getTranslation("live.map.openTrip").replace("\"", "&quot;");
-        addColumn(LitRenderer.<TripRow>of("""
-            <vaadin-button theme="tertiary small" class="live-trip-open"
-                           aria-label="%s" title="%s"
-                           @click=${openTrip}>
-                <vaadin-icon icon="vaadin:arrow-right"></vaadin-icon>
-            </vaadin-button>
-            """.formatted(openLabel, openLabel))
+        var openLabel = getTranslation("live.map.openTrip");
+        addColumn(LitRenderer.<TripRow>of(TEMPLATES.openTripButton(openLabel))
                         .withFunction("openTrip", trip -> openTripHandler.accept(trip)))
                 .setKey("open")
                 .setWidth("3.5rem")
