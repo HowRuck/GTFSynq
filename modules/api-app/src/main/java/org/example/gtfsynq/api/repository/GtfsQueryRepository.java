@@ -608,7 +608,9 @@ public class GtfsQueryRepository {
                         rs.getString("route_long_name"),
                         rs.getInt("route_type"),
                         rs.getString("route_color"),
-                        rs.getString("route_text_color")));
+                        rs.getString("route_text_color")),
+                true,
+                true);
     }
 
     public PageResponse<StopDto> stops(
@@ -650,7 +652,9 @@ public class GtfsQueryRepository {
                         nullableDouble(rs, "stop_lat"),
                         nullableDouble(rs, "stop_lon"),
                         nullableInt(rs, "location_type"),
-                        rs.getString("parent_station")));
+                        rs.getString("parent_station")),
+                true,
+                true);
     }
 
     /// The merged view of stops across feeds: one row per {@code stop_clusters} cluster with its
@@ -785,7 +789,9 @@ public class GtfsQueryRepository {
                         rs.getString("trip_id"),
                         rs.getString("route_id"),
                         rs.getString("service_id"),
-                        nullableInt(rs, "direction_id")));
+                        nullableInt(rs, "direction_id")),
+                true,
+                true);
     }
 
     public PageResponse<TripUpdateDto> liveTripUpdates(
@@ -1896,7 +1902,36 @@ public class GtfsQueryRepository {
             int size,
             RowMapper<T> mapper,
             boolean includeTotal) {
+        return page(select, count, conditions, parameters, order, page, size, mapper, includeTotal, false);
+    }
+
+    /// Pages whose filter runs before the sort. The OFFSET 0 inside the wrapper bars the planner
+    /// from flattening it, so a trigram-indexed filter is answered from the index and only the
+    /// matches are sorted, instead of the planner walking the sort index and testing every row
+    /// against the filter to fill the page in order.
+    private <T> PageResponse<T> page(
+            String select,
+            String count,
+            List<String> conditions,
+            List<Object> parameters,
+            String order,
+            int page,
+            int size,
+            RowMapper<T> mapper,
+            boolean includeTotal,
+            boolean filterFirst) {
         var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        if (filterFirst) {
+            return page(
+                    "SELECT * FROM (" + select + where + " OFFSET 0) _filtered",
+                    count + where,
+                    parameters,
+                    order,
+                    page,
+                    size,
+                    mapper,
+                    includeTotal);
+        }
         return page(select + where, count + where, parameters, order, page, size, mapper, includeTotal);
     }
 
