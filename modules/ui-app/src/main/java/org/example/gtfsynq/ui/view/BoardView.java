@@ -28,10 +28,10 @@ import org.example.gtfsynq.ui.viewmodel.BoardViewModel.BoardState;
 
 /// The live departure and arrival board of one merged stop cluster.
 ///
-/// The search box asks the cluster list for name matches as the user types; picking a station
-/// loads the predictions at its member stops across feeds, so one board answers for every feed
-/// that serves the physical stop. `BoardViewModel` owns the window and the load rules; the view
-/// owns the controls, the columns and the translations.
+/// The search box asks the cluster list for station-level name matches as the user types;
+/// picking a station loads the predictions at its whole station family across feeds, so one
+/// board answers for every platform and every feed that serves the physical stop. `BoardViewModel`
+/// owns the window and the load rules; the view owns the controls, the columns and the translations.
 @Route(value = "board", layout = MainLayout.class)
 public class BoardView extends VerticalLayout implements HasDynamicTitle {
 
@@ -68,7 +68,8 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         Signal.effect(status, () -> renderStatus(viewModel.board().get()));
     }
 
-    /// The station picker: name matches from the merged cluster list, fetched as the user types.
+    /// The station picker: station-level name matches from the merged cluster list, fetched as
+    /// the user types; platforms fold into their parent station.
     private ComboBox<StopCluster> stationSearch(GtfsQueryClient client) {
         var station = new ComboBox<StopCluster>();
         var placeholder = getTranslation("filter.search.placeholder");
@@ -95,7 +96,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
             return Stream.empty();
         }
         return client
-                .stopClusters(
+                .stationClusters(
                         new PageQuery(null, filter, null, null, null, null, null, null, page, limit, "stopName", false))
                 .items()
                 .stream();

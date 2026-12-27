@@ -67,12 +67,22 @@ public class StaticResource {
             @QueryParam("minMemberCount") Integer minMemberCount,
             @QueryParam("maxMemberCount") Integer maxMemberCount,
             @QueryParam("minFeedCount") Integer minFeedCount,
+            @QueryParam("stationLevel") @DefaultValue("false") boolean stationLevel,
             @QueryParam("page") @DefaultValue("0") int page,
             @QueryParam("size") @DefaultValue("25") int size,
             @QueryParam("sort") @DefaultValue("stopName") String sort,
             @QueryParam("dir") @DefaultValue("asc") String direction) {
         return repository.stopClusters(
-                feedId, search, minMemberCount, maxMemberCount, minFeedCount, page, size, sort, direction);
+                feedId,
+                search,
+                minMemberCount,
+                maxMemberCount,
+                minFeedCount,
+                stationLevel,
+                page,
+                size,
+                sort,
+                direction);
     }
 
     @GET

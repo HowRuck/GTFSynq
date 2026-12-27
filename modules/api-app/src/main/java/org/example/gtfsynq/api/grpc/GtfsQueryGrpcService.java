@@ -134,6 +134,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
                         request.hasMinMemberCount() ? request.getMinMemberCount() : null,
                         request.hasMaxMemberCount() ? request.getMaxMemberCount() : null,
                         request.hasMinFeedCount() ? request.getMinFeedCount() : null,
+                        request.getStationLevel(),
                         request.getPage(),
                         request.getSize(),
                         request.getSort(),

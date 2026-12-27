@@ -279,6 +279,9 @@ message StopClustersRequest {
   optional int32 min_member_count = 7;
   optional int32 max_member_count = 8;
   optional int32 min_feed_count = 9;
+  // Collapse each cluster to its parent station's cluster when its canonical stop has a
+  // parent_station, so a station picker lists one entry per station instead of one per platform.
+  bool station_level = 10;
 }
 
 message StopClustersReply {

@@ -656,13 +656,15 @@ public class GtfsQueryRepository {
     /// The merged view of stops across feeds: one row per {@code stop_clusters} cluster with its
     /// canonical member and its member count from {@code static_stop_aliases}. A feed filter
     /// keeps only clusters that contain a stop of that feed; the size bounds keep clusters by
-    /// their member count and feed count.
+    /// their member count and feed count. At station level each cluster folds into its canonical
+    /// stop's parent station cluster, so a picker lists one entry per station, not per platform.
     public PageResponse<StopClusterDto> stopClusters(
             String feedId,
             String search,
             Integer minMemberCount,
             Integer maxMemberCount,
             Integer minFeedCount,
+            boolean stationLevel,
             int page,
             int size,
             String sort,
@@ -704,27 +706,46 @@ public class GtfsQueryRepository {
             LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
             GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count
             """;
-        var select = "SELECT * FROM (" + aggregate + ") c";
-        var count = "SELECT count(*) FROM (" + aggregate + ") c";
         var order =
                 sortColumn(STOP_CLUSTER_SORTS, sort, "c.stop_name") + " " + direction(direction) + ", c.stop_uid ASC";
-        return page(
-                select,
-                count,
-                conditions,
-                parameters,
-                order,
-                page,
-                size,
-                rs -> new StopClusterDto(
-                        rs.getString("stop_uid"),
-                        rs.getString("stop_name"),
-                        nullableDouble(rs, "stop_lat"),
-                        nullableDouble(rs, "stop_lon"),
-                        rs.getString("canonical_feed"),
-                        rs.getString("canonical_stop_id"),
-                        rs.getInt("feed_count"),
-                        rs.getLong("member_count")));
+        RowMapper<StopClusterDto> mapper = rs -> new StopClusterDto(
+                rs.getString("stop_uid"),
+                rs.getString("stop_name"),
+                nullableDouble(rs, "stop_lat"),
+                nullableDouble(rs, "stop_lon"),
+                rs.getString("canonical_feed"),
+                rs.getString("canonical_stop_id"),
+                rs.getInt("feed_count"),
+                rs.getLong("member_count"));
+        if (!stationLevel) {
+            var select = "SELECT * FROM (" + aggregate + ") c";
+            var count = "SELECT count(*) FROM (" + aggregate + ") c";
+            return page(select, count, conditions, parameters, order, page, size, mapper);
+        }
+        // Station level: fold each cluster into its canonical stop's parent station cluster. The
+        // filters apply before the fold, so a name only a platform carries still finds its
+        // station; DISTINCT ON then keeps the station's own row when several clusters fold into
+        // it, so the name and position shown are the station's. The where is embedded here because
+        // the page helper would append it after the fold, and the count repeats the folded query.
+        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        var folded = """
+            SELECT DISTINCT ON (d.display_uid)
+                   d.display_uid AS stop_uid, d.stop_name, d.stop_lat, d.stop_lon,
+                   d.canonical_feed, d.canonical_stop_id, d.feed_count, d.member_count
+            FROM (
+                SELECT c.*, COALESCE(pa.stop_uid, c.stop_uid) AS display_uid
+                FROM (%1$s) c
+                LEFT JOIN static_stops s
+                       ON s.feed_id = c.canonical_feed::feed_id_enum AND s.stop_id = c.canonical_stop_id
+                LEFT JOIN static_stop_aliases pa
+                       ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
+                %2$s
+            ) d
+            ORDER BY d.display_uid, (d.stop_uid = d.display_uid) DESC, d.stop_uid
+            """.formatted(aggregate, where);
+        var select = "SELECT * FROM (" + folded + ") c";
+        var count = "SELECT count(*) FROM (" + folded + ") c";
+        return page(select, count, parameters, order, page, size, mapper);
     }
 
     public PageResponse<TripDto> trips(
@@ -1509,17 +1530,37 @@ public class GtfsQueryRepository {
         return TripStopMerge.merge(scheduledStops(tripUpdateId), liveStopTimes(tripUpdateId));
     }
 
-    /// The live board of one merged stop cluster: the predictions at its member stops across
-    /// feeds, ordered by event time. Departures read the departure time, arrivals the arrival
-    /// time, each falling back to the other when a feed sends only one; skipped stops are not
-    /// board events. A prediction that names its stop only through {@code assigned_stop_id} does
-    /// not match, because the stop index leads with {@code stop_id}.
+    /// The live board of one merged stop cluster: the predictions at its station family across
+    /// feeds, ordered by event time. The family is the cluster's member stops plus their parent
+    /// stations and every sibling platform, so one board answers for a whole station. Departures
+    /// read the departure time, arrivals the arrival time, each falling back to the other when a
+    /// feed sends only one; skipped stops are not board events. A prediction that names its stop
+    /// only through {@code assigned_stop_id} does not match, because the stop index leads with
+    /// {@code stop_id}.
     public List<StationBoardEntryDto> stationBoard(
             String stopUid, String direction, Instant from, Instant to, int limit) {
         var arrivals = "ARRIVALS".equals(direction);
         var eventTime =
                 arrivals ? "COALESCE(h.arrival_time, h.departure_time)" : "COALESCE(h.departure_time, h.arrival_time)";
         var sql = """
+            WITH RECURSIVE family(feed_id, stop_id) AS (
+                SELECT a.feed_id, a.stop_id
+                FROM static_stop_aliases a
+                WHERE a.stop_uid = ?
+                UNION
+                SELECT n.feed_id, n.stop_id
+                FROM family f
+                CROSS JOIN LATERAL (
+                    SELECT s.feed_id, s.parent_station AS stop_id
+                    FROM static_stops s
+                    WHERE s.feed_id = f.feed_id AND s.stop_id = f.stop_id
+                      AND s.parent_station IS NOT NULL AND s.parent_station <> ''
+                    UNION ALL
+                    SELECT c.feed_id, c.stop_id
+                    FROM static_stops c
+                    WHERE c.feed_id = f.feed_id AND c.parent_station = f.stop_id
+                ) n
+            )
             SELECT h.trip_update_id, h.feed_id::text AS feed_id, h.stop_sequence, h.stop_id,
                    m.trip_id, m.route_id, r.route_short_name, s.stop_name,
                    %1$s AS event_time,
@@ -1531,8 +1572,7 @@ public class GtfsQueryRepository {
             JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
             LEFT JOIN static_routes r ON r.feed_id = h.feed_id AND r.route_id = m.route_id
             LEFT JOIN static_stops s ON s.feed_id = h.feed_id AND s.stop_id = h.stop_id
-            WHERE (h.feed_id, h.stop_id) IN (
-                      SELECT a.feed_id, a.stop_id FROM static_stop_aliases a WHERE a.stop_uid = ?)
+            WHERE (h.feed_id, h.stop_id) IN (SELECT feed_id, stop_id FROM family)
               AND %1$s >= ? AND %1$s < ?
               AND h.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
             ORDER BY %1$s ASC, h.trip_update_id ASC, h.stop_sequence ASC

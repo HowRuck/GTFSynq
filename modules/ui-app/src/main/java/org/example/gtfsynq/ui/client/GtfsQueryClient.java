@@ -189,12 +189,23 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoa
     }
 
     public PagedResult<StopCluster> stopClusters(PageQuery query) {
+        return stopClusters(query, false);
+    }
+
+    /// The cluster list at station level: each cluster folded into its parent station's cluster,
+    /// so a picker lists one entry per station instead of one per platform.
+    public PagedResult<StopCluster> stationClusters(PageQuery query) {
+        return stopClusters(query, true);
+    }
+
+    private PagedResult<StopCluster> stopClusters(PageQuery query, boolean stationLevel) {
         var request = StopClustersRequest.newBuilder()
                 .setSearch(query.search())
                 .setPage(query.page())
                 .setSize(query.size())
                 .setSort(query.sort())
-                .setDirection(query.direction());
+                .setDirection(query.direction())
+                .setStationLevel(stationLevel);
         if (query.feedId() != null) {
             request.setFeedId(query.feedId());
         }

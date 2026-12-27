@@ -1,0 +1,15 @@
+-- Index for the station-family lookups of the departure board.
+--
+-- The board resolves a selected cluster to its whole station family: the member stops, their
+-- parent stations and every sibling platform, joined through static_stops.parent_station. The
+-- child lookup filters on (feed_id, parent_station), which had no index.
+--
+-- Plain build, like the other post-partitioning static indexes (V20261221_03, V20261225_02):
+-- PostgreSQL cannot build an index CONCURRENTLY on a partitioned table, Flyway runs this at app
+-- startup before traffic, and each partition holds one feed's stops, far below the few-million-row
+-- threshold for a concurrent build. The index becomes a partitioned index, so partitions attached
+-- later (feed revision swaps) get it automatically.
+--
+-- Lock: SHARE on each partition while its own index builds (seconds per feed); writes to a feed's
+-- stops pause only during that partition's build. Rollback: DROP INDEX idx_static_stops_parent_station.
+CREATE INDEX IF NOT EXISTS idx_static_stops_parent_station ON static_stops (feed_id, parent_station);
