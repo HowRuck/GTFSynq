@@ -1572,28 +1572,37 @@ public class GtfsQueryRepository {
                 FROM rt_trip_updates_hot h
                 JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
             ),
+            -- LATERAL forces one static_stop_times probe per live trip; a flat join lets the
+            -- planner join family in early and probe once per trip x family stop (~20x more).
             static_candidates AS (
-                SELECT lt.trip_update_id, st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
-                       t.route_id, r.route_short_name, s.stop_name, lt.start_date,
-                       st.arrival_time, COALESCE(st.arrival_time_overflow_days, 0) AS arr_overflow,
-                       st.departure_time, COALESCE(st.departure_time_overflow_days, 0) AS dep_overflow,
+                SELECT x.trip_update_id, x.feed_id, x.stop_sequence, x.stop_id, x.trip_id,
+                       x.route_id, x.route_short_name, x.stop_name, lt.start_date,
+                       x.arrival_time, COALESCE(x.arrival_time_overflow_days, 0) AS arr_overflow,
+                       x.departure_time, COALESCE(x.departure_time_overflow_days, 0) AS dep_overflow,
                        COALESCE(
                            (SELECT a.agency_timezone FROM static_agency a
-                             WHERE a.feed_id = st.feed_id AND a.agency_id = COALESCE(r.agency_id, '')),
-                           (SELECT a.agency_timezone FROM static_agency a WHERE a.feed_id = st.feed_id LIMIT 1),
+                             WHERE a.feed_id = x.feed_id AND a.agency_id = COALESCE(x.agency_id, '')),
+                           (SELECT a.agency_timezone FROM static_agency a WHERE a.feed_id = x.feed_id LIMIT 1),
                            'UTC') AS tz
                 FROM live_trips lt
-                JOIN static_stop_times st ON st.feed_id = lt.feed_id AND st.trip_id = lt.trip_id
-                JOIN static_trips t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id
-                LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
-                LEFT JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
-                WHERE (st.feed_id, st.stop_id) IN (SELECT feed_id, stop_id FROM family)
-                  AND NOT EXISTS (
-                      SELECT 1 FROM rt_stop_time_updates_hot h
-                      WHERE h.trip_update_id = lt.trip_update_id
-                        AND h.stop_sequence = st.stop_sequence
-                        AND (h.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
-                             OR COALESCE(h.departure_time, h.arrival_time) IS NOT NULL))
+                CROSS JOIN LATERAL (
+                    SELECT lt.trip_update_id, st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
+                           st.arrival_time, st.arrival_time_overflow_days,
+                           st.departure_time, st.departure_time_overflow_days,
+                           t.route_id, r.route_short_name, r.agency_id, s.stop_name
+                    FROM static_stop_times st
+                    JOIN static_trips t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id
+                    LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
+                    LEFT JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
+                    WHERE st.feed_id = lt.feed_id AND st.trip_id = lt.trip_id
+                      AND (st.feed_id, st.stop_id) IN (SELECT feed_id, stop_id FROM family)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM rt_stop_time_updates_hot h
+                          WHERE h.trip_update_id = lt.trip_update_id
+                            AND h.stop_sequence = st.stop_sequence
+                            AND (h.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
+                                 OR COALESCE(h.departure_time, h.arrival_time) IS NOT NULL))
+                ) x
             ),
             static_rows AS (
                 SELECT sc.*,
