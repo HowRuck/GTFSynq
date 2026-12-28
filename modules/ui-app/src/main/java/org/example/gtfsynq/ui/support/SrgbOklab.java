@@ -4,8 +4,9 @@ import in.virit.color.OklabColor;
 import in.virit.color.RgbColor;
 
 /// sRGB to OKLab, the conversion direction {@code in.virit:color} does not offer (it converts OKLab
-/// to sRGB only). The matrices are Björn Ottosson's reference implementation
-/// ({@link https://bottosson.github.io/posts/oklab/}), the same ones CSS Color 4 cites; the round trip
+/// to sRGB only). The matrices are Björn Ottosson's [reference
+/// implementation](https://bottosson.github.io/posts/oklab/),
+/// the same ones CSS Color 4 cites; the round trip
 /// through the library's own OKLab-to-sRGB conversion is what {@code SrgbOklabTest} asserts.
 final class SrgbOklab {
 

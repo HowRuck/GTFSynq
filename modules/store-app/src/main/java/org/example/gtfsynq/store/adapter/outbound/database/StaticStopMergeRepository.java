@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.store.service.StopClusterer;
 
 /// Reads the cross-feed stop-match candidates from {@code static_stops} and replaces the merge
@@ -20,7 +19,6 @@ import org.example.gtfsynq.store.service.StopClusterer;
 /// only persists the resulting member-to-cluster map and picks each cluster's canonical stop by
 /// usage and field completeness.
 @ApplicationScoped
-@Slf4j
 @RequiredArgsConstructor
 public class StaticStopMergeRepository {
 

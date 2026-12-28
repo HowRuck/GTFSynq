@@ -146,3 +146,4 @@ exclude:
     paths:
       - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/LiveTripSource.java
       - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/MetricSource.java
+      - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/StationBoardSource.java
