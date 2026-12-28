@@ -10,6 +10,7 @@ import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -414,6 +415,38 @@ public class TripUpdateRepository {
         WHERE trip_update_id = ANY(?::bigint[])
         """;
 
+    private static final int DESCRIPTOR_BATCH_SIZE = 5000;
+    private static final int MAX_DESCRIPTOR_BATCHES_PER_RUN = 20;
+    private static final Duration DESCRIPTOR_BATCH_TIMEOUT = Duration.ofSeconds(30);
+
+    /// Locks one bounded chunk of expired descriptors in feed/time order. The batch writer upserts
+    /// the descriptor before inserting its hot parent, so a concurrent write either holds this row
+    /// lock and is skipped, or waits for the delete and then writes the descriptor before the parent.
+    /// The hot anti-join is repeated in the delete: no foreign key enforces that read-safety guard.
+    private static final String SELECT_EXPIRED_TRIP_DESCRIPTORS_SQL = """
+        SELECT m.id
+        FROM rt_trip_updates_meta m
+        WHERE m.feed_ts < ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM rt_trip_updates_hot h
+              WHERE h.trip_update_id = m.id
+          )
+        ORDER BY m.feed_ts, m.id
+        LIMIT ?
+        FOR UPDATE OF m SKIP LOCKED
+        """;
+
+    private static final String DELETE_TRIP_DESCRIPTORS_BY_IDS_SQL = """
+        DELETE FROM rt_trip_updates_meta m
+        WHERE m.id = ANY(?::bigint[])
+          AND NOT EXISTS (
+              SELECT 1
+              FROM rt_trip_updates_hot h
+              WHERE h.trip_update_id = m.id
+          )
+        """;
+
     private final DataSource dataSource;
     private final Duration writeTimeout;
 
@@ -430,11 +463,12 @@ public class TripUpdateRepository {
         this(dataSource, DEFAULT_WRITE_TIMEOUT);
     }
 
-    /// Persists one shaped batch using a single pooled connection.
+    /// Persists one shaped batch using a single pooled connection and transaction.
     ///
-    /// Sharing one connection across the descriptor, history, and hot-table writes avoids a pool
-    /// checkout per statement and keeps the whole write in a single database transaction when the
-    /// caller runs inside one.
+    /// The descriptor, history, hot-table, and derived-row writes commit together, so a descriptor
+    /// cannot become visible without its hot parent while descriptor retention is running. When the
+    /// caller already owns a transaction, this method joins it and leaves commit and rollback to the
+    /// caller; otherwise it commits before returning and rolls back the whole batch on failure.
     ///
     /// @param rows the row streams to write, as produced by {@link TripUpdateBatchMapper}
     /// @return per-phase DB timings for metrics
@@ -445,38 +479,66 @@ public class TripUpdateRepository {
 
         try (Connection connection = dataSource.getConnection();
                 var timeout = WriteTimeout.start(connection, writeTimeout)) {
-            var start = System.nanoTime();
-            batchUpdate(connection, UPSERT_TRIP_DESCRIPTORS_SQL, rows.descriptors(), this::bindTripDescriptor, timeout);
-            var descriptorsNanos = System.nanoTime() - start;
+            var previousAutoCommit = connection.getAutoCommit();
+            if (previousAutoCommit) {
+                connection.setAutoCommit(false);
+            }
+            try {
+                var start = System.nanoTime();
+                batchUpdate(
+                        connection, UPSERT_TRIP_DESCRIPTORS_SQL, rows.descriptors(), this::bindTripDescriptor, timeout);
+                var descriptorsNanos = System.nanoTime() - start;
 
-            start = System.nanoTime();
-            batchUpdate(
-                    connection,
-                    APPEND_STOP_TIME_UPDATES_SQL,
-                    rows.historyStopTimes(),
-                    this::bindHistoryStopTimeUpdateParameters,
-                    timeout);
-            var stopTimesNanos = System.nanoTime() - start;
+                start = System.nanoTime();
+                batchUpdate(
+                        connection,
+                        APPEND_STOP_TIME_UPDATES_SQL,
+                        rows.historyStopTimes(),
+                        this::bindHistoryStopTimeUpdateParameters,
+                        timeout);
+                var stopTimesNanos = System.nanoTime() - start;
 
-            start = System.nanoTime();
-            batchUpdate(connection, UPSERT_HOT_TRIPS_SQL, rows.hotTripRows(), this::bindHotTripRow, timeout);
-            var hotTripRowsNanos = System.nanoTime() - start;
+                start = System.nanoTime();
+                batchUpdate(connection, UPSERT_HOT_TRIPS_SQL, rows.hotTripRows(), this::bindHotTripRow, timeout);
+                var hotTripRowsNanos = System.nanoTime() - start;
 
-            start = System.nanoTime();
-            batchUpdate(
-                    connection,
-                    UPSERT_HOT_STOP_TIME_UPDATES_SQL,
-                    rows.hotStopTimes(),
-                    this::bindStopTimeUpdateParameters,
-                    timeout);
-            var hotStopTimesNanos = System.nanoTime() - start;
+                start = System.nanoTime();
+                batchUpdate(
+                        connection,
+                        UPSERT_HOT_STOP_TIME_UPDATES_SQL,
+                        rows.hotStopTimes(),
+                        this::bindStopTimeUpdateParameters,
+                        timeout);
+                var hotStopTimesNanos = System.nanoTime() - start;
 
-            start = System.nanoTime();
-            refreshLatestStops(connection, rows, timeout);
-            var latestStopsNanos = System.nanoTime() - start;
+                start = System.nanoTime();
+                refreshLatestStops(connection, rows, timeout);
+                var latestStopsNanos = System.nanoTime() - start;
 
-            return new FlushTimings(
-                    descriptorsNanos, stopTimesNanos, hotTripRowsNanos, hotStopTimesNanos, latestStopsNanos);
+                if (previousAutoCommit) {
+                    connection.commit();
+                }
+                return new FlushTimings(
+                        descriptorsNanos, stopTimesNanos, hotTripRowsNanos, hotStopTimesNanos, latestStopsNanos);
+            } catch (SQLException e) {
+                if (previousAutoCommit) {
+                    connection.rollback();
+                }
+                throw e;
+            } catch (RuntimeException | Error e) {
+                if (previousAutoCommit) {
+                    try {
+                        connection.rollback();
+                    } catch (SQLException rollbackFailure) {
+                        e.addSuppressed(rollbackFailure);
+                    }
+                }
+                throw e;
+            } finally {
+                if (previousAutoCommit) {
+                    connection.setAutoCommit(true);
+                }
+            }
         } catch (SQLException e) {
             throw new PersistenceException(SqlLogSanitizer.sanitize(e));
         }
@@ -724,6 +786,60 @@ public class TripUpdateRepository {
                         array.free();
                     }
                     connection.commit();
+                }
+                return total;
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException(SqlLogSanitizer.sanitize(e));
+        }
+    }
+
+    /// Deletes expired descriptor history in bounded, ordered chunks. Every chunk commits
+    /// independently within a 30-second wall-clock budget, and the number of chunks per call is
+    /// capped so a large backlog is worked down by later scheduled runs instead of holding one
+    /// connection and generating WAL indefinitely. Descriptors still referenced by a hot row remain
+    /// for a later run after that reference ends.
+    public int deleteExpiredDescriptorsBefore(Instant feedTs) {
+        var total = 0;
+        try (Connection connection = dataSource.getConnection()) {
+            var previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                for (var batch = 0; batch < MAX_DESCRIPTOR_BATCHES_PER_RUN; batch++) {
+                    try (var timeout = WriteTimeout.start(connection, DESCRIPTOR_BATCH_TIMEOUT)) {
+                        var ids = new ArrayList<Long>();
+                        try (PreparedStatement select =
+                                connection.prepareStatement(SELECT_EXPIRED_TRIP_DESCRIPTORS_SQL)) {
+                            select.setTimestamp(1, Timestamp.from(feedTs));
+                            select.setInt(2, DESCRIPTOR_BATCH_SIZE);
+                            timeout.beforeExecute(select);
+                            try (var resultSet = select.executeQuery()) {
+                                while (resultSet.next()) {
+                                    ids.add(resultSet.getLong(1));
+                                }
+                            }
+                        }
+                        if (ids.isEmpty()) {
+                            connection.commit();
+                            break;
+                        }
+
+                        var array = connection.createArrayOf("bigint", ids.toArray(Long[]::new));
+                        try (PreparedStatement delete =
+                                connection.prepareStatement(DELETE_TRIP_DESCRIPTORS_BY_IDS_SQL)) {
+                            delete.setArray(1, array);
+                            timeout.beforeExecute(delete);
+                            total += delete.executeUpdate();
+                        } finally {
+                            array.free();
+                        }
+                        connection.commit();
+                    }
                 }
                 return total;
             } catch (SQLException e) {

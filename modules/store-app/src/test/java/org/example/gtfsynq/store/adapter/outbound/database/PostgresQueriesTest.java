@@ -8,6 +8,7 @@ import com.google.transit.realtime.GtfsRealtime.TripUpdate.StopTimeUpdate;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -387,6 +388,158 @@ class PostgresQueriesTest {
         assertThat(single("SELECT count(*) FROM rt_trip_live_key WHERE trip_update_id = " + descriptor.id()))
                 .as("pruning the hot parent cascades to the mapping")
                 .isEqualTo("0");
+    }
+
+    @Test
+    void rollsBackDescriptorWhenHotParentWriteFails() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-atomic-write")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-atomic-write",
+                FEED_TS);
+
+        assertThatThrownBy(() -> repository.write(new TripUpdateRows(
+                        List.of(descriptor),
+                        List.of(),
+                        List.of(new HotTripRow(descriptor.id(), null, FEED_TS)),
+                        List.of())))
+                .as("a hot-parent constraint failure fails the write")
+                .isInstanceOf(PersistenceException.class);
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + descriptor.id()))
+                .as("the descriptor upsert rolls back with the failed hot parent")
+                .isEqualTo("0");
+
+        repository.write(new TripUpdateRows(
+                List.of(descriptor), List.of(), List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)), List.of()));
+
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + descriptor.id()))
+                .as("a retry can write the descriptor after the rollback")
+                .isEqualTo("1");
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_hot WHERE trip_update_id = " + descriptor.id()))
+                .as("the retry writes the hot parent in the same transaction")
+                .isEqualTo("1");
+    }
+
+    @Test
+    void deletesOnlyExpiredDescriptorsThatAreNotReferencedByHotRows() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var expired = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-retention-expired")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-retention-expired",
+                FEED_TS);
+        var recent = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-retention-recent")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-retention-recent",
+                FEED_TS);
+        var expiredHot = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-retention-expired-hot")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-retention-expired-hot",
+                FEED_TS);
+        repository.write(new TripUpdateRows(List.of(expired), List.of(), List.of(), List.of()));
+        repository.write(new TripUpdateRows(List.of(recent), List.of(), List.of(), List.of()));
+        repository.write(new TripUpdateRows(
+                List.of(expiredHot), List.of(), List.of(new HotTripRow(expiredHot.id(), FEED, FEED_TS)), List.of()));
+        execute(
+                "UPDATE rt_trip_updates_meta SET feed_ts = now() - interval '31 days' WHERE id IN (" + expired.id()
+                        + ", " + expiredHot.id() + ")",
+                "UPDATE rt_trip_updates_meta SET feed_ts = now() WHERE id = " + recent.id());
+        var cutoff = Instant.now().minus(Duration.ofDays(30));
+
+        assertThat(repository.deleteExpiredDescriptorsBefore(cutoff)).isEqualTo(1);
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + expired.id()))
+                .as("an expired descriptor without a hot reference is deleted")
+                .isEqualTo("0");
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + recent.id()))
+                .as("a recent descriptor remains")
+                .isEqualTo("1");
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + expiredHot.id()))
+                .as("an expired descriptor referenced by a hot row remains")
+                .isEqualTo("1");
+
+        execute("DELETE FROM rt_trip_updates_hot WHERE trip_update_id = " + expiredHot.id());
+
+        assertThat(repository.deleteExpiredDescriptorsBefore(cutoff)).isEqualTo(1);
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + expiredHot.id()))
+                .as("a later run deletes the descriptor after its hot reference disappears")
+                .isEqualTo("0");
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + recent.id()))
+                .as("the recent descriptor is still untouched")
+                .isEqualTo("1");
+    }
+
+    @Test
+    void skipsExpiredDescriptorsLockedByAConcurrentWriter() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-retention-locked")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-retention-locked",
+                FEED_TS);
+        repository.write(new TripUpdateRows(List.of(descriptor), List.of(), List.of(), List.of()));
+        execute("UPDATE rt_trip_updates_meta SET feed_ts = now() - interval '31 days' WHERE id = " + descriptor.id());
+        var cutoff = Instant.now().minus(Duration.ofDays(30));
+
+        try (Connection writer = dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try (var statement = writer.createStatement();
+                    var rs = statement.executeQuery(
+                            "SELECT 1 FROM rt_trip_updates_meta WHERE id = " + descriptor.id() + " FOR UPDATE")) {
+                assertThat(rs.next()).as("the writer holds the descriptor lock").isTrue();
+            }
+
+            assertThat(repository.deleteExpiredDescriptorsBefore(cutoff)).isEqualTo(0);
+            assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + descriptor.id()))
+                    .as("a locked descriptor is left for a later run")
+                    .isEqualTo("1");
+            writer.rollback();
+        }
+
+        assertThat(repository.deleteExpiredDescriptorsBefore(cutoff)).isEqualTo(1);
+        assertThat(single("SELECT count(*) FROM rt_trip_updates_meta WHERE id = " + descriptor.id()))
+                .as("the descriptor is deleted after the writer releases its lock")
+                .isEqualTo("0");
+    }
+
+    @Test
+    void capsDescriptorCleanupAndFinishesTheBacklogOnTheNextRun() throws SQLException {
+        execute("""
+            INSERT INTO rt_trip_updates_meta (id, entity_id, feed_id, feed_ts)
+            SELECT 920000000 + g,
+                   'pgtest-retention-bulk-' || g,
+                   'entur',
+                   now() - interval '31 days'
+            FROM generate_series(1, 100001) g\
+            """);
+        var repository = new TripUpdateRepository(dataSource);
+        var cutoff = Instant.now().minus(Duration.ofDays(30));
+        var remaining = "SELECT count(*) FROM rt_trip_updates_meta WHERE id BETWEEN 920000001 AND 920100001";
+
+        assertThat(repository.deleteExpiredDescriptorsBefore(cutoff)).isEqualTo(100000);
+        assertThat(single(remaining))
+                .as("one run deletes at most twenty 5,000-row batches")
+                .isEqualTo("1");
+
+        assertThat(repository.deleteExpiredDescriptorsBefore(cutoff)).isEqualTo(1);
+        assertThat(single(remaining)).as("the next run finishes the backlog").isEqualTo("0");
     }
 
     @Test

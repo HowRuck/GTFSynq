@@ -20,7 +20,11 @@ class TripUpdateRepositoryWriteTimeoutTest {
     private final AtomicInteger networkTimeout = new AtomicInteger(7_000);
     private final List<Integer> appliedNetworkTimeouts = new ArrayList<>();
     private final AtomicInteger queryTimeout = new AtomicInteger();
+    private final AtomicInteger commits = new AtomicInteger();
+    private final AtomicInteger rollbacks = new AtomicInteger();
+    private volatile boolean autoCommit = true;
     private volatile boolean timeoutOnExecute;
+    private volatile boolean runtimeOnExecute;
 
     @Test
     void theRealtimeWriteAppliesItsBudgetAndRestoresTheConnectionTimeout() {
@@ -37,6 +41,11 @@ class TripUpdateRepositoryWriteTimeoutTest {
         assertThat(networkTimeout.get())
                 .as("the pooled connection keeps its original socket timeout")
                 .isEqualTo(7_000);
+        assertThat(commits.get()).as("an auto-commit write commits once").isEqualTo(1);
+        assertThat(rollbacks.get()).isEqualTo(0);
+        assertThat(autoCommit)
+                .as("the pooled connection's auto-commit is restored")
+                .isTrue();
     }
 
     @Test
@@ -49,6 +58,34 @@ class TripUpdateRepositoryWriteTimeoutTest {
 
         assertThat(failure.getCause()).isInstanceOf(SQLTimeoutException.class);
         assertThat(networkTimeout.get()).isEqualTo(7_000);
+        assertThat(commits.get()).isEqualTo(0);
+        assertThat(rollbacks.get()).as("a failed auto-commit write rolls back").isEqualTo(1);
+        assertThat(autoCommit).isTrue();
+    }
+
+    @Test
+    void aRuntimeFailureRollsBackAnAutoCommitWrite() {
+        runtimeOnExecute = true;
+        var repository = new TripUpdateRepository(dataSource(), Duration.ofSeconds(4));
+
+        var failure = catchThrowableOfType(IllegalStateException.class, () -> repository.write(rows()));
+
+        assertThat(failure).isNotNull();
+        assertThat(commits.get()).isEqualTo(0);
+        assertThat(rollbacks.get()).isEqualTo(1);
+        assertThat(autoCommit).isTrue();
+    }
+
+    @Test
+    void anExistingTransactionRemainsCallerOwned() {
+        autoCommit = false;
+        var repository = new TripUpdateRepository(dataSource(), Duration.ofSeconds(4));
+
+        repository.write(rows());
+
+        assertThat(commits.get()).isEqualTo(0);
+        assertThat(rollbacks.get()).isEqualTo(0);
+        assertThat(autoCommit).isFalse();
     }
 
     private DataSource dataSource() {
@@ -78,6 +115,19 @@ class TripUpdateRepositoryWriteTimeoutTest {
                         yield null;
                     }
                     case "isClosed" -> false;
+                    case "getAutoCommit" -> autoCommit;
+                    case "setAutoCommit" -> {
+                        autoCommit = (Boolean) args[0];
+                        yield null;
+                    }
+                    case "commit" -> {
+                        commits.incrementAndGet();
+                        yield null;
+                    }
+                    case "rollback" -> {
+                        rollbacks.incrementAndGet();
+                        yield null;
+                    }
                     case "prepareStatement" -> statement;
                     case "toString" -> "timeout-test-connection";
                     case "hashCode" -> System.identityHashCode(proxy);
@@ -98,6 +148,9 @@ class TripUpdateRepositoryWriteTimeoutTest {
                     case "executeBatch" -> {
                         if (timeoutOnExecute) {
                             throw new SQLTimeoutException("Realtime database write exceeded its time budget", "57014");
+                        }
+                        if (runtimeOnExecute) {
+                            throw new IllegalStateException("test runtime failure");
                         }
                         yield new int[] {1};
                     }

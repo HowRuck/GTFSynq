@@ -12,4 +12,7 @@ public interface HotDataRetentionConfig {
 
     @WithDefault("15m")
     Duration rate();
+
+    @WithDefault("30d")
+    Duration descriptorHistory();
 }

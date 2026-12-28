@@ -284,10 +284,12 @@ gtfsynq:
     advance-interval: 10s
     advance-batch-size: 5000
 
-  # ---- Hot data retention --------------------------------------------------
+  # ---- Realtime retention --------------------------------------------------
   retention:
     hours: 1h
     rate: 15m
+    # Descriptor history is deleted in bounded batches; hot-trip references are always protected.
+    descriptor-history: 30d
 
 # The collector hostname only resolves inside the Compose network, so local dev
 # mode disables the SDK unless QUARKUS_OTEL_SDK_DISABLED is set explicitly.

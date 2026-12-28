@@ -2,6 +2,7 @@ package org.example.gtfsynq.store.service;
 
 import io.quarkus.scheduler.Scheduled;
 import jakarta.inject.Singleton;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,5 +25,13 @@ public class DatabaseMaintenanceService {
                 LocalDateTime.now().minus(hotDataRetentionConfig.hours()));
 
         log.info("Deleted {} hot data records.", deletedCount);
+    }
+
+    @Scheduled(every = "{gtfsynq.retention.rate}")
+    public void cleanDescriptorHistory() {
+        var deletedCount = tripUpdateRepository.deleteExpiredDescriptorsBefore(
+                Instant.now().minus(hotDataRetentionConfig.descriptorHistory()));
+
+        log.info("Deleted {} expired trip descriptor records.", deletedCount);
     }
 }

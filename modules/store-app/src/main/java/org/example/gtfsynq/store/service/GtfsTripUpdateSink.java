@@ -241,8 +241,8 @@ public class GtfsTripUpdateSink {
     /// matching the previous behavior where the buffer was only cleared after
     /// a successful write.
     ///
-    /// Each chunk writes through its own pooled connection, so a failed batch leaves the rows it
-    /// already wrote committed (the upserts are idempotent) and the remainder is retried next tick.
+    /// Each chunk uses its own pooled connection and transaction. A failed chunk rolls back as a
+    /// unit and is retried; earlier successful chunks stay committed (the upserts are idempotent).
     ///
     /// {@code flushLock} is taken before the drain so that a drain and its
     /// write stay atomic with respect to other flushes. This preserves
@@ -507,7 +507,7 @@ public class GtfsTripUpdateSink {
             descriptorCount += rows.descriptors().size();
             stopTimeCount += rows.historyStopTimes().size();
 
-            // One shared-connection write for descriptors, history, and hot tables.
+            // One shared-connection transaction for descriptors, history, hot rows, and derived rows.
             var timings = tripUpdateRepository.write(rows);
             descriptorsNanos += timings.descriptorsNanos();
             stopTimesNanos += timings.stopTimesNanos();
