@@ -1563,7 +1563,8 @@ public class GtfsQueryRepository {
                    b.scheduled_arrival_time, b.scheduled_departure_time,
                    b.arrival_delay_seconds, b.departure_delay_seconds,
                    b.schedule_relationship,
-                   d.stop_name AS destination
+                   d.stop_name AS destination,
+                   b.agency_name
             FROM (
                 WITH RECURSIVE family(feed_id, stop_id) AS (
                     SELECT a.feed_id, a.stop_id
@@ -1626,7 +1627,7 @@ public class GtfsQueryRepository {
                 ),
                 static_candidates AS (
                     SELECT x.trip_update_id, ss.feed_id, ss.stop_sequence, ss.stop_id, ss.trip_id,
-                           ss.route_id, ss.route_short_name, ss.stop_name, x.start_date,
+                           ss.route_id, ss.route_short_name, ss.stop_name, ss.agency_id, x.start_date,
                            ss.arrival_time, COALESCE(ss.arrival_time_overflow_days, 0) AS arr_overflow,
                            ss.departure_time, COALESCE(ss.departure_time_overflow_days, 0) AS dep_overflow,
                            COALESCE(
@@ -1665,7 +1666,8 @@ public class GtfsQueryRepository {
                        h.scheduled_arrival_time, h.scheduled_departure_time,
                        COALESCE(h.effective_arrival_delay, h.arrival_delay) AS arrival_delay_seconds,
                        COALESCE(h.effective_departure_delay, h.departure_delay) AS departure_delay_seconds,
-                       h.schedule_relationship::text AS schedule_relationship
+                       h.schedule_relationship::text AS schedule_relationship,
+                       a.agency_name
                 FROM rt_stop_time_updates_hot h
                 JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
                 LEFT JOIN static_routes r ON r.feed_id = h.feed_id AND r.route_id = m.route_id
@@ -1674,12 +1676,19 @@ public class GtfsQueryRepository {
                            (SELECT sr.route_short_name
                             FROM static_routes sr
                             WHERE sr.feed_id = t.feed_id AND sr.route_id = t.route_id
-                            LIMIT 1) AS route_short_name
+                            LIMIT 1) AS route_short_name,
+                           (SELECT sr.agency_id
+                            FROM static_routes sr
+                            WHERE sr.feed_id = t.feed_id AND sr.route_id = t.route_id
+                            LIMIT 1) AS agency_id
                     FROM static_trips t
                     WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id
                     LIMIT 1
                 ) fallback_route ON m.route_id IS NULL
                 LEFT JOIN static_stops s ON s.feed_id = h.feed_id AND s.stop_id = h.stop_id
+                LEFT JOIN static_agency a
+                       ON a.feed_id = h.feed_id
+                      AND a.agency_id = COALESCE(r.agency_id, fallback_route.agency_id, '')
                 WHERE (h.feed_id, h.stop_id) IN (SELECT feed_id, stop_id FROM family)
                   AND %1$s >= ? AND %1$s < ?
                   AND h.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
@@ -1691,8 +1700,11 @@ public class GtfsQueryRepository {
                        sr.resolved_dep AS scheduled_departure_time,
                        NULL::integer AS arrival_delay_seconds,
                        NULL::integer AS departure_delay_seconds,
-                       'SCHEDULED' AS schedule_relationship
+                       'SCHEDULED' AS schedule_relationship,
+                       a.agency_name
                 FROM static_rows sr
+                LEFT JOIN static_agency a
+                       ON a.feed_id = sr.feed_id AND a.agency_id = COALESCE(sr.agency_id, '')
                 WHERE %2$s >= ? AND %2$s < ?
                 ORDER BY event_time ASC, trip_update_id ASC, stop_sequence ASC
                 LIMIT ?
@@ -1735,7 +1747,8 @@ public class GtfsQueryRepository {
                             offsetDateTime(rs, arrivals ? "scheduled_arrival_time" : "scheduled_departure_time"),
                             nullableInt(rs, arrivals ? "arrival_delay_seconds" : "departure_delay_seconds"),
                             rs.getString("schedule_relationship"),
-                            rs.getString("destination")));
+                            rs.getString("destination"),
+                            rs.getString("agency_name")));
                 }
                 return items;
             }

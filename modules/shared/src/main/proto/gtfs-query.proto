@@ -497,6 +497,10 @@ message StationBoardEntry {
   // The name of the trip's last scheduled stop, resolved from the static schedule;
   // absent when the trip has no static stop times (for example an ADDED trip).
   optional string destination = 13;
+  // Agency name of the trip's route, resolved from static_routes.agency_id and
+  // static_agency; absent when no static route matches or the feed does not
+  // publish an agency.
+  optional string agency_name = 14;
 }
 
 // A station board is one bounded list, not a page: the window and the limit

@@ -193,6 +193,7 @@ final class GtfsQueryMapper {
             }
             setIfPresent(entry.delaySeconds(), item::setDelaySeconds);
             setIfPresent(entry.destination(), item::setDestination);
+            setIfPresent(entry.agencyName(), item::setAgencyName);
             reply.addItems(item);
         }
         return reply.build();

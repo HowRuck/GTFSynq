@@ -525,7 +525,22 @@ class GtfsQueryMapperTest {
         assertThat(reply.getItems(1).hasDestination()).isFalse();
     }
 
+    @Test
+    void mapsTheBoardAgencyNameOnlyWhenOneWasResolved() {
+        var reply = GtfsQueryMapper.stationBoardReply(
+                List.of(boardEntry(null, "MTA"), boardEntry(null, null)));
+
+        var first = reply.getItems(0);
+        assertThat(first.hasAgencyName()).isTrue();
+        assertThat(first.getAgencyName()).isEqualTo("MTA");
+        assertThat(reply.getItems(1).hasAgencyName()).isFalse();
+    }
+
     private static StationBoardEntryDto boardEntry(String destination) {
+        return boardEntry(destination, null);
+    }
+
+    private static StationBoardEntryDto boardEntry(String destination, String agencyName) {
         return new StationBoardEntryDto(
                 1L,
                 "feed",
@@ -539,6 +554,7 @@ class GtfsQueryMapperTest {
                 OffsetDateTime.now(),
                 0,
                 "SCHEDULED",
-                destination);
+                destination,
+                agencyName);
     }
 }

@@ -34,7 +34,8 @@ final class StationBoardRows {
                 instant(message.hasScheduledTime(), message.getScheduledTime()),
                 message.hasDelaySeconds() ? message.getDelaySeconds() : null,
                 message.getScheduleRelationship(),
-                text(message.hasDestination(), message.getDestination()));
+                text(message.hasDestination(), message.getDestination()),
+                text(message.hasAgencyName(), message.getAgencyName()));
     }
 
     private static @Nullable String text(boolean present, String value) {

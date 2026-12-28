@@ -20,4 +20,5 @@ public record StationBoardEntryDto(
         OffsetDateTime scheduledTime,
         Integer delaySeconds,
         String scheduleRelationship,
-        String destination) {}
+        String destination,
+        String agencyName) {}

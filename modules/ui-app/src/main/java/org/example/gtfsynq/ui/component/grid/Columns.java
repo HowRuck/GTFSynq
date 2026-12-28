@@ -183,6 +183,9 @@ public final class Columns {
         grid.addColumn(row -> UiFormat.text(row.destination()))
                 .setHeader(grid.getTranslation("column.destination"))
                 .setKey("destination");
+        grid.addColumn(row -> UiFormat.text(row.agencyName()))
+                .setHeader(grid.getTranslation("column.agency"))
+                .setKey("agency");
         grid.addColumn(StationBoardRow::feedId)
                 .setHeader(grid.getTranslation("column.feed"))
                 .setKey("feed");

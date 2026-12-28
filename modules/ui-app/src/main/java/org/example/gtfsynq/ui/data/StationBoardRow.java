@@ -23,7 +23,8 @@ public record StationBoardRow(
         @Nullable Instant scheduledTime,
         @Nullable Integer delaySeconds,
         String scheduleRelationship,
-        @Nullable String destination) {
+        @Nullable String destination,
+        @Nullable String agencyName) {
 
     /// The line label: the static short name when the feed publishes one, otherwise the route id.
     public String line() {
