@@ -1,8 +1,8 @@
 {
   "skills": {
     "advanced-gradle-dependencies": {
-      "commit": "8dc16ed7f7185d4b5e60fb72fe7a12b329cda7e7",
-      "computedHash": "9cc8e5b2676a93ac079ae0b48009e68e6184cc250cb4cf36cf6b1073f393a778",
+      "commit": "edf2104b9c7b6c6e51031fce7fb69f3ae60bc095",
+      "computedHash": "34ee414eac813df2d1532573b1550ed7d9842a8c86b82593ecf209cc48523e7a",
       "skillPath": "src/main/skills/advanced-gradle-dependencies/SKILL.md",
       "source": "rnett/gradle-mcp",
       "sourceType": "github"
@@ -22,8 +22,8 @@
       "sourceType": "github"
     },
     "authoring-gradle-builds": {
-      "commit": "8dc16ed7f7185d4b5e60fb72fe7a12b329cda7e7",
-      "computedHash": "8f31c7d32eef9308d2cf5a826b54c729ac807f914ac2d268fc0e3f13bef9cf03",
+      "commit": "edf2104b9c7b6c6e51031fce7fb69f3ae60bc095",
+      "computedHash": "4c7ebf67d6f98b2a6ebd4dfbc47254b271366210ab169dfe592ceaee9c3aad46",
       "skillPath": "src/main/skills/authoring-gradle-builds/SKILL.md",
       "source": "rnett/gradle-mcp",
       "sourceType": "github"
@@ -85,8 +85,8 @@
       "sourceType": "github"
     },
     "domain-modeling": {
-      "commit": "3e16bfae7f8810fc16e49adce5e7fe0773c79762",
-      "computedHash": "0309daaa3e5520b6a1d9c8496bb20284c478748148910730294311ee5690e364",
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "computedHash": "e528181cc3ef908ba6267c47ec9877d4ac904fa5e74e7fdd106d4b067a687116",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
@@ -155,8 +155,8 @@
       "sourceType": "github"
     },
     "implement": {
-      "commit": "295a2de07ad67c3a37665d2784377a030dcffac4",
-      "computedHash": "abe188a500831f368a485445255512b072da7c136d9be3ff3bc20c23b6109ee8",
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "computedHash": "1404da6071a7fbce0cc37fcb035339f9181bb421d9c5751c3d59259389e21558",
       "skillPath": "skills/engineering/implement/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
@@ -169,15 +169,15 @@
       "sourceType": "github"
     },
     "improve-codebase-architecture": {
-      "commit": "295a2de07ad67c3a37665d2784377a030dcffac4",
-      "computedHash": "ba3c687d1f7e318ce14494332edac52d2ee8acc79ed5026b2772ee2fbc4212d3",
+      "commit": "a4351dd7ce7ab86cc94a183efb05abaccbae2470",
+      "computedHash": "a29257203a34853650b57382c47021713d7124401f57e8c7c7e5347a0fbd9455",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
     "java-conventions": {
-      "commit": "e2c2160bcf93ad75ad34bc1827ec27a4b39848ea",
-      "computedHash": "da5cb97256d947e1df61cc4c3480bd5527e3a4d16706846460d47cbdf066f6b2",
+      "commit": "8541acd6adec05e086c4d3a98a288ee73ef89332",
+      "computedHash": "849b15475e37e9351ba044045c573ffaaee64e20423a6074648648c686067430",
       "skillPath": "java/java-conventions/SKILL.md",
       "source": "AdamBien/airails",
       "sourceType": "github"
@@ -429,8 +429,8 @@
       "sourceType": "github"
     },
     "using-gradle": {
-      "commit": "8dc16ed7f7185d4b5e60fb72fe7a12b329cda7e7",
-      "computedHash": "69ada7afd63cd42eb6fc9574335a453663fc3a16824270c3a2c8954eb39334aa",
+      "commit": "edf2104b9c7b6c6e51031fce7fb69f3ae60bc095",
+      "computedHash": "9b291fc1ffa00a1c56d24e1f4afd2b7796179606d5a265315d8e89a88d1dfd41",
       "skillPath": "src/main/skills/using-gradle/SKILL.md",
       "source": "rnett/gradle-mcp",
       "sourceType": "github"
