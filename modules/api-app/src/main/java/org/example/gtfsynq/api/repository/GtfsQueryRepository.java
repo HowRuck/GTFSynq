@@ -1544,7 +1544,8 @@ public class GtfsQueryRepository {
     /// scheduled time. Departures read the departure time, arrivals the arrival time, each falling
     /// back to the other raw time and then the effective times derived from a delay. A prediction
     /// that names its stop only through {@code assigned_stop_id} does not match, because the stop
-    /// index leads with {@code stop_id}.
+    /// index leads with {@code stop_id}. Live rows without a descriptor route id resolve the route
+    /// and its short name through the static trip.
     /// Every row carries the trip's destination, the name of its last scheduled stop, resolved
     /// from the static schedule only for the rows the limit kept.
     public List<StationBoardEntryDto> stationBoard(
@@ -1656,7 +1657,10 @@ public class GtfsQueryRepository {
                     FROM static_candidates sc
                 )
                 SELECT h.trip_update_id, h.feed_id, h.stop_sequence, h.stop_id,
-                       m.trip_id, m.route_id, r.route_short_name, s.stop_name,
+                       m.trip_id,
+                       COALESCE(fallback_route.route_id, m.route_id) AS route_id,
+                       COALESCE(r.route_short_name, fallback_route.route_short_name) AS route_short_name,
+                       s.stop_name,
                        %1$s AS event_time,
                        h.scheduled_arrival_time, h.scheduled_departure_time,
                        COALESCE(h.effective_arrival_delay, h.arrival_delay) AS arrival_delay_seconds,
@@ -1665,6 +1669,16 @@ public class GtfsQueryRepository {
                 FROM rt_stop_time_updates_hot h
                 JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
                 LEFT JOIN static_routes r ON r.feed_id = h.feed_id AND r.route_id = m.route_id
+                LEFT JOIN LATERAL (
+                    SELECT t.route_id,
+                           (SELECT sr.route_short_name
+                            FROM static_routes sr
+                            WHERE sr.feed_id = t.feed_id AND sr.route_id = t.route_id
+                            LIMIT 1) AS route_short_name
+                    FROM static_trips t
+                    WHERE t.feed_id = h.feed_id AND t.trip_id = m.trip_id
+                    LIMIT 1
+                ) fallback_route ON m.route_id IS NULL
                 LEFT JOIN static_stops s ON s.feed_id = h.feed_id AND s.stop_id = h.stop_id
                 WHERE (h.feed_id, h.stop_id) IN (SELECT feed_id, stop_id FROM family)
                   AND %1$s >= ? AND %1$s < ?
