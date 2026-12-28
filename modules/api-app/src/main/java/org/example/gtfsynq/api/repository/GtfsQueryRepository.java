@@ -1540,17 +1540,19 @@ public class GtfsQueryRepository {
     /// {@code rt_trip_updates_hot}; its scheduled stop times resolve against the start date the
     /// live message carries and the agency time zone, the same rule the trip detail pane uses. A
     /// family stop with a usable live prediction, or a SKIPPED one, keeps the live row alone; a
-    /// stop the feed never updated, or updated without times, falls back to its scheduled time.
-    /// Departures read the departure time, arrivals the arrival time, each falling back to the
-    /// other when a feed sends only one. A prediction that names its stop only through
-    /// {@code assigned_stop_id} does not match, because the stop index leads with {@code stop_id}.
+    /// stop the feed never updated, or updated without a raw or effective time, falls back to its
+    /// scheduled time. Departures read the departure time, arrivals the arrival time, each falling
+    /// back to the other raw time and then the effective times derived from a delay. A prediction
+    /// that names its stop only through {@code assigned_stop_id} does not match, because the stop
+    /// index leads with {@code stop_id}.
     /// Every row carries the trip's destination, the name of its last scheduled stop, resolved
     /// from the static schedule only for the rows the limit kept.
     public List<StationBoardEntryDto> stationBoard(
             String stopUid, String direction, Instant from, Instant to, int limit) {
         var arrivals = "ARRIVALS".equals(direction);
-        var liveEventTime =
-                arrivals ? "COALESCE(h.arrival_time, h.departure_time)" : "COALESCE(h.departure_time, h.arrival_time)";
+        var liveEventTime = arrivals
+                ? "COALESCE(h.arrival_time, h.departure_time, h.effective_arrival_time, h.effective_departure_time)"
+                : "COALESCE(h.departure_time, h.arrival_time, h.effective_departure_time, h.effective_arrival_time)";
         var staticEventTime =
                 arrivals ? "COALESCE(sr.resolved_arr, sr.resolved_dep)" : "COALESCE(sr.resolved_dep, sr.resolved_arr)";
         var sql = """
@@ -1641,7 +1643,8 @@ public class GtfsQueryRepository {
                               WHERE h2.trip_update_id = k.trip_update_id
                                 AND h2.stop_sequence = ss.stop_sequence
                                 AND (h2.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
-                                     OR COALESCE(h2.departure_time, h2.arrival_time) IS NOT NULL))
+                                     OR COALESCE(h2.departure_time, h2.arrival_time,
+                                                 h2.effective_departure_time, h2.effective_arrival_time) IS NOT NULL))
                     ) x
                 ),
                 static_rows AS (
