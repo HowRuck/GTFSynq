@@ -1633,13 +1633,12 @@ public class GtfsQueryRepository {
                                'UTC') AS tz
                     FROM station_schedule ss
                     CROSS JOIN LATERAL (
-                        SELECT m.id AS trip_update_id, m.start_date
-                        FROM rt_trip_updates_meta m
-                        JOIN rt_trip_updates_hot h ON h.trip_update_id = m.id
-                        WHERE m.feed_id = ss.feed_id AND m.trip_id = ss.trip_id
+                        SELECT k.trip_update_id, k.start_date
+                        FROM rt_trip_live_key k
+                        WHERE k.feed_id = ss.feed_id AND k.trip_id = ss.trip_id
                           AND NOT EXISTS (
                               SELECT 1 FROM rt_stop_time_updates_hot h2
-                              WHERE h2.trip_update_id = m.id
+                              WHERE h2.trip_update_id = k.trip_update_id
                                 AND h2.stop_sequence = ss.stop_sequence
                                 AND (h2.schedule_relationship = 'SKIPPED'::schedule_relationship_enum
                                      OR COALESCE(h2.departure_time, h2.arrival_time) IS NOT NULL))

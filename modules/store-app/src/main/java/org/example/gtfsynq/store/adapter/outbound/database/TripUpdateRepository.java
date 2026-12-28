@@ -151,6 +151,32 @@ public class TripUpdateRepository {
             last_seen_at = NOW()
         """;
 
+    /// Current descriptor key for each hot trip, read by the station board instead of probing the
+    /// descriptor history once per static stop-time row. Written after the hot parent exists so
+    /// the foreign key holds; retention removes the mapping through the parent's delete cascade.
+    private static final String UPSERT_LIVE_KEYS_SQL = """
+        INSERT INTO rt_trip_live_key (
+            trip_update_id,
+            feed_id,
+            trip_id,
+            start_date,
+            updated_at
+        )
+        SELECT h.trip_update_id,
+               m.feed_id,
+               m.trip_id,
+               m.start_date,
+               NOW()
+        FROM rt_trip_updates_hot h
+        JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+        WHERE h.trip_update_id = ANY(?::bigint[])
+        ON CONFLICT (trip_update_id) DO UPDATE SET
+            feed_id = EXCLUDED.feed_id,
+            trip_id = EXCLUDED.trip_id,
+            start_date = EXCLUDED.start_date,
+            updated_at = NOW()
+        """;
+
     /// When a stop's event happens, for the hot stop rows aliased {@code s}: the time the sink
     /// stored (the published one, else the static plan shifted by the delay), then the feed's own
     /// scheduled columns. {@code NULL} means the row says nothing about time.
@@ -456,10 +482,10 @@ public class TripUpdateRepository {
         }
     }
 
-    /// Rebuilds the derived rows ({@code rt_trip_latest_stop} and {@code rt_trip_terminal_stop})
-    /// for the trips this batch touched.
+    /// Rebuilds the derived rows ({@code rt_trip_live_key}, {@code rt_trip_latest_stop} and
+    /// {@code rt_trip_terminal_stop}) for the trips this batch touched.
     ///
-    /// Both statements run on the batch's own connection, so the rebuild stays in whatever
+    /// These statements run on the batch's own connection, so the rebuild stays in whatever
     /// transaction the caller opened and never checks out a second connection. The trips are
     /// deduplicated because a batch carries one stop row per (trip, sequence), not per trip, and
     /// the hot trip rows are included because a trip-level update can arrive without any stop-time
@@ -478,6 +504,7 @@ public class TripUpdateRepository {
         }
 
         var ids = tripUpdateIds.toArray(Long[]::new);
+        rebuildLiveKeys(connection, ids, timeout);
         rebuildLatestStops(connection, ids, timeout);
         rebuildTerminalStops(connection, ids, timeout);
     }
@@ -552,6 +579,21 @@ public class TripUpdateRepository {
                 }
                 return result.toArray(Long[]::new);
             }
+        } finally {
+            array.free();
+        }
+    }
+
+    /// Upserts the current descriptor keys after their hot parents have been written. There is no
+    /// delete pair: the primary-key conflict refreshes an existing mapping, and deleting the hot
+    /// parent during retention removes it through the foreign-key cascade.
+    private void rebuildLiveKeys(Connection connection, Long[] tripUpdateIds, WriteTimeout timeout)
+            throws SQLException {
+        var array = connection.createArrayOf("bigint", tripUpdateIds);
+        try (PreparedStatement insert = connection.prepareStatement(UPSERT_LIVE_KEYS_SQL)) {
+            insert.setArray(1, array);
+            timeout.beforeExecute(insert);
+            insert.executeUpdate();
         } finally {
             array.free();
         }

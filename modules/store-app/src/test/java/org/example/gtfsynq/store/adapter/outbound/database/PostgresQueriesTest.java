@@ -357,6 +357,39 @@ class PostgresQueriesTest {
     }
 
     @Test
+    void materializesTheLiveTripKeyOnWrite() throws SQLException {
+        var repository = new TripUpdateRepository(dataSource);
+        var descriptor = TripDescriptorDto.fromEntity(
+                TripDescriptor.newBuilder()
+                        .setTripId("pgtest-t1")
+                        .setStartDate("20261101")
+                        .build(),
+                FEED,
+                "pgtest-live-key",
+                FEED_TS);
+        var row = stopTimeUpdate(descriptor.id(), 1, "pgtest-a", Instant.now().minusSeconds(300));
+        var rows = new TripUpdateRows(
+                List.of(descriptor),
+                List.of(row),
+                List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)),
+                List.of(row));
+
+        repository.write(rows);
+        repository.write(new TripUpdateRows(
+                List.of(descriptor), List.of(), List.of(new HotTripRow(descriptor.id(), FEED, FEED_TS)), List.of()));
+
+        assertThat(single("SELECT feed_id::text || '|' || trip_id || '|' || start_date::text"
+                        + " FROM rt_trip_live_key WHERE trip_update_id = " + descriptor.id()))
+                .as("the current descriptor key is inserted and refreshed on conflict")
+                .isEqualTo("entur|pgtest-t1|2026-11-01");
+
+        execute("DELETE FROM rt_trip_updates_hot WHERE trip_update_id = " + descriptor.id());
+        assertThat(single("SELECT count(*) FROM rt_trip_live_key WHERE trip_update_id = " + descriptor.id()))
+                .as("pruning the hot parent cascades to the mapping")
+                .isEqualTo("0");
+    }
+
+    @Test
     void theHistoryDuplicateProbeIsServedByThePrimaryKey() throws SQLException {
         // One poll's worth of rows sharing a feed_ts: a probe served by the time-column index
         // would filter all of them per row, which is what wedged production.
