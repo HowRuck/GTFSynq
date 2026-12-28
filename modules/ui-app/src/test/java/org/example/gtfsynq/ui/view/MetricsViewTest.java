@@ -6,11 +6,14 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Div;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.metrics.MetricStatCard;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
 import org.example.gtfsynq.ui.component.metrics.MetricsRangePicker;
+import org.example.gtfsynq.ui.data.MetricSource;
 import org.example.gtfsynq.ui.support.TestUi;
 import org.example.gtfsynq.ui.viewmodel.MetricsViewModel;
 import org.junit.jupiter.api.Test;
@@ -138,6 +141,26 @@ class MetricsViewTest {
             assertThat(stats.getChildren().allMatch(MetricStatCard.class::isInstance))
                     .isTrue();
         }
+    }
+
+    @Test
+    void addsSevenDatabasePanelsToTheExistingNine() {
+        try (var ui = new TestUi()) {
+            var view = ui.show(new MetricsView(new MetricsClient()));
+
+            assertThat(cards(view)).hasSize(16);
+        }
+    }
+
+    @Test
+    void largestStorageSummaryUsesTheLargestRelationRatherThanTheSum() {
+        var series = List.of(
+                new MetricSource.Series(
+                        Map.of("table_fqn", "public.smaller"), List.of(new MetricSource.Point(Instant.EPOCH, 10))),
+                new MetricSource.Series(
+                        Map.of("table_fqn", "public.largest"), List.of(new MetricSource.Point(Instant.EPOCH, 20))));
+
+        assertThat(MetricsView.latestMaximum(series)).isEqualTo(20.0);
     }
 
     @Test

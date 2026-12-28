@@ -77,8 +77,41 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
                     "metrics.panel.heap",
                     "metrics.unit.bytes",
                     "sum by (application) (jvm.memory.used{area=\"heap\"})"),
+            new PanelDefinition("metrics.panel.rss", "metrics.unit.bytes", "sum by (application) (process.memory.rss)"),
             new PanelDefinition(
-                    "metrics.panel.rss", "metrics.unit.bytes", "sum by (application) (process.memory.rss)"));
+                    "metrics.panel.largestTables",
+                    "metrics.unit.bytes",
+                    "topk(10, gtfsynq_table_total_bytes{datname=\"gtfsynq\"})",
+                    Summary.MAXIMUM),
+            new PanelDefinition(
+                    "metrics.panel.largestIndexes",
+                    "metrics.unit.bytes",
+                    "topk(10, gtfsynq_table_index_bytes{datname=\"gtfsynq\"})",
+                    Summary.MAXIMUM),
+            new PanelDefinition(
+                    "metrics.panel.dbBackends",
+                    "metrics.unit.connections",
+                    "sum by (datname) (pg_stat_database_numbackends{datname=\"gtfsynq\"})"),
+            new PanelDefinition(
+                    "metrics.panel.dbCacheHit",
+                    "metrics.unit.percent",
+                    "100 * sum by (datname) (rate(pg_stat_database_blks_hit{datname=\"gtfsynq\"}[5m])) "
+                            + "/ ((sum by (datname) (rate(pg_stat_database_blks_hit{datname=\"gtfsynq\"}[5m])) "
+                            + "+ sum by (datname) (rate(pg_stat_database_blks_read{datname=\"gtfsynq\"}[5m]))) > 0)"),
+            new PanelDefinition(
+                    "metrics.panel.dbTransactions",
+                    "metrics.unit.transactionsPerSecond",
+                    "label_set(rate(pg_stat_database_xact_commit{datname=\"gtfsynq\"}[5m]), 'result', 'commit') "
+                            + "or label_set(rate(pg_stat_database_xact_rollback{datname=\"gtfsynq\"}[5m]), "
+                            + "'result', 'rollback')"),
+            new PanelDefinition(
+                    "metrics.panel.dbTempBytes",
+                    "metrics.unit.bytesPerSecond",
+                    "sum by (datname) (rate(pg_stat_database_temp_bytes{datname=\"gtfsynq\"}[5m]))"),
+            new PanelDefinition(
+                    "metrics.panel.dbDeadlocks",
+                    "metrics.unit.deadlocksPerSecond",
+                    "sum by (datname) (rate(pg_stat_database_deadlocks{datname=\"gtfsynq\"}[5m]))"));
 
     /// The live deduplication funnel, one group per kind; each query counts the kind's updates per
     /// stage over the window span the model fills into `%s`.
@@ -227,11 +260,16 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
     private static String statValue(PanelDefinition definition, PanelState state) {
         return switch (state) {
-            case PanelState.Loaded loaded -> formatSummary(definition.unitKey(), latestTotal(loaded.series()));
+            case PanelState.Loaded loaded ->
+                formatSummary(definition.unitKey(), latestValue(definition, loaded.series()));
             case PanelState.Loading _ -> "…";
             case PanelState.Idle _, PanelState.Empty _, PanelState.Failed _, PanelState.Disabled _ ->
                 UiFormat.NOT_AVAILABLE;
         };
+    }
+
+    private static double latestValue(PanelDefinition definition, List<MetricSource.Series> series) {
+        return definition.summary() == Summary.MAXIMUM ? latestMaximum(series) : latestTotal(series);
     }
 
     /// The sum of the newest point of each series: a total across outcomes, apps or consumer groups.
@@ -245,12 +283,27 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         return total;
     }
 
+    /// The largest newest value, used by the top-10 storage panels so their card names the biggest
+    /// relation instead of adding all ten relations together.
+    static double latestMaximum(List<MetricSource.Series> series) {
+        double maximum = 0;
+        for (var entry : series) {
+            if (!entry.points().isEmpty()) {
+                maximum = Math.max(maximum, entry.points().getLast().value());
+            }
+        }
+        return maximum;
+    }
+
     private static String formatSummary(String unitKey, double value) {
-        if ("metrics.unit.bytes".equals(unitKey)) {
+        if ("metrics.unit.bytes".equals(unitKey) || "metrics.unit.bytesPerSecond".equals(unitKey)) {
             return UiFormat.bytes(Math.round(value));
         }
-        if ("metrics.unit.messages".equals(unitKey)) {
+        if ("metrics.unit.messages".equals(unitKey) || "metrics.unit.connections".equals(unitKey)) {
             return UiFormat.count(Math.round(value));
+        }
+        if ("metrics.unit.percent".equals(unitKey)) {
+            return String.format(Locale.ROOT, "%.1f%%", value);
         }
         return String.format(Locale.ROOT, "%.1f", value);
     }
@@ -359,8 +412,18 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         return getTranslation("document.title", getTranslation("page.metrics.title"));
     }
 
-    /// A card's labels and the query behind it.
-    private record PanelDefinition(String titleKey, String unitKey, String query) {}
+    /// A card's labels, query and the way its stat card summarizes the latest series values.
+    private record PanelDefinition(String titleKey, String unitKey, String query, Summary summary) {
+
+        PanelDefinition(String titleKey, String unitKey, String query) {
+            this(titleKey, unitKey, query, Summary.TOTAL);
+        }
+    }
+
+    private enum Summary {
+        TOTAL,
+        MAXIMUM
+    }
 
     /// A funnel group's title and the instant query template behind its cards.
     private record FunnelDefinition(String titleKey, String query) {}

@@ -134,4 +134,17 @@ class MetricsClientTest {
 
         assertThat(series.get(0).name()).isEqualTo("kafka_consumergroup_lag");
     }
+
+    @Test
+    void namesDatabaseSeriesAfterTheirQualifiedTableOrDatabaseLabels() {
+        var series = MetricsClient.parse("""
+            {"status":"success","data":{"resultType":"matrix","result":[
+              {"metric":{"table_fqn":"public.static_stops","relname":"static_stops"},"values":[[1700000000,"4"]]},
+              {"metric":{"datname":"gtfsynq"},"values":[[1700000000,"12"]]}
+            ]}}
+            """);
+
+        assertThat(series.get(0).name()).isEqualTo("public.static_stops");
+        assertThat(series.get(1).name()).isEqualTo("gtfsynq");
+    }
 }

@@ -45,8 +45,17 @@ public interface MetricSource {
             points = List.copyOf(points);
         }
 
-        private static final List<String> NAME_LABELS =
-                List.of("outcome", "result", "type", "op", "kind", "stage", "consumergroup", "application");
+        private static final List<String> NAME_LABELS = List.of(
+                "table_fqn",
+                "outcome",
+                "result",
+                "type",
+                "op",
+                "kind",
+                "stage",
+                "consumergroup",
+                "application",
+                "datname");
 
         public String name() {
             for (var label : NAME_LABELS) {

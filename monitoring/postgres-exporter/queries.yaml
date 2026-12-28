@@ -1,0 +1,36 @@
+# Read-only relation sizes for the console's largest-table panels. The query runs on every
+# exporter scrape, so it uses catalog size functions rather than scanning table contents.
+gtfsynq_table:
+  query: |
+    SELECT current_database() AS datname,
+           schemaname,
+           relname,
+           schemaname || '.' || relname AS table_fqn,
+           pg_total_relation_size(quote_ident(schemaname) || '.' || quote_ident(relname)) AS total_bytes,
+           pg_relation_size(quote_ident(schemaname) || '.' || quote_ident(relname)) AS table_bytes,
+           pg_indexes_size(quote_ident(schemaname) || '.' || quote_ident(relname)) AS index_bytes
+    FROM pg_stat_user_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+      AND schemaname !~ '^_timescaledb_'
+  metrics:
+    - datname:
+        usage: LABEL
+        description: Database containing the table
+    - schemaname:
+        usage: LABEL
+        description: Schema containing the table
+    - relname:
+        usage: LABEL
+        description: Table name
+    - table_fqn:
+        usage: LABEL
+        description: Schema-qualified table name used as the chart series label
+    - total_bytes:
+        usage: GAUGE
+        description: Total table size including indexes and TOAST
+    - table_bytes:
+        usage: GAUGE
+        description: Table heap size excluding indexes and TOAST
+    - index_bytes:
+        usage: GAUGE
+        description: Index size for the table

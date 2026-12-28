@@ -7,6 +7,10 @@ services:
         condition: service_healthy
     environment:
       DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.template)}@timescaledb:5432/${POSTGRES_DB:-gtfsynq}?sslmode=disable
+      # Read-only application table sizes used by the console's largest-table panels.
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./monitoring/postgres-exporter:/etc/postgres-exporter:ro,Z
     ports:
       - "127.0.0.1:9187:9187"
     restart: unless-stopped

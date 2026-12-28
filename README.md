@@ -866,7 +866,11 @@ Prometheus `/q/metrics` endpoint and there is no scrape job for them.
 
 The console has a **Metrics** tab that reads the last hour from VictoriaMetrics
 over its HTTP query API and charts ingest rate, feed validation results, the
-trip update and stop time update rates, Kafka consumer lag and JVM heap usage.
+trip update and stop time update rates, Kafka consumer lag, JVM heap usage,
+largest application tables and indexes, and PostgreSQL connections, cache hit
+rate, transactions, temporary I/O and deadlocks. Relation sizes come from
+read-only catalog queries in `monitoring/postgres-exporter/queries.yaml`, mounted
+into the exporter by `docker-compose.monitoring.yaml`.
 The navbar also shows aggregate CPU and heap usage for the Java processes plus
 the database connection count, database size and the TimescaleDB container's
 CPU and memory - all from the same source and refreshed every 30 seconds. It
