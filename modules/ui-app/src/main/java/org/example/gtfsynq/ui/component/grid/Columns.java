@@ -191,7 +191,8 @@ public final class Columns {
                 .setKey("stop");
         grid.addColumn(row -> UiFormat.delay(row.delaySeconds()))
                 .setHeader(grid.getTranslation("column.currentDelay"))
-                .setKey("delay");
+                .setKey("delay")
+                .setPartNameGenerator(row -> delayPart(row.delaySeconds()));
     }
 
     public static void trips(Grid<Trip> grid) {
