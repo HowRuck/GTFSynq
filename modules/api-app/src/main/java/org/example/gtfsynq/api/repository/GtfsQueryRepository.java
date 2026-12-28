@@ -1586,6 +1586,9 @@ public class GtfsQueryRepository {
                 -- cost grew with the whole hot table - seconds at a hundred thousand hot trips,
                 -- past the datasource statement timeout at production sizes - while nearly every
                 -- probe found nothing because most live trips never serve the selected station.
+                -- Trip, route and stop lookups are correlated LATERALs rather than plain joins:
+                -- the recursive family estimate is far too high, which otherwise makes the planner
+                -- hash-scan every static partition instead of probing rows by primary key.
                 station_schedule AS MATERIALIZED (
                     SELECT st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
                            st.arrival_time, st.arrival_time_overflow_days,
@@ -1599,9 +1602,24 @@ public class GtfsQueryRepository {
                         FROM static_stop_times st
                         WHERE st.feed_id = f.feed_id AND st.stop_id = f.stop_id
                     ) st
-                    JOIN static_trips t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id
-                    LEFT JOIN static_routes r ON r.feed_id = t.feed_id AND r.route_id = t.route_id
-                    LEFT JOIN static_stops s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
+                    CROSS JOIN LATERAL (
+                        SELECT t.route_id
+                        FROM static_trips t
+                        WHERE t.feed_id = st.feed_id AND t.trip_id = st.trip_id
+                        LIMIT 1
+                    ) t
+                    LEFT JOIN LATERAL (
+                        SELECT r.route_short_name, r.agency_id
+                        FROM static_routes r
+                        WHERE r.feed_id = st.feed_id AND r.route_id = t.route_id
+                        LIMIT 1
+                    ) r ON TRUE
+                    LEFT JOIN LATERAL (
+                        SELECT s.stop_name
+                        FROM static_stops s
+                        WHERE s.feed_id = st.feed_id AND s.stop_id = st.stop_id
+                        LIMIT 1
+                    ) s ON TRUE
                 ),
                 static_candidates AS (
                     SELECT x.trip_update_id, ss.feed_id, ss.stop_sequence, ss.stop_id, ss.trip_id,
