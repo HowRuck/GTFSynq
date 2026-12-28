@@ -38,6 +38,7 @@ yavi = "0.18.4"
 vaadin-chartjs = "2.1.0"
 # CSS color model for the theme picker: parsing, OKLCH conversion, zero dependencies.
 virit-color = "1.2.0"
+lucide-icons = "1.94.0"
 
 [libraries]
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
@@ -124,6 +125,7 @@ zero-allocation-hashing = { module = "net.openhft:zero-allocation-hashing", vers
 yavi = { module = "am.ik.yavi:yavi", version.ref = "yavi" }
 fastcsv = { module = "de.siegmar:fastcsv", version.ref = "fastcsv" }
 virit-color = { module = "in.virit:color", version.ref = "virit-color" }
+lucide-icons = { module = "io.github.dr0idbot:v-lucide-icons", version.ref = "lucide-icons" }
 
 [bundles]
 lombok = ["lombok"]

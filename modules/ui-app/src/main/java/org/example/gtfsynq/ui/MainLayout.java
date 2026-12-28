@@ -9,8 +9,6 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.contextmenu.ContextMenu;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.SvgIcon;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.Scroller;
@@ -20,6 +18,7 @@ import com.vaadin.flow.router.RouterLink;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.signals.Signal;
 import com.vaadin.flow.signals.local.ValueSignal;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Locale;
@@ -45,12 +44,6 @@ public class MainLayout extends AppLayout {
 
     private static final List<Locale> LANGUAGES = List.of(Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH);
 
-    // VaadinIcon.MENU uses filled 3-unit bars, which look excessively heavy at navbar size.
-    private static final String MENU_ICON =
-            "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' "
-                    + "fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' "
-                    + "stroke-linejoin='round'><path d='M4 6h16M4 12h16M4 18h16'/></svg>";
-
     @Inject
     public MainLayout(MetricsClient metrics) {
         // Keep the navbar full-width so opening the drawer does not move the toggle sideways.
@@ -59,14 +52,14 @@ public class MainLayout extends AppLayout {
         var toggle = new DrawerToggle();
         toggle.setAriaLabel(getTranslation("nav.toggle"));
 
-        // The toggle icon follows the drawer state: a thin hamburger while the drawer is closed, a
+        // The toggle icon follows the drawer state: a hamburger while the drawer is closed, a
         // chevron pointing back while it is open. The binding writes client-side toggles into the
         // signal, and the effect redraws the icon on every change, including the initial sync.
         var drawerOpened = new ValueSignal<>(false);
         bindDrawerOpened(drawerOpened, drawerOpened::set);
         Signal.effect(
                 toggle,
-                () -> toggle.setIcon(drawerOpened.get() ? VaadinIcon.ANGLE_LEFT.create() : new SvgIcon(MENU_ICON)));
+                () -> toggle.setIcon(drawerOpened.get() ? LucideIcon.CHEVRON_LEFT.create() : LucideIcon.MENU.create()));
 
         var brandName = new RouterLink(getTranslation("app.name"), OverviewView.class);
         brandName.addClassName("app-brand");
@@ -93,19 +86,19 @@ public class MainLayout extends AppLayout {
     private SideNav sideNav() {
         var nav = new SideNav();
         nav.addClassName("app-sidenav");
-        addItem(nav, "nav.overview", OverviewView.class, VaadinIcon.DASHBOARD);
-        addItem(nav, "nav.feeds", FeedsView.class, VaadinIcon.RSS);
-        addItem(nav, "nav.routes", RoutesView.class, VaadinIcon.ROAD);
-        addItem(nav, "nav.stops", StopsView.class, VaadinIcon.MAP_MARKER);
-        addItem(nav, "nav.board", BoardView.class, VaadinIcon.CALENDAR_CLOCK);
-        addItem(nav, "nav.trips", TripsView.class, VaadinIcon.TRAIN);
-        addItem(nav, "nav.live", LiveUpdatesView.class, VaadinIcon.SIGNAL);
-        addItem(nav, "nav.metrics", MetricsView.class, VaadinIcon.LINE_CHART);
-        addItem(nav, "nav.settings", SettingsView.class, VaadinIcon.COG);
+        addItem(nav, "nav.overview", OverviewView.class, LucideIcon.LAYOUT_DASHBOARD);
+        addItem(nav, "nav.feeds", FeedsView.class, LucideIcon.RSS);
+        addItem(nav, "nav.routes", RoutesView.class, LucideIcon.ROAD);
+        addItem(nav, "nav.stops", StopsView.class, LucideIcon.MAP_PIN);
+        addItem(nav, "nav.board", BoardView.class, LucideIcon.CALENDAR_CLOCK);
+        addItem(nav, "nav.trips", TripsView.class, LucideIcon.TRAIN);
+        addItem(nav, "nav.live", LiveUpdatesView.class, LucideIcon.RADIO);
+        addItem(nav, "nav.metrics", MetricsView.class, LucideIcon.CHART_LINE);
+        addItem(nav, "nav.settings", SettingsView.class, LucideIcon.SETTINGS);
         return nav;
     }
 
-    private void addItem(SideNav nav, String labelKey, Class<? extends Component> view, VaadinIcon icon) {
+    private void addItem(SideNav nav, String labelKey, Class<? extends Component> view, LucideIcon icon) {
         nav.addItem(new SideNavItem(getTranslation(labelKey), view, icon.create()));
     }
 
@@ -115,7 +108,7 @@ public class MainLayout extends AppLayout {
     /// the current UI is rebuilt in the new locale.
     private Component languageSwitcher() {
         var button = new Button();
-        button.setIcon(VaadinIcon.GLOBE.create());
+        button.setIcon(LucideIcon.GLOBE.create());
         button.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         button.addClassName("app-language");
         button.setAriaLabel(getTranslation("language.label"));

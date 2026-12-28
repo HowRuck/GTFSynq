@@ -11,7 +11,6 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.H4;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -20,6 +19,7 @@ import com.vaadin.flow.component.virtuallist.VirtualList;
 import com.vaadin.flow.data.provider.ListDataProvider;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.shared.Registration;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +72,7 @@ public class TripDetailPanel extends VerticalLayout {
         setMinHeight("0");
         addClassName("trip-detail");
 
-        var close = new Button(VaadinIcon.CLOSE.create());
+        var close = new Button(LucideIcon.X.create());
 
         title.addClassName("trip-detail-title");
         subtitle.addClassName("trip-detail-subtitle");
@@ -406,10 +406,10 @@ public class TripDetailPanel extends VerticalLayout {
 
     private static Component marker(StopState state, StopRow stop) {
         var icon = switch (stop.skipped() ? StopState.SKIPPED : state) {
-            case REACHED -> VaadinIcon.CHECK.create();
-            case CURRENT -> VaadinIcon.MAP_MARKER.create();
-            case SKIPPED -> VaadinIcon.CLOSE.create();
-            case UPCOMING -> VaadinIcon.CIRCLE.create();
+            case REACHED -> LucideIcon.CHECK.create();
+            case CURRENT -> LucideIcon.MAP_PIN.create();
+            case SKIPPED -> LucideIcon.X.create();
+            case UPCOMING -> LucideIcon.CIRCLE.create();
         };
         icon.addClassName("trip-timeline-icon");
         // The circle around the glyph carries the state colour and anchors the connector and the

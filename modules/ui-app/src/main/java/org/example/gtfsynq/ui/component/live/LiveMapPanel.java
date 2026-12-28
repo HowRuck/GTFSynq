@@ -5,11 +5,11 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Div;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.progressbar.ProgressBar;
 import com.vaadin.flow.function.SerializableConsumer;
 import com.vaadin.flow.signals.Signal;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import java.util.LinkedHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -72,13 +72,13 @@ public class LiveMapPanel extends Div {
         // One blurred, interaction-blocking screen covers the map whenever it has no trustworthy
         // markers: while they load, when they could not be fetched, and once they have aged out.
         // Its content follows the lock state the ViewModel derives (see applyLock).
-        var lockIcon = VaadinIcon.CLOCK.create();
+        var lockIcon = LucideIcon.CLOCK.create();
         lockCard.setHeaderPrefix(lockIcon);
         var lockProgress = new ProgressBar();
         lockProgress.setIndeterminate(true);
         lockCard.add(lockProgress);
         var lockRefresh =
-                new Button(getTranslation("live.refresh"), VaadinIcon.REFRESH.create(), event -> refreshAll.run());
+                new Button(getTranslation("live.refresh"), LucideIcon.REFRESH_CW.create(), event -> refreshAll.run());
         lockRefresh.addThemeVariants(ButtonVariant.PRIMARY);
         lockCard.addToFooter(lockRefresh);
         lockCard.addClassName("live-map-lock-card");

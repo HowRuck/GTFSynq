@@ -3,9 +3,9 @@ package org.example.gtfsynq.ui.view;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.formlayout.FormLayout;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import java.util.List;
 import org.example.gtfsynq.ui.component.ColorField;
 import org.example.gtfsynq.ui.support.ThemeGenerator;
@@ -57,7 +57,7 @@ public class ThemePickerPanel extends VerticalLayout {
         form.setExpandFields(true);
         form.setWidthFull();
 
-        var apply = new Button(getTranslation("theme.apply"), VaadinIcon.CHECK.create());
+        var apply = new Button(getTranslation("theme.apply"), LucideIcon.CHECK.create());
         apply.addThemeVariants(ButtonVariant.PRIMARY);
         apply.addClickListener(event -> applyTheme());
 

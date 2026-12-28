@@ -20,6 +20,8 @@ dependencies {
     implementation(libs.vaadin.quarkus.extension)
     // The metrics view charts VictoriaMetrics query results with Chart.js.
     implementation(libs.vaadin.chartjs.wrapper)
+    // Lucide supplies the console's navigation and action icons.
+    implementation(libs.lucide.icons)
     // Parses VictoriaMetrics' JSON replies and builds the Chart.js payload. Only
     // the JsonNode tree API is used, which needs no reflection in a native image.
     implementation(libs.jackson.databind)

@@ -6,11 +6,11 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.contextmenu.ContextMenu;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -88,7 +88,7 @@ public class HeaderUsage extends Button {
     public HeaderUsage(MetricSource metrics) {
         this.metrics = metrics;
 
-        setIcon(VaadinIcon.DASHBOARD.create());
+        setIcon(LucideIcon.LAYOUT_DASHBOARD.create());
         addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         addClassName("app-usage");
         setAriaLabel(getTranslation("app.usage.title"));

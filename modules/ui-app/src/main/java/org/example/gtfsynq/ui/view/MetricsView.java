@@ -9,11 +9,11 @@ import com.vaadin.flow.component.card.CardVariant;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.signals.Signal;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
@@ -110,7 +110,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
                 FUNNELS.stream().map(FunnelDefinition::query).toList());
 
         var refresh = new Button(getTranslation("metrics.refresh"), _ -> viewModel.load());
-        refresh.setIcon(VaadinIcon.REFRESH.create());
+        refresh.setIcon(LucideIcon.REFRESH_CW.create());
 
         var range = new MetricsRangePicker(MetricsViewModel.DEFAULT_RANGE, viewModel::showRange);
 
@@ -259,7 +259,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     private Button expandButton(PanelDefinition definition, Signal<PanelState> panel) {
         var dialog = overlayDialog(definition, panel);
 
-        var expand = new Button(VaadinIcon.EXPAND.create());
+        var expand = new Button(LucideIcon.MAXIMIZE.create());
         expand.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         expand.addClassName("metrics-expand");
 
@@ -312,7 +312,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     /// The close icon that ends an overlay's header. A dialog has no close button of its own, and
     /// clicking the backdrop or pressing Esc is not discoverable, so the header carries one.
     private Button closeButton(Dialog dialog) {
-        var close = new Button(VaadinIcon.CLOSE_SMALL.create(), _ -> dialog.close());
+        var close = new Button(LucideIcon.X.create(), _ -> dialog.close());
         close.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
 
         var label = getTranslation("metrics.close");

@@ -5,11 +5,11 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.customfield.CustomField;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Input;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import in.virit.color.Color;
 import in.virit.color.RgbColor;
+import io.github.dr0idbot.vlucide.LucideIcon;
 
 /// A color input: the browser's native color picker beside a text field that accepts any CSS
 /// color, the two kept in sync, plus an x that reverts the field to its standard value. The value
@@ -30,7 +30,7 @@ public final class ColorField extends CustomField<String> {
         hex.setAriaLabel(label);
         hex.setValueChangeMode(ValueChangeMode.EAGER);
         hex.addClassName("theme-color-hex");
-        var reset = new Button(VaadinIcon.CLOSE.create(), event -> setValue(standardValue));
+        var reset = new Button(LucideIcon.X.create(), event -> setValue(standardValue));
         reset.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         reset.setAriaLabel(resetLabel);
         reset.setTooltipText(resetLabel);

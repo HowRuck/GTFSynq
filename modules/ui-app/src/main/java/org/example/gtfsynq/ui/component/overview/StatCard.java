@@ -3,10 +3,10 @@ package org.example.gtfsynq.ui.component.overview;
 import com.vaadin.flow.component.card.Card;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.Icon;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.signals.Signal;
+import io.github.dr0idbot.vlucide.LucideIcon;
+import io.github.dr0idbot.vlucide.LucideSvgIcon;
 import org.example.gtfsynq.ui.format.UiFormat;
 
 /// Overview KPI card that counts up to each new value and states the change since the previous one.
@@ -111,7 +111,7 @@ public class StatCard extends Card {
     }
 
     /// A change arrow sized to the change text, not to the icon's default box.
-    private static Icon arrow(VaadinIcon kind) {
+    private static LucideSvgIcon arrow(LucideIcon kind) {
         var icon = kind.create();
         icon.addClassName("stat-change-icon");
         return icon;
@@ -123,12 +123,12 @@ public class StatCard extends Card {
         if (difference > 0) {
             change.setClassName("stat-change stat-change-up");
             change.add(
-                    arrow(VaadinIcon.ARROW_UP),
+                    arrow(LucideIcon.ARROW_UP),
                     new Span(getTranslation("overview.delta.up", UiFormat.count(difference))));
         } else if (difference < 0) {
             change.setClassName("stat-change stat-change-down");
             change.add(
-                    arrow(VaadinIcon.ARROW_DOWN),
+                    arrow(LucideIcon.ARROW_DOWN),
                     new Span(getTranslation("overview.delta.down", UiFormat.count(-difference))));
         } else {
             change.setClassName("stat-change stat-change-none");

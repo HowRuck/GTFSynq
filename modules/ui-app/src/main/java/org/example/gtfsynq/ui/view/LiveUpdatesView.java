@@ -7,7 +7,6 @@ import com.vaadin.flow.component.Shortcuts;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.dialog.Dialog;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.splitlayout.SplitLayout;
@@ -16,6 +15,7 @@ import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.PreserveOnRefresh;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
@@ -82,7 +82,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
 
         // Feed, agency, route and route type are inline header filters inside the grid.
         var refresh = new Button(getTranslation("live.refresh"), event -> refreshAll());
-        refresh.setIcon(VaadinIcon.REFRESH.create());
+        refresh.setIcon(LucideIcon.REFRESH_CW.create());
 
         // The map and the lock that covers it are one component: the overlay exists for this map,
         // and both follow the same marker state.

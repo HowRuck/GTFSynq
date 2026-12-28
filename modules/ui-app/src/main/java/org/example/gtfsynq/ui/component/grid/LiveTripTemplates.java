@@ -17,7 +17,7 @@ import com.vaadin.flow.js.JsSnippets;
 public interface LiveTripTemplates extends JsSnippets {
 
     @JsExpression("""
-        return html`<vaadin-button theme="tertiary small" class="live-trip-open" aria-label=${$0} title=${$0} @click=${functions.openTrip}><vaadin-icon icon="vaadin:arrow-right"></vaadin-icon></vaadin-button>`;\
+        return html`<vaadin-button theme="tertiary small" class="live-trip-open" aria-label=${$0} title=${$0} @click=${functions.openTrip}><vaadin-icon src="lucide/arrow-right.svg"></vaadin-icon></vaadin-button>`;\
         """)
     CompiledLitTemplate openTripButton(String label);
 }

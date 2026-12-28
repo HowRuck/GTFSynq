@@ -3,10 +3,10 @@ package org.example.gtfsynq.ui.component.metrics;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.dependency.JsModule;
 import com.vaadin.flow.component.html.Span;
-import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -88,7 +88,7 @@ public class MetricsChart extends ChartContainer {
 
     @Override
     public void showFailed(String errorMsg) {
-        var icon = VaadinIcon.EXCLAMATION_CIRCLE.create();
+        var icon = LucideIcon.CIRCLE_ALERT.create();
         icon.addClassName("metrics-chart-state-icon");
         var title = new Span(getTranslation("metrics.error.title"));
         title.addClassName("metrics-chart-state-title");
@@ -99,7 +99,7 @@ public class MetricsChart extends ChartContainer {
 
     /// Replaces the chart with a neutral message instead of the error styling.
     public void showEmpty(String message) {
-        var icon = VaadinIcon.INFO_CIRCLE.create();
+        var icon = LucideIcon.INFO.create();
         icon.addClassName("metrics-chart-state-icon");
         var detail = new Span(message);
         detail.addClassName("metrics-chart-state-detail");
