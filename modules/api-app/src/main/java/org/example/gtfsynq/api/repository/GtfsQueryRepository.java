@@ -1,5 +1,6 @@
 package org.example.gtfsynq.api.repository;
 
+import static org.example.gtfsynq.jooq.tables.FeedPollState.FEED_POLL_STATE;
 import static org.example.gtfsynq.jooq.tables.RtStopTimeUpdatesHot.RT_STOP_TIME_UPDATES_HOT;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesHot.RT_TRIP_UPDATES_HOT;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta.RT_TRIP_UPDATES_META;
@@ -54,10 +55,14 @@ import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.dto.ValidationSampleDto;
 import org.example.gtfsynq.api.observability.Timed;
 import org.example.gtfsynq.jooq.enums.FeedIdEnum;
+import org.example.gtfsynq.jooq.enums.FeedKind;
+import org.example.gtfsynq.jooq.enums.FeedPollStatus;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
+import org.jooq.Record2;
+import org.jooq.Result;
 import org.jooq.SQLDialect;
 import org.jooq.SelectWhereStep;
 import org.jooq.SortOrder;
@@ -295,53 +300,69 @@ public class GtfsQueryRepository {
     /// Counts the feeds of one kind by the state of their last poll. The rules match the health tiles
     /// on the overview: a failed poll is an error, a rate limit or a poll older than 15 minutes is a
     /// warning, and a feed that was never polled is unknown.
-    ///
-    /// Plain-SQL island: the state CASE over the poll-status enum, the interval arithmetic and the
-    /// static branch's LATERAL join have no clean DSL form, so the statement text is kept and only
-    /// the execution moves onto the DSL context.
     private FeedHealthDto feedHealth(String kind) {
-        // Static feeds: the latest poll of each loaded feed. Realtime feeds: their own poll rows.
-        var sql = switch (kind) {
-            case "static" -> """
-                SELECT %s AS state, count(*)
-                FROM static_feeds f
-                LEFT JOIN LATERAL (
-                    SELECT last_status, last_polled_at
-                    FROM feed_poll_state
-                    WHERE kind = 'static' AND feed_id = f.feed_id::text
-                    ORDER BY last_polled_at DESC
-                    LIMIT 1
-                ) p ON TRUE
-                GROUP BY 1
-                """.formatted(FEED_STATE);
-            case "realtime" -> """
-                SELECT %s AS state, count(*)
-                FROM feed_poll_state
-                WHERE kind = 'realtime'
-                GROUP BY 1
-                """.formatted(FEED_STATE);
-            default -> throw new IllegalArgumentException("Unknown feed kind " + kind);
-        };
-        Map<String, Long> counts = new HashMap<>();
         try {
-            for (var record : dsl.resultQuery(sql).fetch()) {
+            var rows = switch (kind) {
+                case "static" -> staticFeedHealth();
+                case "realtime" -> realtimeFeedHealth();
+                default -> throw new IllegalArgumentException("Unknown feed kind " + kind);
+            };
+            Map<String, Long> counts = new HashMap<>();
+            for (var record : rows) {
                 counts.put(record.get(0, String.class), record.get(1, Long.class));
             }
+            return FeedHealthDto.of(counts);
         } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to load overview", e);
         }
-        return FeedHealthDto.of(counts);
     }
 
-    /// Health state of a feed from its last poll; uses the bare poll columns, so it reads either query.
-    private static final String FEED_STATE = """
-        CASE
-            WHEN last_status IS NULL THEN 'unknown'
-            WHEN last_status IN ('HTTP_ERROR', 'ERROR') THEN 'error'
-            WHEN last_status = 'RATE_LIMITED' OR last_polled_at < now() - interval '15 minutes' THEN 'warning'
-            ELSE 'healthy'
-        END\
-        """;
+    /// The realtime feeds health: each feed's own poll rows, grouped by the health state.
+    /// Groups by the output alias rather than the state expression: jOOQ would render the CASE
+    /// twice with fresh bind values, which Postgres treats as two different expressions.
+    private Result<Record2<String, Integer>> realtimeFeedHealth() {
+        var state = feedState(FEED_POLL_STATE.LAST_STATUS, FEED_POLL_STATE.LAST_POLLED_AT);
+        return dsl.select(state.as("state"), DSL.count())
+                .from(FEED_POLL_STATE)
+                .where(FEED_POLL_STATE.KIND.eq(FeedKind.realtime))
+                .groupBy(DSL.field(DSL.name("state")))
+                .fetch();
+    }
+
+    /// The static feeds health: the latest poll of each loaded feed. feed_poll_state holds one row
+    /// per (kind, feed, source url), so the latest poll resolves through a lateral join ordered by
+    /// recency; a feed that was never polled joins no row and its state reads 'unknown'.
+    private Result<Record2<String, Integer>> staticFeedHealth() {
+        var latestPoll = dsl.select(FEED_POLL_STATE.LAST_STATUS, FEED_POLL_STATE.LAST_POLLED_AT)
+                .from(FEED_POLL_STATE)
+                .where(FEED_POLL_STATE
+                        .KIND
+                        .eq(FeedKind.static_)
+                        .and(FEED_POLL_STATE.FEED_ID.eq(STATIC_FEEDS.FEED_ID.cast(String.class))))
+                .orderBy(FEED_POLL_STATE.LAST_POLLED_AT.desc())
+                .limit(1);
+        var latest = DSL.lateral(latestPoll).as("p");
+        var state = feedState(
+                DSL.field(DSL.name("p", "last_status"), FEED_POLL_STATE.LAST_STATUS.getDataType()),
+                DSL.field(DSL.name("p", "last_polled_at"), FEED_POLL_STATE.LAST_POLLED_AT.getDataType()));
+        return dsl.select(state.as("state"), DSL.count())
+                .from(STATIC_FEEDS)
+                .leftJoin(latest)
+                .on(DSL.trueCondition())
+                .groupBy(DSL.field(DSL.name("state")))
+                .fetch();
+    }
+
+    /// Health state of a feed from its last poll. The status comparisons are typed enum bindings;
+    /// only the staleness threshold keeps a SQL template, because jOOQ has no typed
+    /// timestamptz-minus-interval form.
+    private static Field<String> feedState(Field<FeedPollStatus> lastStatus, Field<OffsetDateTime> lastPolledAt) {
+        var staleBefore = DSL.field("now() - interval '15 minutes'", OffsetDateTime.class);
+        return DSL.when(lastStatus.isNull(), "unknown")
+                .when(lastStatus.in(FeedPollStatus.HTTP_ERROR, FeedPollStatus.ERROR), "error")
+                .when(lastStatus.eq(FeedPollStatus.RATE_LIMITED).or(lastPolledAt.lt(staleBefore)), "warning")
+                .else_("healthy");
+    }
 
     public List<String> feedIds() {
         // Probe the enum values instead of scanning the (potentially large) hot table.
