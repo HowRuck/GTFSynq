@@ -549,11 +549,15 @@ public class GtfsQueryRepository {
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            // Plain-SQL island: the rendered text must keep matching the trigram expression index.
-            conditions.add(DSL.condition(
-                    "(route_id || ' ' || coalesce(route_short_name, '') || ' ' || coalesce(route_long_name, '')) ILIKE"
-                            + " ? ESCAPE '\\'",
-                    likePattern(searchTerm)));
+            // The concat renders with inlined literals so the parse tree keeps matching the
+            // trigram expression index (EXPLAIN-verified: identical plans old vs new).
+            conditions.add(DSL.concat(
+                            STATIC_ROUTES.ROUTE_ID,
+                            DSL.inline(" "),
+                            DSL.coalesce(STATIC_ROUTES.ROUTE_SHORT_NAME, DSL.inline("")),
+                            DSL.inline(" "),
+                            DSL.coalesce(STATIC_ROUTES.ROUTE_LONG_NAME, DSL.inline("")))
+                    .likeIgnoreCase(likePattern(searchTerm), '\\'));
         }
         if (routeType != null) {
             conditions.add(STATIC_ROUTES.ROUTE_TYPE.eq(routeType.shortValue()));
@@ -599,7 +603,10 @@ public class GtfsQueryRepository {
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add(DSL.condition("(stop_id || ' ' || stop_name) ILIKE ? ESCAPE '\\'", likePattern(searchTerm)));
+            // The concat renders with inlined literals so the parse tree keeps matching the
+            // trigram expression index (EXPLAIN-verified: identical plans old vs new).
+            conditions.add(DSL.concat(STATIC_STOPS.STOP_ID, DSL.inline(" "), STATIC_STOPS.STOP_NAME)
+                    .likeIgnoreCase(likePattern(searchTerm), '\\'));
         }
         if (locationType != null) {
             conditions.add(STATIC_STOPS.LOCATION_TYPE.eq(locationType.shortValue()));
@@ -679,11 +686,16 @@ public class GtfsQueryRepository {
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            // Plain-SQL island: unqualified columns resolve against the scanned table, and the
-            // rendered text must keep matching the trigram expression index.
-            conditions.add(DSL.condition(
-                    "(stop_uid || ' ' || stop_name || ' ' || canonical_stop_id) ILIKE ? ESCAPE '\\'",
-                    likePattern(searchTerm)));
+            // Built from the scanned table's fields (clusters or stations) with inlined literals, so
+            // the parse tree keeps matching that table's trigram expression index
+            // (EXPLAIN-verified: identical plans old vs new).
+            conditions.add(DSL.concat(
+                            table.field(DSL.name("stop_uid"), String.class),
+                            DSL.inline(" "),
+                            table.field(DSL.name("stop_name"), String.class),
+                            DSL.inline(" "),
+                            table.field(DSL.name("canonical_stop_id"), String.class))
+                    .likeIgnoreCase(likePattern(searchTerm), '\\'));
         }
         Field<Integer> memberCount = table.field(DSL.name("member_count"), Integer.class);
         Field<Integer> feedCount = table.field(DSL.name("feed_count"), Integer.class);
@@ -740,9 +752,15 @@ public class GtfsQueryRepository {
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            // Plain-SQL island: the rendered text must keep matching the trigram expression index.
-            conditions.add(DSL.condition(
-                    "(trip_id || ' ' || route_id || ' ' || service_id) ILIKE ? ESCAPE '\\'", likePattern(searchTerm)));
+            // The concat renders with inlined literals so the parse tree keeps matching the
+            // trigram expression index (EXPLAIN-verified: identical plans old vs new).
+            conditions.add(DSL.concat(
+                            STATIC_TRIPS.TRIP_ID,
+                            DSL.inline(" "),
+                            STATIC_TRIPS.ROUTE_ID,
+                            DSL.inline(" "),
+                            STATIC_TRIPS.SERVICE_ID)
+                    .likeIgnoreCase(likePattern(searchTerm), '\\'));
         }
         if (directionId != null) {
             conditions.add(STATIC_TRIPS.DIRECTION_ID.eq(directionId.shortValue()));
