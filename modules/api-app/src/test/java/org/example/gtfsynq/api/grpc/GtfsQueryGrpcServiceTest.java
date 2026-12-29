@@ -12,6 +12,8 @@ import java.util.Optional;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
+import org.example.gtfsynq.api.repository.MarkerQueryRepository;
+import org.example.gtfsynq.api.repository.OverviewQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
@@ -21,16 +23,18 @@ import org.junit.jupiter.api.Test;
 class GtfsQueryGrpcServiceTest {
 
     private final CountingRepository repository = new CountingRepository();
+    private final CountingMarkerRepository markerRepository = new CountingMarkerRepository();
     private final MarkerSnapshot markers =
-            new MarkerSnapshot(repository, new SimpleMeterRegistry(), Duration.ofSeconds(10));
-    private final GtfsQueryGrpcService service = new GtfsQueryGrpcService(repository, markers);
+            new MarkerSnapshot(markerRepository, new SimpleMeterRegistry(), Duration.ofSeconds(10));
+    private final GtfsQueryGrpcService service =
+            new GtfsQueryGrpcService(repository, new OverviewQueryRepository(null), markers);
 
     @Test
     void servesTheMarkerSnapshotFromTheCache() {
         var first = call(service);
         var second = call(service);
 
-        assertThat(repository.calls)
+        assertThat(markerRepository.calls)
                 .as("a second poll within ten seconds must reuse the snapshot")
                 .isEqualTo(1);
         assertThat(first.getItemsCount()).isEqualTo(1);
@@ -114,14 +118,14 @@ class GtfsQueryGrpcServiceTest {
         return replies.getFirst();
     }
 
-    /// Counts queries; only the marker query is exercised by this test.
-    static final class CountingRepository extends GtfsQueryRepository {
+    /// Counts marker queries; only the marker query is exercised by the snapshot tests.
+    static final class CountingMarkerRepository extends MarkerQueryRepository {
 
         int calls;
 
         boolean failing;
 
-        CountingRepository() {
+        CountingMarkerRepository() {
             super(null, Duration.ofMinutes(5));
         }
 
@@ -133,6 +137,14 @@ class GtfsQueryGrpcServiceTest {
             }
             return List.of(
                     new TripMarkerDto(7, 52.5, 13.4, "10", "Trip 1", "route-id", "trip-id", 3, "Central", 120, null));
+        }
+    }
+
+    /// Stubs the single-trip lookup the getTripUpdate RPC exercises.
+    static final class CountingRepository extends GtfsQueryRepository {
+
+        CountingRepository() {
+            super(null);
         }
 
         @Override

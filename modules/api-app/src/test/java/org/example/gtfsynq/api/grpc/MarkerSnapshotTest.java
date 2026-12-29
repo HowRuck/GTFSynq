@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 /// and only a cold start fails.
 class MarkerSnapshotTest {
 
-    private final GtfsQueryGrpcServiceTest.CountingRepository repository =
-            new GtfsQueryGrpcServiceTest.CountingRepository();
+    private final GtfsQueryGrpcServiceTest.CountingMarkerRepository repository =
+            new GtfsQueryGrpcServiceTest.CountingMarkerRepository();
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 

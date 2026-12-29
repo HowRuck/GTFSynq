@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.example.gtfsynq.api.repository.GtfsQueryRepository;
+import org.example.gtfsynq.api.repository.MarkerQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 
 /// Keeps the map's marker snapshot warm, outside the request path.
@@ -52,7 +52,7 @@ public class MarkerSnapshot {
         final MarkerWatchers watchers = new MarkerWatchers();
     }
 
-    private final GtfsQueryRepository repository;
+    private final MarkerQueryRepository markerRepository;
 
     private final long refreshIntervalNanos;
 
@@ -68,11 +68,11 @@ public class MarkerSnapshot {
 
     @Inject
     public MarkerSnapshot(
-            GtfsQueryRepository repository,
+            MarkerQueryRepository markerRepository,
             MeterRegistry registry,
             @ConfigProperty(name = "gtfsynq.api.markers.refresh-interval", defaultValue = "30s")
                     Duration refreshInterval) {
-        this.repository = repository;
+        this.markerRepository = markerRepository;
         this.registry = registry;
         this.refreshIntervalNanos = refreshInterval.toNanos();
         bindMetrics();
@@ -195,7 +195,7 @@ public class MarkerSnapshot {
             }
             try {
                 var now = Instant.now();
-                var reply = GtfsQueryMapper.tripMarkersReply(repository.liveTripMarkers()).toBuilder()
+                var reply = GtfsQueryMapper.tripMarkersReply(markerRepository.liveTripMarkers()).toBuilder()
                         .setComputedAt(Timestamp.newBuilder()
                                 .setSeconds(now.getEpochSecond())
                                 .setNanos(now.getNano()))

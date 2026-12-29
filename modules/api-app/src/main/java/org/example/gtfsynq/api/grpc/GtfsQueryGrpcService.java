@@ -10,6 +10,7 @@ import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.function.Supplier;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
+import org.example.gtfsynq.api.repository.OverviewQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesReply;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesRequest;
 import org.example.gtfsynq.shared.protocol.query.FeedIdsReply;
@@ -52,15 +53,19 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
 
     private final GtfsQueryRepository repository;
 
+    private final OverviewQueryRepository overviewRepository;
+
     @Inject
-    public GtfsQueryGrpcService(GtfsQueryRepository repository, MarkerSnapshot markers) {
+    public GtfsQueryGrpcService(
+            GtfsQueryRepository repository, OverviewQueryRepository overviewRepository, MarkerSnapshot markers) {
         this.repository = repository;
+        this.overviewRepository = overviewRepository;
         this.markers = markers;
     }
 
     @Override
     public void getOverview(OverviewRequest request, StreamObserver<OverviewReply> observer) {
-        unary(observer, () -> GtfsQueryMapper.toReply(repository.overview()));
+        unary(observer, () -> GtfsQueryMapper.toReply(overviewRepository.overview()));
     }
 
     @Override
@@ -68,7 +73,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
         unary(
                 observer,
                 () -> FeedIdsReply.newBuilder()
-                        .addAllFeedIds(repository.feedIds())
+                        .addAllFeedIds(overviewRepository.feedIds())
                         .build());
     }
 

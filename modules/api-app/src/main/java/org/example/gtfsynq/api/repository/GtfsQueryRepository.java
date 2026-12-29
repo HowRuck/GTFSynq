@@ -1,11 +1,10 @@
 package org.example.gtfsynq.api.repository;
 
-import static org.example.gtfsynq.jooq.tables.FeedPollState.FEED_POLL_STATE;
+import static org.example.gtfsynq.api.repository.QuerySupport.*;
 import static org.example.gtfsynq.jooq.tables.RtStopTimeUpdatesHot.RT_STOP_TIME_UPDATES_HOT;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesHot.RT_TRIP_UPDATES_HOT;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta.RT_TRIP_UPDATES_META;
 import static org.example.gtfsynq.jooq.tables.StaticAgency.STATIC_AGENCY;
-import static org.example.gtfsynq.jooq.tables.StaticFeeds.STATIC_FEEDS;
 import static org.example.gtfsynq.jooq.tables.StaticRoutes.STATIC_ROUTES;
 import static org.example.gtfsynq.jooq.tables.StaticStopAliases.STATIC_STOP_ALIASES;
 import static org.example.gtfsynq.jooq.tables.StaticStopTimes.STATIC_STOP_TIMES;
@@ -17,13 +16,11 @@ import static org.example.gtfsynq.jooq.tables.StopStations.STOP_STATIONS;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.DateTimeException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -31,17 +28,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import javax.sql.DataSource;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.example.gtfsynq.api.dto.FeedHealthDto;
-import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
@@ -50,27 +42,19 @@ import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripDto;
-import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
-import org.example.gtfsynq.api.dto.ValidationSampleDto;
 import org.example.gtfsynq.api.observability.Timed;
 import org.example.gtfsynq.jooq.enums.FeedIdEnum;
-import org.example.gtfsynq.jooq.enums.FeedKind;
-import org.example.gtfsynq.jooq.enums.FeedPollStatus;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
-import org.jooq.Record2;
-import org.jooq.Result;
 import org.jooq.SQLDialect;
 import org.jooq.SelectWhereStep;
 import org.jooq.SortOrder;
 import org.jooq.Table;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 /// Read-only SQL access used by the UI.
 ///
@@ -80,19 +64,6 @@ import tools.jackson.databind.ObjectMapper;
 @ApplicationScoped
 @Timed
 public class GtfsQueryRepository {
-
-    private static final int MAX_PAGE_SIZE = 200;
-
-    /// Upper bound that keeps OFFSET pagination bounded (and avoids int overflow).
-    private static final int MAX_PAGE = 100_000;
-
-    private static final int MIN_SEARCH_LENGTH = 3;
-
-    private static final int MAX_SEARCH_LENGTH = 100;
-
-    private static final long OVERVIEW_CACHE_NANOS = TimeUnit.SECONDS.toNanos(10);
-
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Map<String, String> ROUTE_SORTS = Map.of(
             "routeId", "route_id",
@@ -237,149 +208,10 @@ public class GtfsQueryRepository {
     /// jOOQ context over the same pooled datasource; the DSL pilot queries run through it.
     private final DSLContext dsl;
 
-    /// How long a trip stays on the map after reaching its final stop.
-    private final long endedGraceSeconds;
-
-    private volatile OverviewDto cachedOverview;
-
-    private volatile long cachedOverviewAt;
-
     @Inject
-    public GtfsQueryRepository(
-            DataSource dataSource,
-            @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace) {
+    public GtfsQueryRepository(DataSource dataSource) {
         this.dataSource = dataSource;
         this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
-        this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());
-    }
-
-    public OverviewDto overview() {
-        var now = System.nanoTime();
-        var cached = cachedOverview;
-        if (cached != null && now - cachedOverviewAt < OVERVIEW_CACHE_NANOS) {
-            return cached;
-        }
-
-        // Static counts are maintained on static_feeds by the store app, so only the two
-        // current-state tables still need a scan here. Each count is a scalar-subquery field;
-        // sum() of a bigint reads as numeric, hence the BigDecimal coalesce.
-        try {
-            var row = dsl.select(
-                            DSL.field(dsl.selectCount().from(STATIC_FEEDS)),
-                            DSL.field(dsl.select(DSL.coalesce(DSL.sum(STATIC_FEEDS.ROUTE_COUNT), BigDecimal.ZERO))
-                                    .from(STATIC_FEEDS)),
-                            DSL.field(dsl.select(DSL.coalesce(DSL.sum(STATIC_FEEDS.STOP_COUNT), BigDecimal.ZERO))
-                                    .from(STATIC_FEEDS)),
-                            DSL.field(dsl.select(DSL.coalesce(DSL.sum(STATIC_FEEDS.TRIP_COUNT), BigDecimal.ZERO))
-                                    .from(STATIC_FEEDS)),
-                            DSL.field(dsl.selectCount().from(RT_TRIP_UPDATES_HOT)),
-                            DSL.field(dsl.selectCount().from(RT_STOP_TIME_UPDATES_HOT)),
-                            DSL.field(dsl.select(DSL.max(RT_TRIP_UPDATES_HOT.LAST_SEEN_AT))
-                                    .from(RT_TRIP_UPDATES_HOT)))
-                    .fetchSingle();
-            var lastSeenAt = row.get(6, OffsetDateTime.class);
-            var result = new OverviewDto(
-                    row.get(0, Long.class),
-                    row.get(1, Long.class),
-                    row.get(2, Long.class),
-                    row.get(3, Long.class),
-                    row.get(4, Long.class),
-                    row.get(5, Long.class),
-                    // The driver returned UTC; jOOQ reads the session zone - same instant.
-                    lastSeenAt == null ? null : lastSeenAt.withOffsetSameInstant(ZoneOffset.UTC),
-                    feedHealth("static"),
-                    feedHealth("realtime"));
-            cachedOverview = result;
-            cachedOverviewAt = now;
-            return result;
-        } catch (DataAccessException e) {
-            throw new IllegalStateException("Failed to load overview", e);
-        }
-    }
-
-    /// Counts the feeds of one kind by the state of their last poll. The rules match the health tiles
-    /// on the overview: a failed poll is an error, a rate limit or a poll older than 15 minutes is a
-    /// warning, and a feed that was never polled is unknown.
-    private FeedHealthDto feedHealth(String kind) {
-        try {
-            var rows = switch (kind) {
-                case "static" -> staticFeedHealth();
-                case "realtime" -> realtimeFeedHealth();
-                default -> throw new IllegalArgumentException("Unknown feed kind " + kind);
-            };
-            Map<String, Long> counts = new HashMap<>();
-            for (var record : rows) {
-                counts.put(record.get(0, String.class), record.get(1, Long.class));
-            }
-            return FeedHealthDto.of(counts);
-        } catch (DataAccessException e) {
-            throw new IllegalStateException("Failed to load overview", e);
-        }
-    }
-
-    /// The realtime feeds health: each feed's own poll rows, grouped by the health state.
-    /// Groups by the output alias rather than the state expression: jOOQ would render the CASE
-    /// twice with fresh bind values, which Postgres treats as two different expressions.
-    private Result<Record2<String, Integer>> realtimeFeedHealth() {
-        var state = feedState(FEED_POLL_STATE.LAST_STATUS, FEED_POLL_STATE.LAST_POLLED_AT);
-        return dsl.select(state.as("state"), DSL.count())
-                .from(FEED_POLL_STATE)
-                .where(FEED_POLL_STATE.KIND.eq(FeedKind.realtime))
-                .groupBy(DSL.field(DSL.name("state")))
-                .fetch();
-    }
-
-    /// The static feeds health: the latest poll of each loaded feed. feed_poll_state holds one row
-    /// per (kind, feed, source url), so the latest poll resolves through a lateral join ordered by
-    /// recency; a feed that was never polled joins no row and its state reads 'unknown'.
-    private Result<Record2<String, Integer>> staticFeedHealth() {
-        var latestPoll = dsl.select(FEED_POLL_STATE.LAST_STATUS, FEED_POLL_STATE.LAST_POLLED_AT)
-                .from(FEED_POLL_STATE)
-                .where(FEED_POLL_STATE
-                        .KIND
-                        .eq(FeedKind.static_)
-                        .and(FEED_POLL_STATE.FEED_ID.eq(STATIC_FEEDS.FEED_ID.cast(String.class))))
-                .orderBy(FEED_POLL_STATE.LAST_POLLED_AT.desc())
-                .limit(1);
-        var latest = DSL.lateral(latestPoll).as("p");
-        var state = feedState(
-                DSL.field(DSL.name("p", "last_status"), FEED_POLL_STATE.LAST_STATUS.getDataType()),
-                DSL.field(DSL.name("p", "last_polled_at"), FEED_POLL_STATE.LAST_POLLED_AT.getDataType()));
-        return dsl.select(state.as("state"), DSL.count())
-                .from(STATIC_FEEDS)
-                .leftJoin(latest)
-                .on(DSL.trueCondition())
-                .groupBy(DSL.field(DSL.name("state")))
-                .fetch();
-    }
-
-    /// Health state of a feed from its last poll. The status comparisons are typed enum bindings;
-    /// only the staleness threshold keeps a SQL template, because jOOQ has no typed
-    /// timestamptz-minus-interval form.
-    private static Field<String> feedState(Field<FeedPollStatus> lastStatus, Field<OffsetDateTime> lastPolledAt) {
-        var staleBefore = DSL.field("now() - interval '15 minutes'", OffsetDateTime.class);
-        return DSL.when(lastStatus.isNull(), "unknown")
-                .when(lastStatus.in(FeedPollStatus.HTTP_ERROR, FeedPollStatus.ERROR), "error")
-                .when(lastStatus.eq(FeedPollStatus.RATE_LIMITED).or(lastPolledAt.lt(staleBefore)), "warning")
-                .else_("healthy");
-    }
-
-    public List<String> feedIds() {
-        // Probe the enum values instead of scanning the (potentially large) hot table.
-        // Plain-SQL island: enum_range/unnest has no DSL form, so the statement text is kept
-        // and only the execution moves onto the DSL context.
-        var sql = """
-            SELECT e::text
-            FROM unnest(enum_range(NULL::feed_id_enum)) AS e
-            WHERE EXISTS (SELECT 1 FROM static_feeds f WHERE f.feed_id = e)
-               OR EXISTS (SELECT 1 FROM rt_trip_updates_hot h WHERE h.feed_id = e)
-            ORDER BY 1
-            """;
-        try {
-            return dsl.resultQuery(sql).fetch(record -> record.get(0, String.class));
-        } catch (DataAccessException e) {
-            throw new IllegalStateException("Failed to list feeds", e);
-        }
     }
 
     private static final Map<String, String> FEED_SORTS = Map.of(
@@ -1004,164 +836,6 @@ public class GtfsQueryRepository {
                 offsetDateTime(rs, "last_stop_at"));
     }
 
-    /// One marker per live trip that has static coordinates for the most advanced stop it has already
-    /// reached.
-    ///
-    /// Unpaged on purpose: the map shows the whole live set, while the table pages. The projection
-    /// leaves out the stop count and the agency join the table query adds, so plotting every trip
-    /// stays cheap.
-    ///
-    /// Some operators publish predictions for the whole route, including stops the trip has not
-    /// reached yet. The position therefore comes from the highest stop sequence whose predicted time
-    /// is not in the future; a stop without any time information cannot be classified, so it is kept
-    /// rather than hiding a delay-only feed.
-    ///
-    /// A trip that has reached its final static stop, with a predicted (or planned) time older
-    /// than {@code gtfsynq.api.markers.ended-grace}, is left out. The hot tables keep an ended trip
-    /// for the retention window after its last update, so without this the map would draw it long
-    /// after it finished.
-    ///
-    /// The position and the delay come from one backward primary-key scan per trip. The delay
-    /// lookup the table uses only runs as a fallback for trips whose reached stop reports no delay,
-    /// which keeps the marker identical to the table's current delay while halving the scans on a
-    /// typical feed. Duplicate hot rows for the same trip (different entities or service dates) are
-    /// reduced to the one whose reached stop has the latest actual time, so a cluster counts trips,
-    /// not updates.
-    public List<TripMarkerDto> liveTripMarkers() {
-        // Reads the per-trip latest reached stop and the trip's terminal stop, both materialized
-        // by store-app as it writes the hot tables, instead of resolving either here with a
-        // lateral subquery per hot trip. Those laterals were millions of correlated probes into
-        // the partitioned static_stop_times per refresh and measured past this datasource's 15s
-        // statement_timeout at production hot-table sizes - where a timed-out refresh is
-        // swallowed and the map silently keeps its last good snapshot.
-        //
-        // The terminal comparison itself stays here: it compares the reached stop with the trip's
-        // final static stop, which is a property of the static schedule rather than of the live
-        // update.
-        var sql = """
-            SELECT h.feed_id::text AS feed_id, h.trip_update_id,
-                   ls.stop_time, ls.stop_sequence,
-                   latest.stop_lat, latest.stop_lon, latest.stop_name,
-                   r.route_short_name, r.route_type, t.trip_short_name,
-                   m.route_id, m.trip_id, m.entity_id,
-                   ls.delay_seconds AS current_delay
-            FROM rt_trip_latest_stop ls
-            JOIN rt_trip_updates_hot h ON h.trip_update_id = ls.trip_update_id
-            LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-            LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
-            LEFT JOIN static_routes r
-                   ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
-            LEFT JOIN static_agency a
-                   ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
-            LEFT JOIN static_stops latest
-                   ON latest.feed_id = h.feed_id AND latest.stop_id = ls.stop_id
-            -- The trip's final static stop, materialized by store-app as it writes the hot
-            -- tables: the schedule's last stop sequence and its planned-time offset, so this
-            -- refresh pays no per-row probe into static_stop_times. Used to tell a running trip
-            -- from one that has already finished - the hot tables keep an ended trip for the
-            -- retention window (one hour by default) after its last update, so the map has to
-            -- stop drawing it from the schedule rather than wait for the row to be pruned. A trip
-            -- whose row is missing (written before the materialization existed, or dropped by a
-            -- static revision swap) simply keeps its marker until its next update rebuilds it.
-            LEFT JOIN rt_trip_terminal_stop terminal ON terminal.trip_update_id = h.trip_update_id
-            -- The materialized row carries a cursor while the trip has not reached its first stop
-            -- yet (stop_sequence IS NULL); such a trip has no reached stop to plot until the
-            -- store-app advancer rebuilds the row, so it is filtered out here.
-            --
-            -- A trip without a position has no marker; the live rows carry the stop id, so a
-            -- feed whose static stops have no coordinates drops out here.
-            WHERE ls.stop_sequence IS NOT NULL
-              AND latest.stop_lat IS NOT NULL AND latest.stop_lon IS NOT NULL
-              -- Once the reached stop is the final one and its predicted (or, when the feed
-              -- publishes no prediction there, its planned) time has passed, the trip is over.
-              -- The grace period keeps a trip visible while it is arriving, even though the
-              -- terminal time has just gone by. The planned time is the materialized offset added
-              -- to the service day and resolved in the agency timezone - the same expression the
-              -- read-time lateral used to compute per row.
-              AND NOT (
-                  terminal.last_stop_sequence IS NOT NULL
-                  AND ls.stop_sequence >= terminal.last_stop_sequence
-                  AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
-                      AT TIME ZONE COALESCE(a.agency_timezone, 'UTC'))) IS NOT NULL
-                  AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
-                      AT TIME ZONE COALESCE(a.agency_timezone, 'UTC')))
-                      < now() - make_interval(secs => ?)
-              )
-            """;
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setDouble(1, endedGraceSeconds);
-            try (ResultSet rs = statement.executeQuery()) {
-                // One marker per trip: a feed can publish several hot rows for the same trip (another
-                // entity or service date), and the row whose reached stop is latest in time is the
-                // current prediction.
-                var byTrip = new HashMap<TripKey, MarkerRow>();
-                List<TripMarkerDto> unkeyed = new ArrayList<>();
-                while (rs.next()) {
-                    var marker = new TripMarkerDto(
-                            rs.getLong("trip_update_id"),
-                            rs.getDouble("stop_lat"),
-                            rs.getDouble("stop_lon"),
-                            rs.getString("route_short_name"),
-                            rs.getString("trip_short_name"),
-                            rs.getString("route_id"),
-                            rs.getString("trip_id"),
-                            nullableInt(rs, "route_type"),
-                            rs.getString("stop_name"),
-                            nullableInt(rs, "current_delay"),
-                            offsetDateTime(rs, "stop_time"));
-                    var keyId = rs.getString("trip_id");
-                    if (keyId == null || keyId.isBlank()) {
-                        // Some feeds publish frequency-based updates without a trip id; the entity id
-                        // is then the only stable identifier across messages.
-                        var entityId = rs.getString("entity_id");
-                        keyId = entityId == null || entityId.isBlank() ? null : "entity:" + entityId;
-                    }
-                    if (keyId == null) {
-                        // Without either identifier there is nothing to deduplicate on.
-                        unkeyed.add(marker);
-                        continue;
-                    }
-                    var stopTime = offsetDateTime(rs, "stop_time");
-                    var stopSequence = rs.getInt("stop_sequence");
-                    var key = new TripKey(rs.getString("feed_id"), keyId);
-                    var existing = byTrip.get(key);
-                    if (existing == null
-                            || isLater(stopTime, stopSequence, existing.stopTime(), existing.stopSequence())) {
-                        byTrip.put(key, new MarkerRow(marker, stopTime, stopSequence));
-                    }
-                }
-                var items = new ArrayList<TripMarkerDto>(byTrip.size() + unkeyed.size());
-                byTrip.values().forEach(row -> items.add(row.marker()));
-                items.addAll(unkeyed);
-                return items;
-            }
-        } catch (SQLException e) {
-            throw new IllegalStateException("Failed to query GTFS data", e);
-        }
-    }
-
-    /// Whether a marker's reached stop is later than the one kept so far for the same trip.
-    static boolean isLater(
-            OffsetDateTime candidateTime, int candidateSequence, OffsetDateTime existingTime, int existingSequence) {
-        if (candidateTime != null && existingTime != null) {
-            var comparison = candidateTime.compareTo(existingTime);
-            if (comparison != 0) {
-                return comparison > 0;
-            }
-        } else if (candidateTime != null) {
-            return true;
-        } else if (existingTime != null) {
-            return false;
-        }
-        return candidateSequence > existingSequence;
-    }
-
-    /// Trip identity for marker deduplication; trip ids are only unique within a feed.
-    private record TripKey(String feedId, String tripId) {}
-
-    private record MarkerRow(TripMarkerDto marker, OffsetDateTime stopTime, int stopSequence) {}
-
     /// Stops of one live trip: the whole static schedule with the live stop time updates layered on
     /// top. Both sides are fetched with simple index lookups and merged in Java, so the SQL cannot
     /// fan out across stop sequences.
@@ -1587,91 +1261,7 @@ public class GtfsQueryRepository {
         }
     }
 
-    /// Parses the retained validation samples of the latest run from the jsonb column the feed
-    /// query aggregates; realtime rows and runs without validation read as an empty list.
-    private static List<ValidationSampleDto> validationSamples(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        try {
-            var samples = new ArrayList<ValidationSampleDto>();
-            for (var node : JSON.readTree(json)) {
-                samples.add(new ValidationSampleDto(
-                        node.get("file").stringValue(),
-                        node.get("line").asLong(),
-                        node.get("field").stringValue(),
-                        node.get("message").stringValue(),
-                        node.path("type").stringValue(),
-                        node.path("severity").stringValue()));
-            }
-            return samples;
-        } catch (JacksonException e) {
-            throw new IllegalStateException("could not parse validation samples", e);
-        }
-    }
-
-    /// The text of a jsonb column as the driver returns it (a PGobject), or null.
-    private static String jsonText(Record r, String column) {
-        var value = r.get(column, Object.class);
-        if (value instanceof org.postgresql.util.PGobject pg) {
-            return pg.getValue();
-        }
-        return value == null ? null : value.toString();
-    }
-
     private record TripContext(String feedId, String tripId, LocalDate startDate, ZoneId zone) {}
-
-    private static void bind(PreparedStatement statement, List<Object> parameters) throws SQLException {
-        for (var i = 0; i < parameters.size(); i++) {
-            statement.setObject(i + 1, parameters.get(i));
-        }
-    }
-
-    private static String normalizedSearch(String search) {
-        if (search == null) {
-            return null;
-        }
-        var term = search.strip();
-        if (term.length() < MIN_SEARCH_LENGTH) {
-            return null;
-        }
-        return term.length() > MAX_SEARCH_LENGTH ? term.substring(0, MAX_SEARCH_LENGTH) : term;
-    }
-
-    private static void addLike(List<Object> parameters, String term) {
-        parameters.add(likePattern(term));
-    }
-
-    /// The escaped %term% pattern of the ILIKE predicates; backslash is their ESCAPE character.
-    static String likePattern(String term) {
-        var escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return "%" + escaped + "%";
-    }
-
-    private static String sortColumn(Map<String, String> allowed, String requested, String fallback) {
-        return requested == null ? fallback : allowed.getOrDefault(requested, fallback);
-    }
-
-    private static String direction(String requested) {
-        return "desc".equalsIgnoreCase(requested) ? "DESC" : "ASC";
-    }
-
-    /// The jOOQ sort order for a request direction.
-    private static SortOrder sortOrder(String requested) {
-        return "desc".equalsIgnoreCase(requested) ? SortOrder.DESC : SortOrder.ASC;
-    }
-
-    /// The generated feed enum for a request feed id. Unknown literals keep the old
-    /// CAST(? AS feed_id_enum) failure mode - a server error, not an empty page - because
-    /// lookupLiteral returns null and .eq(null) would silently render IS NULL.
-    private static FeedIdEnum feedEnum(String feedId) {
-        var feed = FeedIdEnum.lookupLiteral(feedId);
-        if (feed == null) {
-            throw new IllegalStateException(
-                    "Failed to query GTFS data", new IllegalArgumentException("unknown feed id: " + feedId));
-        }
-        return feed;
-    }
 
     /// Pages a jOOQ DSL list query over {@code table}: clamps page/size, applies the conditions,
     /// sorts by the requested column with the tiebreak column, and runs the count. Sort columns
@@ -1723,46 +1313,5 @@ public class GtfsQueryRepository {
         } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
-    }
-
-    private static boolean hasText(String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private static OffsetDateTime offsetDateTime(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, OffsetDateTime.class);
-    }
-
-    private static Integer nullableInt(ResultSet rs, String column) throws SQLException {
-        var value = rs.getInt(column);
-        return rs.wasNull() ? null : value;
-    }
-
-    /// An aggregated text array as a list; absent stays empty rather than null.
-    /// The string array of a text[] column; null reads as an empty list. jOOQ may already have
-    /// converted the driver's array, so every representation is accepted.
-    private static List<String> stringList(Record r, String column) {
-        var value = r.get(column, Object.class);
-        if (value instanceof String[] strings) {
-            return List.of(strings);
-        }
-        if (value instanceof Object[] objects) {
-            return Arrays.stream(objects).map(String::valueOf).toList();
-        }
-        if (value instanceof java.sql.Array array) {
-            try {
-                return List.of((String[]) array.getArray());
-            } catch (SQLException e) {
-                throw new IllegalStateException("could not read array column " + column, e);
-            }
-        }
-        return List.of();
-    }
-
-    /// A timestamptz column normalized to UTC, matching what the JDBC driver's
-    /// getObject(OffsetDateTime.class) returned before the DSL conversion.
-    private static OffsetDateTime utc(Record r, String column) {
-        var value = r.get(column, OffsetDateTime.class);
-        return value == null ? null : value.withOffsetSameInstant(ZoneOffset.UTC);
     }
 }
