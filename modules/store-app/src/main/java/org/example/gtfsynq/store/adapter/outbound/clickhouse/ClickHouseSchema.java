@@ -4,11 +4,11 @@ import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.util.Objects;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
@@ -69,8 +69,14 @@ public class ClickHouseSchema {
 
     private void applySchema() throws SQLException {
         String sql;
-        try (var stream = Objects.requireNonNull(
-                getClass().getResourceAsStream("/clickhouse/schema.sql"), "clickhouse/schema.sql missing")) {
+        try (var stream = getClass().getResourceAsStream("/clickhouse/schema.sql")) {
+            if (stream == null) {
+                // Missing from the runtime image (native builds bundle no application
+                // resources by default): fail as best-effort like every other ClickHouse
+                // error instead of crash-looping the whole app on startup.
+                throw new UncheckedIOException(
+                        new FileNotFoundException("clickhouse/schema.sql missing from the runtime image"));
+            }
             sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

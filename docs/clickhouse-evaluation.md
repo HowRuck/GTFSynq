@@ -139,6 +139,14 @@ explicitly). The API still serves PostgreSQL unless `backend=clickhouse` is pass
    container and crash-looped the server. Also fixed both healthchecks: the image is
    shell-less, so the old `bash`/`CMD-SHELL` probes could never pass — they now use
    exec-form `clickhouse-client` with the password.
+9. **Native image missing `clickhouse/schema.sql`** — Quarkus bundles no application
+   resources by default (`NativeConfig.ResourcesConfig`: "By default, no resources are
+   included"), so the store-app native binary crash-looped at startup with
+   `NullPointerException: clickhouse/schema.sql missing` (JVM mode was unaffected because
+   the jar carries the resource). Fixed with `quarkus.native.resources.includes:
+   clickhouse/schema.sql` in store-app's `application.yaml`, plus hardening in
+   `ClickHouseSchema`: a missing resource now throws `UncheckedIOException` (caught by the
+   existing best-effort handler) instead of an NPE that killed startup.
 
 First parity results (dev data: 3 feeds, 720K stops, 2.1M trips, 25K routes, 1.76M history rows):
 

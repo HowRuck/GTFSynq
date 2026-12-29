@@ -10,6 +10,15 @@ quarkus:
   devservices:
     enabled: false
 
+  # Bundle the ClickHouse DDL into the native image: Quarkus includes no application
+  # resources by default (NativeConfig.ResourcesConfig), and ClickHouseSchema reads
+  # clickhouse/schema.sql at startup - without this the native binary fails with
+  # "clickhouse/schema.sql missing".
+  native:
+    resources:
+      includes:
+        - clickhouse/schema.sql
+
   # ---- Datasource ----------------------------------------------------------
   datasource:
     db-kind: postgresql
