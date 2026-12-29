@@ -793,8 +793,8 @@ public class GtfsQueryRepository {
                 conditions.add("res.route_type = ?");
                 parameters.add(routeType);
             }
-            var order =
-                    sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction) + ", h.trip_update_id DESC";
+            var order = sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction)
+                    + ", h.trip_update_id DESC";
             return livePage(
                     LIVE_FILTERED_COUNT, LIVE_FILTERED_FROM, conditions, parameters, order, page, size, includeTotal);
         }
