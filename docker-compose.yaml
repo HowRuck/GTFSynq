@@ -23,11 +23,20 @@ services:
                 condition: service_completed_successfully
             timescaledb:
                 condition: service_healthy
+            clickhouse:
+                condition: service_healthy
         environment:
             QUARKUS_HTTP_PORT: 8080
             QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://timescaledb:5432/gtfsynq
             QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
             QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set (see .env.template)}
+            # ClickHouse A/B test backend (docs/clickhouse-evaluation.md). PostgreSQL answers
+            # by default; opt in per request with backend=clickhouse, or set GTFS_API_BACKEND
+            # / GTFS_API_SHADOW_READS in .env. The datasource is excluded from the readiness
+            # health check (application.yaml), so a ClickHouse outage cannot fail readiness.
+            CLICKHOUSE_JDBC_URL: jdbc:clickhouse:http://clickhouse:8123/default
+            GTFS_API_BACKEND: ${GTFS_API_BACKEND:-postgres}
+            GTFS_API_SHADOW_READS: ${GTFS_API_SHADOW_READS:-false}
             # Set QUARKUS_OTEL_SDK_DISABLED=true in .env to run without the
             # monitoring stack.
             QUARKUS_OTEL_SDK_DISABLED: ${QUARKUS_OTEL_SDK_DISABLED:-false}
@@ -62,6 +71,9 @@ services:
             # serves gRPC on the HTTP port (8080), so no extra port is exposed.
             GTFS_API_GRPC_HOST: api-app
             GTFS_API_GRPC_PORT: 8080
+            # Console backend selector default (A/B test); the navbar switch overrides it per
+            # session. postgres unless GTFS_UI_BACKEND is set in .env.
+            GTFS_UI_BACKEND: ${GTFS_UI_BACKEND:-postgres}
             QUARKUS_OTEL_SDK_DISABLED: ${QUARKUS_OTEL_SDK_DISABLED:-false}
             QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
             # Optional Thunderforest Transport raster overlay; requires an API key.
@@ -143,6 +155,8 @@ services:
                 condition: service_healthy
             s3:
                 condition: service_healthy
+            clickhouse:
+                condition: service_healthy
         environment:
             QUARKUS_HTTP_PORT: 8082
             # The `options` parameters lift the server's idle-in-transaction guard for
@@ -168,6 +182,14 @@ services:
             GTFSYNQ_STORAGE_S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set (see .env.template)}
             QUARKUS_OTEL_SDK_DISABLED: ${QUARKUS_OTEL_SDK_DISABLED:-false}
             QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
+            # ClickHouse A/B test dual-write (docs/clickhouse-evaluation.md). OFF by default:
+            # set GTFSYNQ_CLICKHOUSE_ENABLED=true in .env to apply the schema and start
+            # dual-writing. The realtime backfill defaults to false here on purpose - at
+            # production scale (~1B history rows) the JDBC row-copier is not the right tool;
+            # seed ClickHouse with its postgresql table function instead, then enable.
+            CLICKHOUSE_JDBC_URL: jdbc:clickhouse:http://clickhouse:8123/default
+            GTFSYNQ_CLICKHOUSE_ENABLED: ${GTFSYNQ_CLICKHOUSE_ENABLED:-false}
+            CLICKHOUSE_BACKFILL_REALTIME: ${CLICKHOUSE_BACKFILL_REALTIME:-false}
         ports:
             - "127.0.0.1:8082:8082"
         volumes:
@@ -313,10 +335,42 @@ services:
             retries: 12
             start_period: 20s
 
+    clickhouse:
+        # A/B test analytical backend (docs/clickhouse-evaluation.md). store-app dual-writes
+        # into it only when GTFSYNQ_CLICKHOUSE_ENABLED=true; api-app answers from it only for
+        # requests carrying backend=clickhouse. Host-only port, same policy as the databases.
+        image: docker.io/clickhouse/clickhouse-server:26.11
+        container_name: clickhouse
+        restart: unless-stopped
+        ports:
+            - "127.0.0.1:8123:8123"
+        volumes:
+            - clickhouse-data:/var/lib/clickhouse
+        ulimits:
+            nofile:
+                soft: 262144
+                hard: 262144
+        healthcheck:
+            # Shell builtins only, like the app probes: no extra process is forked while
+            # probing (PID limits on this host). /ping answers HTTP 200 with "Ok.".
+            test:
+                - CMD
+                - bash
+                - -c
+                - >-
+                    exec 3<>/dev/tcp/127.0.0.1/8123;
+                    printf "GET /ping HTTP/1.0\r\n\r\n" >&3;
+                    read -r proto code reason <&3; [ "$$code" = 200 ]
+            interval: 10s
+            timeout: 5s
+            retries: 12
+            start_period: 20s
+
 volumes:
     kafka-data:
     timescaledb-data:
     s3-data:
+    clickhouse-data:
     gtfsynq-api-data:
     gtfsynq-ingest-data:
     gtfsynq-store-data:

@@ -40,6 +40,28 @@ quarkus:
       jdbc:
         url: jdbc:postgresql://localhost:5432/gtfsynq
         max-size: 2
+    # A/B test backend (docs/clickhouse-evaluation.md), via the Quarkiverse ClickHouse
+    # extension (db-kind "clickhouse"). The URL stays on the default database and all
+    # statements are fully qualified with gtfsynq.
+    "clickhouse":
+      db-kind: clickhouse
+      username: ${CLICKHOUSE_USER:default}
+      password: ${CLICKHOUSE_PASSWORD:}
+      # Render java.sql.Timestamp values as UTC wall clocks. Without this the driver uses the
+      # JVM default zone, shifting every DateTime64 column by the local offset (found when the
+      # mirrored rows' loaded_at landed one hour away from the static_feeds marker).
+      clickhouse:
+        use-time-zone: UTC
+      jdbc:
+        url: ${CLICKHOUSE_JDBC_URL:jdbc:clickhouse:http://localhost:8123/default}
+        max-size: 4
+      # Optional A/B backend: a ClickHouse outage must not fail this app's readiness; the
+      # dual-write is best-effort anyway.
+      health:
+        exclude: true
+      # Pool metrics (agroal_*, tagged with the pool name) for the A/B comparison.
+      metrics:
+        enabled: true
 
   # ---- Object storage ------------------------------------------------------
   # Path-style access is required by local S3-compatible services (see ingest-app).
@@ -291,6 +313,16 @@ gtfsynq:
     # Descriptor history is deleted in bounded batches; hot-trip references are always protected.
     descriptor-history: 30d
 
+  # ---- ClickHouse A/B test backend ------------------------------------------
+  # Dual-write into ClickHouse alongside PostgreSQL. Best-effort: a ClickHouse failure is
+  # logged and never fails the PostgreSQL write, which stays the system of record.
+  # Off outside dev; the %dev profile turns it on.
+  clickhouse:
+    enabled: false
+    # One-time backfill of the realtime tables into empty ClickHouse tables at startup, so
+    # the A/B comparison has data before any new feed poll arrives.
+    backfill-realtime: ${CLICKHOUSE_BACKFILL_REALTIME:true}
+
 # The collector hostname only resolves inside the Compose network, so local dev
 # mode disables the SDK unless QUARKUS_OTEL_SDK_DISABLED is set explicitly.
 "%dev":
@@ -342,6 +374,9 @@ gtfsynq:
     storage:
       s3:
         endpoint: http://localhost:9010
+    # A/B test: dual-write into the clickhouse service of docker-compose.dev.yaml.
+    clickhouse:
+      enabled: true
 
 # ---- Trafiklab GTFS Sweden agency allowlist (prod profile) ------------------
 # Active together with the trafiklab source in ingest-app, which lives in the same profile;

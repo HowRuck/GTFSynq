@@ -5,6 +5,7 @@ import jakarta.inject.Singleton;
 import java.sql.SQLException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.example.gtfsynq.store.adapter.outbound.clickhouse.ClickHouseMergeMirror;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticStopMergeRepository;
 import org.example.gtfsynq.store.config.StaticMergeProperties;
 
@@ -33,6 +34,8 @@ public class StaticStopMergeService {
 
     private final StaticMergeProperties properties;
 
+    private final ClickHouseMergeMirror clickHouseMergeMirror;
+
     @Scheduled(every = "{gtfsynq.static.merge.interval}")
     public void mergeStopsOnSchedule() {
         try {
@@ -57,6 +60,8 @@ public class StaticStopMergeService {
                     properties.radiusMeters(), properties.nameThreshold(), properties.locationTypes());
             var members = StopClusterer.clusterKeys(pairs);
             var stats = repository.replaceMergeTables(members, pairs.size());
+            // A/B test: mirror the replaced merge tables into ClickHouse (async, best-effort).
+            clickHouseMergeMirror.afterMergeAsync();
             log.info(
                     "Cross-feed stop merge: {} matched pairs, {} clusters, {} aliases in {} ms",
                     stats.pairs(),

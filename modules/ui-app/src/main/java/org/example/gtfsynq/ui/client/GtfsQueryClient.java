@@ -4,6 +4,7 @@ import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.quarkus.annotation.VaadinServiceEnabled;
 import io.grpc.StatusRuntimeException;
 import io.quarkus.grpc.GrpcClient;
+import io.quarkus.grpc.RegisterClientInterceptor;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -69,6 +70,7 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoa
 
     @Inject
     @GrpcClient("gtfs-api")
+    @RegisterClientInterceptor(BackendClientInterceptor.class)
     GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub;
 
     @Inject

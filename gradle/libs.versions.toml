@@ -39,6 +39,9 @@ vaadin-chartjs = "2.1.0"
 # CSS color model for the theme picker: parsing, OKLCH conversion, zero dependencies.
 virit-color = "1.2.0"
 lucide-icons = "1.94.0"
+# Quarkiverse ClickHouse JDBC extension for the A/B test backend (store-app dual-write,
+# api-app queries). 4.x targets the Quarkus 4.0.2 baseline this build uses.
+quarkus-jdbc-clickhouse = "4.0.0"
 
 [libraries]
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
@@ -84,6 +87,8 @@ quarkus-grpc = { module = "io.quarkus:quarkus-grpc" }
 quarkus-hibernate-orm = { module = "io.quarkus:quarkus-hibernate-orm" }
 quarkus-jdbc-postgresql = { module = "io.quarkus:quarkus-jdbc-postgresql" }
 quarkus-flyway = { module = "io.quarkus:quarkus-flyway" }
+# Quarkiverse ClickHouse datasource extension (db-kind "clickhouse").
+quarkus-jdbc-clickhouse = { module = "io.quarkiverse.jdbc:quarkus-jdbc-clickhouse", version.ref = "quarkus-jdbc-clickhouse" }
 # Messaging & Event-Driven Architecture
 quarkus-kafka-client = { module = "io.quarkus:quarkus-kafka-client" }
 quarkus-messaging-kafka = { module = "io.quarkus:quarkus-messaging-kafka" }

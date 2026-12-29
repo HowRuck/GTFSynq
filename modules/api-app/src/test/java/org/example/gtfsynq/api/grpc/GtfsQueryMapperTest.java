@@ -527,8 +527,7 @@ class GtfsQueryMapperTest {
 
     @Test
     void mapsTheBoardAgencyNameOnlyWhenOneWasResolved() {
-        var reply = GtfsQueryMapper.stationBoardReply(
-                List.of(boardEntry(null, "MTA"), boardEntry(null, null)));
+        var reply = GtfsQueryMapper.stationBoardReply(List.of(boardEntry(null, "MTA"), boardEntry(null, null)));
 
         var first = reply.getItems(0);
         assertThat(first.hasAgencyName()).isTrue();

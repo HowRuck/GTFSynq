@@ -74,6 +74,9 @@ quarkus:
 # that holder visible in the log instead of only the threads waiting for it.
 gtfsynq:
   ui:
+    # Default query backend sent to api-app when the session has no explicit choice
+    # (A/B test, docs/clickhouse-evaluation.md). The navbar selector overrides it per session.
+    backend: ${GTFS_UI_BACKEND:postgres}
     # Vaadin's Content Security Policy mode: strict enforces the nonce-based policy, warn only
     # reports what it would block, off disables it. Vaadin reads the mode from the
     # vaadin.contentSecurityPolicy system property, which the Quarkus extension does not bridge

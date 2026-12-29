@@ -7,6 +7,7 @@ import java.time.Instant;
 import javax.sql.DataSource;
 import org.example.gtfsynq.shared.protocol.FeedPolled;
 import org.example.gtfsynq.shared.protocol.PollStatus;
+import org.example.gtfsynq.store.adapter.outbound.clickhouse.ClickHouseBookkeepingMirror;
 
 /// Persistence for the polling state of static and realtime feeds, one row per kind, feed and URL.
 ///
@@ -34,11 +35,15 @@ public class FeedPollStateRepository {
         """;
 
     private final DataSource dataSource;
+    private final ClickHouseBookkeepingMirror clickHouseMirror;
 
     /// Uses the dedicated small "feed-poll-state" pool so a long-running static-feed transaction
     /// on the main pool cannot starve the poll-state upserts.
-    public FeedPollStateRepository(@io.quarkus.agroal.DataSource("feed-poll-state") DataSource dataSource) {
+    public FeedPollStateRepository(
+            @io.quarkus.agroal.DataSource("feed-poll-state") DataSource dataSource,
+            ClickHouseBookkeepingMirror clickHouseMirror) {
         this.dataSource = dataSource;
+        this.clickHouseMirror = clickHouseMirror;
     }
 
     /// Records the outcome of a poll.
@@ -70,6 +75,8 @@ public class FeedPollStateRepository {
             statement.setBoolean(15, changed);
             statement.setBoolean(16, changed);
             statement.executeUpdate();
+            // A/B test: mirror the committed row into ClickHouse (best-effort, read-back).
+            clickHouseMirror.mirrorPollState(kindName(event), event.getFeedId(), event.getSourceUrl());
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to record feed poll state for " + event.getFeedId(), e);
         }

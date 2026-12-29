@@ -22,6 +22,7 @@ import io.github.dr0idbot.vlucide.LucideIcon;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Locale;
+import org.example.gtfsynq.ui.client.BackendSelection;
 import org.example.gtfsynq.ui.client.MetricsClient;
 import org.example.gtfsynq.ui.component.metrics.HeaderUsage;
 import org.example.gtfsynq.ui.view.BoardView;
@@ -45,7 +46,7 @@ public class MainLayout extends AppLayout {
     private static final List<Locale> LANGUAGES = List.of(Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH);
 
     @Inject
-    public MainLayout(MetricsClient metrics) {
+    public MainLayout(MetricsClient metrics, BackendSelection backendSelection) {
         // Keep the navbar full-width so opening the drawer does not move the toggle sideways.
         setPrimarySection(Section.NAVBAR);
 
@@ -70,7 +71,14 @@ public class MainLayout extends AppLayout {
         // The spacer takes the free space so the status controls stay at the far right.
         var spacer = new Span();
 
-        var navbar = new HorizontalLayout(toggle, brand, spacer, new HeaderUsage(metrics), languageSwitcher(), clock());
+        var navbar = new HorizontalLayout(
+                toggle,
+                brand,
+                spacer,
+                new HeaderUsage(metrics),
+                backendSwitcher(backendSelection),
+                languageSwitcher(),
+                clock());
         navbar.addClassName("app-navbar");
         navbar.setPadding(false);
         navbar.setWidthFull();
@@ -128,6 +136,36 @@ public class MainLayout extends AppLayout {
             });
             item.setCheckable(true);
             item.setChecked(locale.equals(current));
+        }
+        return button;
+    }
+
+    /// Lets the user switch the query backend api-app answers from (A/B test,
+    /// docs/clickhouse-evaluation.md). Same quiet pattern as the language switcher: an icon-only
+    /// button whose context menu lists the backends and marks the one in use. The choice is stored
+    /// on the session and the page is reloaded so every view re-queries through the new backend.
+    private Component backendSwitcher(BackendSelection backendSelection) {
+        var button = new Button();
+        button.setIcon(LucideIcon.DATABASE.create());
+        button.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
+        button.addClassName("app-backend");
+        button.setAriaLabel(getTranslation("backend.label"));
+        button.setTooltipText(getTranslation("backend.label"));
+
+        var menu = new ContextMenu(button);
+        menu.setOpenOnClick(true);
+
+        var current = backendSelection.current();
+        for (var backend : List.of("postgres", "clickhouse")) {
+            var item = menu.addItem(getTranslation("backend." + backend), event -> {
+                if (backend.equals(backendSelection.current())) {
+                    return;
+                }
+                backendSelection.select(backend);
+                UI.getCurrent().getPage().reload();
+            });
+            item.setCheckable(true);
+            item.setChecked(backend.equals(current));
         }
         return button;
     }

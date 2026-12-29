@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.example.gtfsynq.api.backend.QueryBackend;
 import org.example.gtfsynq.api.dto.FeedHealthDto;
 import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.dto.PageResponse;
@@ -46,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 /// the UI only needs to list and filter rows.
 @ApplicationScoped
 @Timed
-public class GtfsQueryRepository {
+public class GtfsQueryRepository implements QueryBackend {
 
     private static final int MAX_PAGE_SIZE = 200;
 

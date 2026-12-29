@@ -6,17 +6,17 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
+import org.example.gtfsynq.api.backend.BackendRouter;
 import org.example.gtfsynq.api.dto.OverviewDto;
-import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 
 @Path("/api")
 @Produces(MediaType.APPLICATION_JSON)
 public class OverviewResource {
 
-    private final GtfsQueryRepository repository;
+    private final BackendRouter repository;
 
     @Inject
-    public OverviewResource(GtfsQueryRepository repository) {
+    public OverviewResource(BackendRouter repository) {
         this.repository = repository;
     }
 

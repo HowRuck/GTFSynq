@@ -11,20 +11,20 @@ import jakarta.ws.rs.core.MediaType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.example.gtfsynq.api.backend.BackendRouter;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
-import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 
 @Path("/api/rt")
 @Produces(MediaType.APPLICATION_JSON)
 public class RealtimeResource {
 
-    private final GtfsQueryRepository repository;
+    private final BackendRouter repository;
 
     @Inject
-    public RealtimeResource(GtfsQueryRepository repository) {
+    public RealtimeResource(BackendRouter repository) {
         this.repository = repository;
     }
 

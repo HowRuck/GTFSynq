@@ -10,6 +10,8 @@ dependencies {
     implementation(libs.quarkus.messaging.kafka)
     implementation(libs.quarkus.jdbc.postgresql)
     implementation(libs.quarkus.flyway)
+    // A/B test: dual-write into ClickHouse alongside PostgreSQL (see docs/clickhouse-evaluation.md).
+    implementation(libs.quarkus.jdbc.clickhouse)
 
     // Reads the stored static feed archives back for validation. As in ingest-app, the extension
     // marks all HTTP clients optional, so the sync client needs one supplied explicitly.
