@@ -17,14 +17,17 @@ class MarkerSnapshotTest {
     private final GtfsQueryGrpcServiceTest.CountingRepository repository =
             new GtfsQueryGrpcServiceTest.CountingRepository();
 
+    private final BackendRouter router =
+            GtfsQueryGrpcServiceTest.newRouter(repository, new GtfsQueryGrpcServiceTest.EmptyClickHouse());
+
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     @Test
     void computesTheSnapshotOncePerInterval() {
-        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(router, registry, Duration.ofSeconds(10));
 
-        var first = snapshot.current();
-        var second = snapshot.current();
+        var first = snapshot.current(Backend.POSTGRES);
+        var second = snapshot.current(Backend.POSTGRES);
 
         assertThat(repository.calls)
                 .as("a poll within the interval must reuse the snapshot")
@@ -35,7 +38,7 @@ class MarkerSnapshotTest {
 
     @Test
     void scheduledRefreshRecomputesEvenWithinTheInterval() {
-        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(router, registry, Duration.ofSeconds(10));
         snapshot.current();
 
         snapshot.refreshScheduled();
@@ -47,11 +50,11 @@ class MarkerSnapshotTest {
 
     @Test
     void keepsThePreviousSnapshotWhenARefreshFails() {
-        var snapshot = new MarkerSnapshot(repository, registry, Duration.ZERO);
-        snapshot.refresh();
+        var snapshot = new MarkerSnapshot(router, registry, Duration.ZERO);
+        snapshot.refresh(Backend.POSTGRES);
         repository.failing = true;
 
-        var reply = snapshot.refresh();
+        var reply = snapshot.refresh(Backend.POSTGRES);
 
         assertThat(reply.getItemsCount())
                 .as("a failed refresh must not blank the map")
@@ -61,18 +64,18 @@ class MarkerSnapshotTest {
 
     @Test
     void failsAColdStart() {
-        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(router, registry, Duration.ofSeconds(10));
         repository.failing = true;
 
-        assertThatThrownBy(snapshot::refresh).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> snapshot.refresh(Backend.POSTGRES)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void aWatcherReceivesTheCurrentSnapshotAndEachRefresh() throws Exception {
-        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(router, registry, Duration.ofSeconds(10));
         var seen = new ArrayList<TripMarkersReply>();
 
-        try (var subscription = snapshot.watch(seen::add)) {
+        try (var subscription = snapshot.watch(Backend.POSTGRES, seen::add)) {
             assertThat(seen.size())
                     .as("a new watcher gets the current snapshot immediately")
                     .isEqualTo(1);
@@ -92,12 +95,12 @@ class MarkerSnapshotTest {
 
     @Test
     void dropsAWatcherWhoseStreamFails() {
-        var snapshot = new MarkerSnapshot(repository, registry, Duration.ofSeconds(10));
+        var snapshot = new MarkerSnapshot(router, registry, Duration.ofSeconds(10));
         var live = new ArrayList<TripMarkersReply>();
-        snapshot.watch(reply -> {
+        snapshot.watch(Backend.POSTGRES, reply -> {
             throw new IllegalStateException("stream closed");
         });
-        snapshot.watch(live::add);
+        snapshot.watch(Backend.POSTGRES, live::add);
 
         snapshot.refreshScheduled();
 
