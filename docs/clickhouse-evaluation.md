@@ -99,6 +99,32 @@ Bugs found and fixed while bringing the stack up (all in the new code, none in e
    `feed_ts`/`loaded_at` now match PostgreSQL exactly (ms-truncated by `DateTime64(3)`).
 4. **Missing CDI scope on the gRPC interceptor** — `@GlobalInterceptor` is not a scope;
    `@ApplicationScoped` added.
+5. **Copier broke on deliberately-slim ClickHouse tables** — the marker copy did `SELECT *`
+   from Postgres `static_feeds`, naming columns the ClickHouse schema intentionally omits
+   (route/stop/trip counters, etags), so it failed with `NO_SUCH_COLUMN` and the revision
+   marker never moved. Fixed in `ClickHouseCopy`: the INSERT column list is intersected with
+   the target table's `system.columns` (cached per table, skipped columns logged once), with
+   ResultSet indices carried explicitly so filtering cannot shift bindings. Verified by force
+   re-mirroring `polish-trains`: 385,458 rows copied, marker moved, FINAL counts match
+   Postgres exactly.
+6. **Wrong property names in the datasource block** — `health.exclude` is actually
+   `health-exclude` (`DataSourceBuildTimeConfig.healthExclude`), and per-datasource pool
+   metrics live at `jdbc.metrics.enabled` (agroal), not datasource-level `metrics.enabled`.
+   Verified: `/q/health` now lists only `<default>`; a ClickHouse outage cannot fail readiness.
+7. **"Unrecognized configuration property" warnings on the named datasource** — false
+   positives from Quarkus' unknown-property tracker: every property of a single-word named
+   datasource was flagged ("it will be ignored") although the values bind and work — proven in
+   prod mode with Dev Services off (datasource created, URL connected, `use-time-zone` alias
+   applied, `health-exclude` honored, CH queries returning data). Quoting the key (the
+   canonical `quarkus.datasource."name".*` form) did not help; a **dashed name does** (same
+   reason `feed-poll-state` never warned). Renamed the datasource `clickhouse` → `click-house`
+   (6 `@Agroal DataSource` injection sites + both `application.yaml` blocks); startup is now
+   free of datasource warnings. The backend *parameter* value stays `clickhouse`.
+
+Dual-write is now **on by default**: `gtfsynq.clickhouse.enabled: true` in store-app's
+`application.yaml` and `GTFSYNQ_CLICKHOUSE_ENABLED:-true` in `docker-compose.yaml` (opt out
+explicitly). The API still serves PostgreSQL unless `backend=clickhouse` is passed;
+`GTFS_API_BACKEND` / `GTFS_API_SHADOW_READS` remain opt-in.
 
 First parity results (dev data: 3 feeds, 720K stops, 2.1M trips, 25K routes, 1.76M history rows):
 
