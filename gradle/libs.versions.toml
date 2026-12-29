@@ -40,6 +40,18 @@ vaadin-chartjs = "2.1.0"
 virit-color = "1.2.0"
 lucide-icons = "1.94.0"
 
+# jOOQ runtime + codegen. Not managed by the Quarkus BOM, so the version is pinned here.
+jooq = "3.21.10"
+# Codegen task container + migration runner. Testcontainers 2.x renamed the modules
+# (testcontainers-postgresql) and moved PostgreSQLContainer to org.testcontainers.postgresql.
+# The version matches the one Quarkus devservices already resolves in this build.
+testcontainers = "2.0.5"
+# Matches the Flyway the Quarkus BOM manages for store-app, so the codegen database migrates
+# with exactly the same runner version as the applications.
+flyway = "13.12.2"
+# Matches the JDBC driver the Quarkus BOM manages.
+postgresql-driver = "42.7.15"
+
 [libraries]
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
@@ -107,6 +119,19 @@ quarkus-amazon-s3 = { module = "io.quarkiverse.amazonservices:quarkus-amazon-s3"
 
 # Persistence
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+
+# jOOQ runtime for the application modules (explicit version: not BOM-managed).
+jooq = { module = "org.jooq:jooq", version.ref = "jooq" }
+
+# Codegen task classpath (build-logic only). The Flyway entries carry explicit versions
+# because build-logic does not import the Quarkus BOM; they track the BOM-managed version
+# above so the codegen database migrates identically to the applications.
+jooq-codegen = { module = "org.jooq:jooq-codegen", version.ref = "jooq" }
+jooq-meta = { module = "org.jooq:jooq-meta", version.ref = "jooq" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-database-postgresql-codegen = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+postgresql-driver = { module = "org.postgresql:postgresql", version.ref = "postgresql-driver" }
 
 # Observability
 micrometer-core = { module = "io.micrometer:micrometer-core" }
