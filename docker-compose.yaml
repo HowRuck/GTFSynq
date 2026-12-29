@@ -35,6 +35,11 @@ services:
             # / GTFS_API_SHADOW_READS in .env. The datasource is excluded from the readiness
             # health check (application.yaml), so a ClickHouse outage cannot fail readiness.
             CLICKHOUSE_JDBC_URL: jdbc:clickhouse:http://clickhouse:8123/default
+            # Credentials for the ClickHouse datasource; the server requires them (see the
+            # clickhouse service comment). The datasource block in application.yaml expands
+            # these variables.
+            CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+            CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD must be set (see .env.template)}
             GTFS_API_BACKEND: ${GTFS_API_BACKEND:-postgres}
             GTFS_API_SHADOW_READS: ${GTFS_API_SHADOW_READS:-false}
             # Set QUARKUS_OTEL_SDK_DISABLED=true in .env to run without the
@@ -188,6 +193,8 @@ services:
             # JDBC row-copier is not the right tool; seed ClickHouse with its postgresql table
             # function instead, then enable.
             CLICKHOUSE_JDBC_URL: jdbc:clickhouse:http://clickhouse:8123/default
+            CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+            CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD must be set (see .env.template)}
             GTFSYNQ_CLICKHOUSE_ENABLED: ${GTFSYNQ_CLICKHOUSE_ENABLED:-true}
             CLICKHOUSE_BACKFILL_REALTIME: ${CLICKHOUSE_BACKFILL_REALTIME:-false}
         ports:
@@ -339,28 +346,38 @@ services:
         # A/B test analytical backend (docs/clickhouse-evaluation.md). store-app dual-writes
         # into it unless GTFSYNQ_CLICKHOUSE_ENABLED=false; api-app answers from it only for
         # requests carrying backend=clickhouse. Host-only port, same policy as the databases.
+        #
+        # Auth: the 26.11 image restricts the default user to loopback, which rejects the
+        # container-to-container app connections (Code 194 Authentication failed). The mounted
+        # users.d override widens the networks and requires CLICKHOUSE_PASSWORD; the app
+        # services get the same variable (see clickhouse/gtfsynq-users.xml).
         image: docker.io/clickhouse/clickhouse-server:26.11
         container_name: clickhouse
         restart: unless-stopped
+        environment:
+            CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?CLICKHOUSE_PASSWORD must be set (see .env.template)}
         ports:
             - "127.0.0.1:8123:8123"
         volumes:
             - clickhouse-data:/var/lib/clickhouse
+            - ./clickhouse/gtfsynq-users.xml:/etc/clickhouse-server/users.d/gtfsynq-users.xml:ro
         ulimits:
             nofile:
                 soft: 262144
                 hard: 262144
         healthcheck:
-            # Shell builtins only, like the app probes: no extra process is forked while
-            # probing (PID limits on this host). /ping answers HTTP 200 with "Ok.".
+            # The 26.11 image is shell-less (no bash/sh), so probe with clickhouse-client
+            # itself, exec form. The default user now requires the password, interpolated
+            # from .env by compose.
             test:
                 - CMD
-                - bash
-                - -c
-                - >-
-                    exec 3<>/dev/tcp/127.0.0.1/8123;
-                    printf "GET /ping HTTP/1.0\r\n\r\n" >&3;
-                    read -r proto code reason <&3; [ "$$code" = 200 ]
+                - clickhouse-client
+                - --user
+                - default
+                - --password
+                - ${CLICKHOUSE_PASSWORD}
+                - --query
+                - SELECT 1
             interval: 10s
             timeout: 5s
             retries: 12

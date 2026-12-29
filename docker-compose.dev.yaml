@@ -121,7 +121,10 @@ services:
     clickhouse:
         # A/B test backend (docs/clickhouse-evaluation.md). store-app dual-writes into it and
         # api-app can serve queries from it when the request carries backend=clickhouse.
-        # Not part of the production compose stack yet.
+        # Dev stays passwordless: host-run apps reach it via the published port, which the
+        # image's loopback-only default user allows. The production compose mounts
+        # clickhouse/gtfsynq-users.xml and requires CLICKHOUSE_PASSWORD instead, because
+        # container-to-container connections are not loopback.
         image: docker.io/clickhouse/clickhouse-server:26.11
         ports:
             - "127.0.0.1:8123:8123"
@@ -134,7 +137,8 @@ services:
                 soft: 262144
                 hard: 262144
         healthcheck:
-            test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+            # Exec form: the 26.11 image has no shell, so CMD-SHELL cannot work.
+            test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
             interval: 10s
             timeout: 5s
             retries: 12

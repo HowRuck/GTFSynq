@@ -126,6 +126,16 @@ Dual-write is now **on by default**: `gtfsynq.clickhouse.enabled: true` in store
 explicitly). The API still serves PostgreSQL unless `backend=clickhouse` is passed;
 `GTFS_API_BACKEND` / `GTFS_API_SHADOW_READS` remain opt-in.
 
+8. **Prod auth failure (Code 194, REQUIRED_PASSWORD)** — the `clickhouse-server:26.11` image
+   restricts the `default` user to loopback (`users.d/default-user.xml`), so container-to-
+   container app connections were rejected while host-run dev apps (published port) worked.
+   Reproduced locally from a client container, then fixed and verified end-to-end: a mounted
+   users.d override (`clickhouse/gtfsynq-users.xml`) widens the networks and requires
+   `CLICKHOUSE_PASSWORD` via `from_env` (which needs `replace="1"`); compose passes the same
+   variable to api-app/store-app, whose datasource blocks expand it. Also fixed both
+   healthchecks: the image is shell-less, so the old `bash`/`CMD-SHELL` probes could never
+   pass — they now use exec-form `clickhouse-client`.
+
 First parity results (dev data: 3 feeds, 720K stops, 2.1M trips, 25K routes, 1.76M history rows):
 
 - `stops`, `routes`, `trips`, `feeds`: **byte-identical responses** on both backends, totals
