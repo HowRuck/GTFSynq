@@ -7,7 +7,6 @@ import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.shared.validation.StaticValidationReport;
-import org.example.gtfsynq.store.adapter.outbound.clickhouse.ClickHouseBookkeepingMirror;
 
 /// Tracks one static-feed ingestion run from the moment its event is taken up until it
 /// finishes, so the console can show which feed is ingesting and at which stage.
@@ -77,15 +76,11 @@ public class StaticIngestionRunRepository {
         """;
 
     private final DataSource dataSource;
-    private final ClickHouseBookkeepingMirror clickHouseMirror;
 
     /// Uses the dedicated small "feed-poll-state" pool so a long-running static-feed
     /// transaction on the main pool cannot starve the run writes.
-    public StaticIngestionRunRepository(
-            @io.quarkus.agroal.DataSource("feed-poll-state") DataSource dataSource,
-            ClickHouseBookkeepingMirror clickHouseMirror) {
+    public StaticIngestionRunRepository(@io.quarkus.agroal.DataSource("feed-poll-state") DataSource dataSource) {
         this.dataSource = dataSource;
-        this.clickHouseMirror = clickHouseMirror;
     }
 
     /// Records the start of a run for the event, in the {@link Stage#VALIDATING} stage.
@@ -101,8 +96,6 @@ public class StaticIngestionRunRepository {
             try (var keys = statement.executeQuery()) {
                 if (keys.next()) {
                     var runId = keys.getLong(1);
-                    // A/B test: mirror the committed run row into ClickHouse (best-effort).
-                    clickHouseMirror.mirrorRun(runId);
                     return OptionalLong.of(runId);
                 }
             }
@@ -122,7 +115,6 @@ public class StaticIngestionRunRepository {
             statement.setString(1, stage.tag());
             statement.setLong(2, runId);
             statement.executeUpdate();
-            clickHouseMirror.mirrorRun(runId);
         } catch (SQLException e) {
             log.warn("Could not advance static ingestion run {} to {}", runId, stage.tag(), e);
         }
@@ -138,7 +130,6 @@ public class StaticIngestionRunRepository {
             statement.setString(1, outcome);
             statement.setLong(2, runId);
             statement.executeUpdate();
-            clickHouseMirror.mirrorRun(runId);
         } catch (SQLException e) {
             log.warn("Could not complete static ingestion run {} with outcome {}", runId, outcome, e);
         }
@@ -177,8 +168,6 @@ public class StaticIngestionRunRepository {
                 insert.executeBatch();
             }
             connection.commit();
-            clickHouseMirror.mirrorRun(runId);
-            clickHouseMirror.mirrorViolations(runId);
         } catch (SQLException e) {
             log.warn("Could not record the validation detail of static ingestion run {}", runId, e);
         }
@@ -188,24 +177,13 @@ public class StaticIngestionRunRepository {
     /// runs as a single instance, so a run left unfinished when it stopped can never resume,
     /// and the console would otherwise show a stale in-progress badge forever.
     public void interruptOrphanedRuns() {
-        try (var connection = dataSource.getConnection()) {
-            var orphaned = new java.util.ArrayList<Long>();
-            try (var select = connection.prepareStatement(
-                            "SELECT run_id FROM static_ingestion_runs WHERE finished_at IS NULL");
-                    var rs = select.executeQuery()) {
-                while (rs.next()) {
-                    orphaned.add(rs.getLong(1));
-                }
-            }
-            try (var statement = connection.prepareStatement(INTERRUPT_ORPHANED_SQL)) {
-                var interrupted = statement.executeUpdate();
-                if (interrupted > 0) {
-                    log.info(
-                            "Marked {} static ingestion run(s) left unfinished by a previous stop as interrupted",
-                            interrupted);
-                    // A/B test: mirror the interrupted rows into ClickHouse (best-effort).
-                    orphaned.forEach(clickHouseMirror::mirrorRun);
-                }
+        try (var connection = dataSource.getConnection();
+                var statement = connection.prepareStatement(INTERRUPT_ORPHANED_SQL)) {
+            var interrupted = statement.executeUpdate();
+            if (interrupted > 0) {
+                log.info(
+                        "Marked {} static ingestion run(s) left unfinished by a previous stop as interrupted",
+                        interrupted);
             }
         } catch (SQLException e) {
             log.warn("Could not mark orphaned static ingestion runs as interrupted", e);

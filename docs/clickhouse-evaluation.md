@@ -1,5 +1,12 @@
 # ClickHouse evaluation for GTFSynq
 
+> **Historical record.** ClickHouse was fully ripped out of the codebase on 2026-12-29
+> (app code, A/B routing, compose services, build deps, infra) after the benchmarks below
+> showed it only won the heavy static list views while costing a second system. The chosen
+> direction is plain TimescaleDB with materialized read models maintained at write time -
+> see "Final direction" below, where the materialized model beats every ClickHouse number
+> measured here. Everything above is kept as the evidence trail.
+
 First evaluation of introducing ClickHouse alongside (or instead of) the current
 PostgreSQL/TimescaleDB storage. Compares three shapes — pure ClickHouse, ClickHouse reached
 through a Postgres extension, and dual-ingest into both — and estimates where speed would

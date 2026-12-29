@@ -118,37 +118,10 @@ services:
             retries: 12
             start_period: 20s
 
-    clickhouse:
-        # A/B test backend (docs/clickhouse-evaluation.md). store-app dual-writes into it and
-        # api-app can serve queries from it when the request carries backend=clickhouse.
-        # Dev stays passwordless: host-run apps reach it via the published port, which the
-        # image's loopback-only default user allows. The production compose sets
-        # CLICKHOUSE_PASSWORD instead, which makes the image listen on all interfaces and
-        # accept the default user from any host (container-to-container app connections).
-        image: docker.io/clickhouse/clickhouse-server:26.11
-        ports:
-            - "127.0.0.1:8123:8123"
-        # No native-protocol port mapping: the JDBC driver speaks HTTP on 8123, and host
-        # port 9000 is occupied on this machine.
-        volumes:
-            - clickhouse-data:/var/lib/clickhouse
-        ulimits:
-            nofile:
-                soft: 262144
-                hard: 262144
-        healthcheck:
-            # Exec form: the 26.11 image has no shell, so CMD-SHELL cannot work.
-            test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
-            interval: 10s
-            timeout: 5s
-            retries: 12
-            start_period: 20s
-
 volumes:
     kafka-data:
     timescaledb-data:
     s3-data:
-    clickhouse-data:
 
 networks:
     default:

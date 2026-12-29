@@ -32,29 +32,6 @@ quarkus:
     # Connection pool metrics (agroal_*) for the Grafana dashboards.
     metrics:
       enabled: true
-    # A/B test backend (docs/clickhouse-evaluation.md), via the Quarkiverse ClickHouse
-    # extension. Selected per request with backend=clickhouse (gRPC metadata or REST query
-    # parameter); the default remains PostgreSQL. The datasource name is dashed on purpose:
-    # Quarkus' unknown-property tracker false-positives every property of a single-word named
-    # datasource ("Unrecognized configuration property ... it will be ignored" at startup,
-    # although the values bind and work - verified in prod mode), while dashed names like
-    # feed-poll-state stay silent.
-    "click-house":
-      db-kind: clickhouse
-      username: ${CLICKHOUSE_USER:default}
-      password: ${CLICKHOUSE_PASSWORD:}
-      # Read DateTime64 wall clocks as UTC, matching how store-app writes them (see store-app's
-      # datasource comment).
-      clickhouse:
-        use-time-zone: UTC
-      jdbc:
-        url: ${CLICKHOUSE_JDBC_URL:jdbc:clickhouse:http://localhost:8123/default}
-        max-size: 4
-        # Pool metrics (agroal_*, tagged with the pool name) for the A/B comparison.
-        metrics:
-          enabled: true
-      # Optional A/B backend: a ClickHouse outage must not fail this app's readiness.
-      health-exclude: true
 
   # ---- Observability (/q/health) -------------------------------------------
   # Details are always included in the health JSON.
@@ -125,16 +102,6 @@ quarkus:
 # steady-state size; the per-session JSON multiplication in ui-app is the dominant cost at scale.
 gtfsynq:
   api:
-    # Default query backend when a request does not select one. The console overrides this
-    # per request with backend=postgres|clickhouse (A/B test).
-    backend: ${GTFS_API_BACKEND:postgres}
-    # A/B test: execute every query on BOTH backends, return the selected one, and track the
-    # other in gtfs.api.shadow.* metrics (duration by backend/method/outcome, result
-    # mismatches, errors). The shadow runs on a virtual thread and never delays the response.
-    # Off outside dev; the %dev profile turns it on.
-    shadow-reads: ${GTFS_API_SHADOW_READS:false}
-    # Compare the two backends' results and count mismatches (gtfs.api.shadow.mismatch).
-    shadow-compare-results: ${GTFS_API_SHADOW_COMPARE:true}
     markers:
       refresh-interval: ${GTFS_MARKERS_REFRESH_INTERVAL:30s}
       # A trip leaves the map once it has reached its final static stop and that stop's predicted
@@ -182,7 +149,3 @@ gtfsynq:
         stop-services: false
         ryuk-enabled: false
         startup-timeout: 180s
-  gtfsynq:
-    api:
-      # A/B test: shadow-read every query on both backends in dev mode.
-      shadow-reads: true

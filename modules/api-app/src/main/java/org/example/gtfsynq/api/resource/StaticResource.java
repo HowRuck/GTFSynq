@@ -7,22 +7,22 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
-import org.example.gtfsynq.api.backend.BackendRouter;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
 import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.TripDto;
+import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 
 @Path("/api/static")
 @Produces(MediaType.APPLICATION_JSON)
 public class StaticResource {
 
-    private final BackendRouter repository;
+    private final GtfsQueryRepository repository;
 
     @Inject
-    public StaticResource(BackendRouter repository) {
+    public StaticResource(GtfsQueryRepository repository) {
         this.repository = repository;
     }
 

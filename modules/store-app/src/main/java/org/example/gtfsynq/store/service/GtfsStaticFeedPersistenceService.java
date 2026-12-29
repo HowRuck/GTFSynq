@@ -11,7 +11,6 @@ import org.example.gtfsynq.shared.protocol.StaticFeedIngested;
 import org.example.gtfsynq.shared.util.SizeFormat;
 import org.example.gtfsynq.shared.validation.GtfsStaticArchiveReader;
 import org.example.gtfsynq.shared.validation.GtfsStaticArchiveReader.StaticRowSink;
-import org.example.gtfsynq.store.adapter.outbound.clickhouse.ClickHouseStaticMirror;
 import org.example.gtfsynq.store.adapter.outbound.database.AgencyFilterSink;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedRepository;
 import org.example.gtfsynq.store.adapter.outbound.database.StaticFeedWriter;
@@ -41,8 +40,6 @@ public class GtfsStaticFeedPersistenceService {
     private final StaticFeedRepository repository;
 
     private final TripUpdateRepository tripUpdates;
-
-    private final ClickHouseStaticMirror clickHouseStaticMirror;
 
     private final StaticPersistenceProperties properties;
 
@@ -92,8 +89,6 @@ public class GtfsStaticFeedPersistenceService {
                 log.debug("Dropped {} derived latest-stop rows for {}", dropped, event.getFeedId());
                 var droppedTerminals = tripUpdates.deleteTerminalStopsByFeed(event.getFeedId());
                 log.debug("Dropped {} derived terminal-stop rows for {}", droppedTerminals, event.getFeedId());
-                // A/B test: mirror the new revision into ClickHouse (async, best-effort).
-                clickHouseStaticMirror.mirrorFeedAsync(event.getFeedId());
             }
             var result = writer.unchanged() ? Result.UNCHANGED : Result.LOADED;
             metrics.recordResult(event.getFeedId(), result);

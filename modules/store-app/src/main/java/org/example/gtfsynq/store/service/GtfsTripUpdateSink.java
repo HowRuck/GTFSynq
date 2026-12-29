@@ -25,7 +25,6 @@ import org.example.gtfsynq.shared.observability.LiveUpdateMetrics;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Kind;
 import org.example.gtfsynq.shared.observability.LiveUpdateMetrics.Stage;
 import org.example.gtfsynq.shared.util.GracefulShutdown;
-import org.example.gtfsynq.store.adapter.outbound.clickhouse.ClickHouseTripUpdateWriter;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateBatchMapper;
 import org.example.gtfsynq.store.adapter.outbound.database.TripUpdateRepository;
 import org.example.gtfsynq.store.service.metrics.GtfsSinkMetrics;
@@ -53,7 +52,6 @@ public class GtfsTripUpdateSink {
 
     private final TripUpdateRepository tripUpdateRepository;
     private final TripUpdateBatchMapper batchMapper;
-    private final ClickHouseTripUpdateWriter clickHouseWriter;
 
     private final ReentrantLock bufferLock = new ReentrantLock();
     private final Condition spaceAvailable = bufferLock.newCondition();
@@ -100,7 +98,6 @@ public class GtfsTripUpdateSink {
     public GtfsTripUpdateSink(
             TripUpdateRepository tripUpdateRepository,
             TripUpdateBatchMapper batchMapper,
-            ClickHouseTripUpdateWriter clickHouseWriter,
             DatabaseDeduplicationService deduplicationService,
             GtfsSinkMetrics metrics,
             LiveUpdateMetrics liveMetrics,
@@ -113,7 +110,6 @@ public class GtfsTripUpdateSink {
                     int flushChunkMaxStopRows) {
         this.tripUpdateRepository = tripUpdateRepository;
         this.batchMapper = batchMapper;
-        this.clickHouseWriter = clickHouseWriter;
         this.deduplicationService = deduplicationService;
         this.metrics = metrics;
         this.liveMetrics = liveMetrics;
@@ -513,9 +509,6 @@ public class GtfsTripUpdateSink {
 
             // One shared-connection transaction for descriptors, history, hot rows, and derived rows.
             var timings = tripUpdateRepository.write(rows);
-            // A/B test: mirror the same chunk into ClickHouse after the PostgreSQL commit.
-            // Best-effort inside the writer; PostgreSQL stays the system of record.
-            clickHouseWriter.write(rows);
             descriptorsNanos += timings.descriptorsNanos();
             stopTimesNanos += timings.stopTimesNanos();
             hotTripRowsNanos += timings.hotTripRowsNanos();

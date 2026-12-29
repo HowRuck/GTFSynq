@@ -5,7 +5,6 @@ import io.grpc.StatusRuntimeException;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.grpc.GrpcClient;
-import io.quarkus.grpc.RegisterClientInterceptor;
 import io.quarkus.runtime.ShutdownEvent;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -83,8 +82,7 @@ class MarkerStream {
 
     @Inject
     MarkerStream(
-            @GrpcClient("gtfs-api") @RegisterClientInterceptor(BackendClientInterceptor.class)
-                    GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub,
+            @GrpcClient("gtfs-api") GtfsQueryServiceGrpc.GtfsQueryServiceBlockingStub stub,
             Instance<MeterRegistry> registry) {
         this.stub = stub;
         if (registry.isResolvable()) {

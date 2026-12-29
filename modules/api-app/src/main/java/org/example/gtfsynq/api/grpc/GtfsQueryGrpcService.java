@@ -9,7 +9,7 @@ import io.smallrye.common.annotation.Blocking;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.function.Supplier;
-import org.example.gtfsynq.api.backend.BackendRouter;
+import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesReply;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesRequest;
 import org.example.gtfsynq.shared.protocol.query.FeedIdsReply;
@@ -50,10 +50,10 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     /// background and served from memory to both unary readers and streaming watchers.
     private final MarkerSnapshot markers;
 
-    private final BackendRouter repository;
+    private final GtfsQueryRepository repository;
 
     @Inject
-    public GtfsQueryGrpcService(BackendRouter repository, MarkerSnapshot markers) {
+    public GtfsQueryGrpcService(GtfsQueryRepository repository, MarkerSnapshot markers) {
         this.repository = repository;
         this.markers = markers;
     }
@@ -186,7 +186,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
 
     @Override
     public void listTripMarkers(TripMarkersRequest request, StreamObserver<TripMarkersReply> observer) {
-        unary(observer, () -> markers.current(repository.currentBackend()));
+        unary(observer, () -> markers.current());
     }
 
     /// Keeps the stream open and forwards every refreshed marker snapshot, starting with the
@@ -199,7 +199,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     public void watchTripMarkers(TripMarkersRequest request, StreamObserver<TripMarkersReply> observer) {
         AutoCloseable subscription;
         try {
-            subscription = markers.watch(repository.currentBackend(), observer::onNext);
+            subscription = markers.watch(observer::onNext);
         } catch (RuntimeException e) {
             observer.onError(
                     Status.INTERNAL.withDescription(describe(e)).withCause(e).asRuntimeException());
