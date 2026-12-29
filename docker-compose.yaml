@@ -347,10 +347,12 @@ services:
         # into it unless GTFSYNQ_CLICKHOUSE_ENABLED=false; api-app answers from it only for
         # requests carrying backend=clickhouse. Host-only port, same policy as the databases.
         #
-        # Auth: the 26.11 image restricts the default user to loopback, which rejects the
-        # container-to-container app connections (Code 194 Authentication failed). The mounted
-        # users.d override widens the networks and requires CLICKHOUSE_PASSWORD; the app
-        # services get the same variable (see clickhouse/gtfsynq-users.xml).
+        # Auth: without a password the 26.11 image restricts the default user to loopback,
+        # which rejects the container-to-container app connections (Code 194 Authentication
+        # failed). Setting CLICKHOUSE_PASSWORD is the image's documented way to protect
+        # access: the server then listens on all interfaces and the user can connect from
+        # any host (clickhouse.com/docs/install/docker, "Listening for connections from
+        # other hosts"). The app services get the same variable for their datasource.
         image: docker.io/clickhouse/clickhouse-server:26.11
         container_name: clickhouse
         restart: unless-stopped
@@ -360,7 +362,6 @@ services:
             - "127.0.0.1:8123:8123"
         volumes:
             - clickhouse-data:/var/lib/clickhouse
-            - ./clickhouse/gtfsynq-users.xml:/etc/clickhouse-server/users.d/gtfsynq-users.xml:ro
         ulimits:
             nofile:
                 soft: 262144

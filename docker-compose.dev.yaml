@@ -122,9 +122,9 @@ services:
         # A/B test backend (docs/clickhouse-evaluation.md). store-app dual-writes into it and
         # api-app can serve queries from it when the request carries backend=clickhouse.
         # Dev stays passwordless: host-run apps reach it via the published port, which the
-        # image's loopback-only default user allows. The production compose mounts
-        # clickhouse/gtfsynq-users.xml and requires CLICKHOUSE_PASSWORD instead, because
-        # container-to-container connections are not loopback.
+        # image's loopback-only default user allows. The production compose sets
+        # CLICKHOUSE_PASSWORD instead, which makes the image listen on all interfaces and
+        # accept the default user from any host (container-to-container app connections).
         image: docker.io/clickhouse/clickhouse-server:26.11
         ports:
             - "127.0.0.1:8123:8123"
