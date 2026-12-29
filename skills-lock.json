@@ -28,11 +28,60 @@
       "source": "rnett/gradle-mcp",
       "sourceType": "github"
     },
+    "chdb-datastore": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "2063eea3c9749b2270bb7b3cf90f4e300c3112bee1e8d6f86dcbc8e9e333f4aa",
+      "skillPath": "skills/chdb-datastore/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
+    "chdb-sql": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "19bec254df93c089ac3114d32566c9422abb99d2b660930350ed44536a0e5e43",
+      "skillPath": "skills/chdb-sql/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
     "claude-handoff": {
       "commit": "3e16bfae7f8810fc16e49adce5e7fe0773c79762",
       "computedHash": "e903af941877ac195671a1eff550ba42266f5f5a4028ebeae4cd1fec82b88dd4",
       "skillPath": "skills/in-progress/claude-handoff/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "clickhouse-architecture-advisor": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "f2bd13f9792590894cf126875db23775e92da3514799baad84abe9a91002105d",
+      "skillPath": "skills/clickhouse-architecture-advisor/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
+    "clickhouse-best-practices": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "9f89e345eca543aa85077b886f84bdc4c984fead28673a48319e354e29d9dacd",
+      "skillPath": "skills/clickhouse-best-practices/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
+    "clickhouse-js-node-troubleshooting": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "f0bc141ebe6ed7660815460135db01a1e68ff22780194c46260de73f805e1eda",
+      "skillPath": "skills/clickhouse-js-node-troubleshooting/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
+    "clickhouse-schema-advisor": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "d23b4447c5ed392f0de44ae5f83695c71e8a0f5948f9757ecb09f03e32e4e22a",
+      "skillPath": "skills/clickhouse-schema-advisor/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
+    "clickstack-otel-collector": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "b1aad5296ca4d7712e3f46b0e00b41b56cab970d6d64688591a67bbd739c19fc",
+      "skillPath": "skills/clickstack-otel-collector/SKILL.md",
+      "source": "ClickHouse/agent-skills",
       "sourceType": "github"
     },
     "code-review": {
@@ -173,6 +222,20 @@
       "computedHash": "a29257203a34853650b57382c47021713d7124401f57e8c7c7e5347a0fbd9455",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "infra-clickhouse": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "d9fdf39e298701505a86c7e5b896ff98300cbc2bc95d713cf3fb8e2d6c67c8c2",
+      "skillPath": "skills/infra-clickhouse/SKILL.md",
+      "source": "ClickHouse/agent-skills",
+      "sourceType": "github"
+    },
+    "infra-postgres": {
+      "commit": "2ffc33593fe04ea9325a8e537b3839f6ebb7ad11",
+      "computedHash": "e250f2e39f7a505a6c41505797030692fbb2f4d28382481abbd07b46b9622915",
+      "skillPath": "skills/infra-postgres/SKILL.md",
+      "source": "ClickHouse/agent-skills",
       "sourceType": "github"
     },
     "java-conventions": {
