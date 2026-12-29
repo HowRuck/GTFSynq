@@ -30,6 +30,7 @@ public class ClickHouseSchema {
     private final DataSource clickHouse;
     private final ClickHouseStaticMirror staticMirror;
     private final ClickHouseBookkeepingMirror bookkeepingMirror;
+    private final ClickHouseMergeMirror mergeMirror;
     private final ClickHouseWriteMetrics metrics;
     private final boolean enabled;
 
@@ -38,11 +39,13 @@ public class ClickHouseSchema {
             @io.quarkus.agroal.DataSource("click-house") DataSource clickHouse,
             ClickHouseStaticMirror staticMirror,
             ClickHouseBookkeepingMirror bookkeepingMirror,
+            ClickHouseMergeMirror mergeMirror,
             ClickHouseWriteMetrics metrics,
             @ConfigProperty(name = "gtfsynq.clickhouse.enabled", defaultValue = "false") boolean enabled) {
         this.clickHouse = clickHouse;
         this.staticMirror = staticMirror;
         this.bookkeepingMirror = bookkeepingMirror;
+        this.mergeMirror = mergeMirror;
         this.metrics = metrics;
         this.enabled = enabled;
     }
@@ -64,6 +67,7 @@ public class ClickHouseSchema {
             staticMirror.backfillRealtime();
             staticMirror.backfill();
             bookkeepingMirror.backfill();
+            mergeMirror.backfillIfStale();
         });
     }
 
