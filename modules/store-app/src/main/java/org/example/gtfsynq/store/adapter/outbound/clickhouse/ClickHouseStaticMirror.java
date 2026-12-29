@@ -50,7 +50,7 @@ public class ClickHouseStaticMirror {
     public ClickHouseStaticMirror(
             ClickHouseCopy copy,
             DataSource postgres,
-            @io.quarkus.agroal.DataSource("clickhouse") DataSource clickHouse,
+            @io.quarkus.agroal.DataSource("click-house") DataSource clickHouse,
             ClickHouseWriteMetrics metrics,
             @ConfigProperty(name = "gtfsynq.clickhouse.enabled", defaultValue = "false") boolean enabled,
             @ConfigProperty(name = "gtfsynq.clickhouse.backfill-realtime", defaultValue = "true")

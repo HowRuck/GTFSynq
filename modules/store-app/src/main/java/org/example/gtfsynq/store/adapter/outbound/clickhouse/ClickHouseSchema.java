@@ -35,7 +35,7 @@ public class ClickHouseSchema {
 
     @Inject
     public ClickHouseSchema(
-            @io.quarkus.agroal.DataSource("clickhouse") DataSource clickHouse,
+            @io.quarkus.agroal.DataSource("click-house") DataSource clickHouse,
             ClickHouseStaticMirror staticMirror,
             ClickHouseBookkeepingMirror bookkeepingMirror,
             ClickHouseWriteMetrics metrics,

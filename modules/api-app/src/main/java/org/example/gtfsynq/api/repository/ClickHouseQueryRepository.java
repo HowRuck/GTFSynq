@@ -184,7 +184,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
 
     @Inject
     public ClickHouseQueryRepository(
-            @io.quarkus.agroal.DataSource("clickhouse") DataSource clickHouse,
+            @io.quarkus.agroal.DataSource("click-house") DataSource clickHouse,
             @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace) {
         this.clickHouse = clickHouse;
         this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());

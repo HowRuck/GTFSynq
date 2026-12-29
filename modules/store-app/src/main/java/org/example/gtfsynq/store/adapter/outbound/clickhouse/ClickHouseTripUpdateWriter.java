@@ -80,7 +80,7 @@ public class ClickHouseTripUpdateWriter {
 
     @Inject
     public ClickHouseTripUpdateWriter(
-            @io.quarkus.agroal.DataSource("clickhouse") DataSource clickHouse,
+            @io.quarkus.agroal.DataSource("click-house") DataSource clickHouse,
             ClickHouseWriteMetrics metrics,
             @ConfigProperty(name = "gtfsynq.clickhouse.enabled", defaultValue = "false") boolean enabled) {
         this.clickHouse = clickHouse;

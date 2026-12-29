@@ -42,12 +42,12 @@ quarkus:
         max-size: 2
     # A/B test backend (docs/clickhouse-evaluation.md), via the Quarkiverse ClickHouse
     # extension (db-kind "clickhouse"). The URL stays on the default database and all
-    # statements are fully qualified with gtfsynq.
-    # The key carries literal double quotes: SmallRye's YAML source preserves only quotes that
-    # are part of the key string, and the canonical named-datasource property form is
-    # quarkus.datasource."clickhouse".* - without them every property of this block logs an
-    # "Unrecognized configuration property" warning at startup.
-    '"clickhouse"':
+    # statements are fully qualified with gtfsynq. The datasource name is dashed on purpose:
+    # Quarkus' unknown-property tracker false-positives every property of a single-word named
+    # datasource ("Unrecognized configuration property ... it will be ignored" at startup,
+    # although the values bind and work - verified in prod mode), while dashed names like
+    # feed-poll-state stay silent.
+    "click-house":
       db-kind: clickhouse
       username: ${CLICKHOUSE_USER:default}
       password: ${CLICKHOUSE_PASSWORD:}

@@ -57,7 +57,7 @@ public class ClickHouseCopy {
     @Inject
     public ClickHouseCopy(
             DataSource postgres,
-            @io.quarkus.agroal.DataSource("clickhouse") DataSource clickHouse,
+            @io.quarkus.agroal.DataSource("click-house") DataSource clickHouse,
             @ConfigProperty(name = "gtfsynq.clickhouse.enabled", defaultValue = "false") boolean enabled) {
         this.postgres = postgres;
         this.clickHouse = clickHouse;

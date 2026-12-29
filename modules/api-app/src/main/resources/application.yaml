@@ -34,12 +34,12 @@ quarkus:
       enabled: true
     # A/B test backend (docs/clickhouse-evaluation.md), via the Quarkiverse ClickHouse
     # extension. Selected per request with backend=clickhouse (gRPC metadata or REST query
-    # parameter); the default remains PostgreSQL.
-    # The key carries literal double quotes: SmallRye's YAML source preserves only quotes that
-    # are part of the key string, and the canonical named-datasource property form is
-    # quarkus.datasource."clickhouse".* - without them every property of this block logs an
-    # "Unrecognized configuration property" warning at startup.
-    '"clickhouse"':
+    # parameter); the default remains PostgreSQL. The datasource name is dashed on purpose:
+    # Quarkus' unknown-property tracker false-positives every property of a single-word named
+    # datasource ("Unrecognized configuration property ... it will be ignored" at startup,
+    # although the values bind and work - verified in prod mode), while dashed names like
+    # feed-poll-state stay silent.
+    "click-house":
       db-kind: clickhouse
       username: ${CLICKHOUSE_USER:default}
       password: ${CLICKHOUSE_PASSWORD:}
