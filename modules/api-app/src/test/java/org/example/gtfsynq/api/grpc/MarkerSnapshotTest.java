@@ -39,7 +39,7 @@ class MarkerSnapshotTest {
     @Test
     void scheduledRefreshRecomputesEvenWithinTheInterval() {
         var snapshot = new MarkerSnapshot(router, registry, Duration.ofSeconds(10));
-        snapshot.current();
+        snapshot.current(Backend.POSTGRES);
 
         snapshot.refreshScheduled();
 
