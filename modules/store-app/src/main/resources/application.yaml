@@ -385,8 +385,11 @@ gtfsynq:
       s3:
         endpoint: http://localhost:9010
     # A/B test: dual-write into the clickhouse service of docker-compose.dev.yaml.
+    # Reverted to plain TimescaleDB (2026-12-29): the dual-write code stays for opt-in
+    # experiments (set enabled: true or GTFSYNQ_CLICKHOUSE_ENABLED=true), but the benchmark
+    # showed ClickHouse only wins the heavy static list views while costing a second system.
     clickhouse:
-      enabled: true
+      enabled: false
 
 # ---- Trafiklab GTFS Sweden agency allowlist (prod profile) ------------------
 # Active together with the trafiklab source in ingest-app, which lives in the same profile;
