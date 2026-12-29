@@ -182,13 +182,13 @@ services:
             GTFSYNQ_STORAGE_S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY must be set (see .env.template)}
             QUARKUS_OTEL_SDK_DISABLED: ${QUARKUS_OTEL_SDK_DISABLED:-false}
             QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT: ${QUARKUS_OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4317}
-            # ClickHouse A/B test dual-write (docs/clickhouse-evaluation.md). OFF by default:
-            # set GTFSYNQ_CLICKHOUSE_ENABLED=true in .env to apply the schema and start
-            # dual-writing. The realtime backfill defaults to false here on purpose - at
-            # production scale (~1B history rows) the JDBC row-copier is not the right tool;
-            # seed ClickHouse with its postgresql table function instead, then enable.
+            # ClickHouse A/B test dual-write (docs/clickhouse-evaluation.md). ON by default:
+            # set GTFSYNQ_CLICKHOUSE_ENABLED=false in .env to opt out. The realtime backfill
+            # defaults to false here on purpose - at production scale (~1B history rows) the
+            # JDBC row-copier is not the right tool; seed ClickHouse with its postgresql table
+            # function instead, then enable.
             CLICKHOUSE_JDBC_URL: jdbc:clickhouse:http://clickhouse:8123/default
-            GTFSYNQ_CLICKHOUSE_ENABLED: ${GTFSYNQ_CLICKHOUSE_ENABLED:-false}
+            GTFSYNQ_CLICKHOUSE_ENABLED: ${GTFSYNQ_CLICKHOUSE_ENABLED:-true}
             CLICKHOUSE_BACKFILL_REALTIME: ${CLICKHOUSE_BACKFILL_REALTIME:-false}
         ports:
             - "127.0.0.1:8082:8082"
@@ -337,7 +337,7 @@ services:
 
     clickhouse:
         # A/B test analytical backend (docs/clickhouse-evaluation.md). store-app dual-writes
-        # into it only when GTFSYNQ_CLICKHOUSE_ENABLED=true; api-app answers from it only for
+        # into it unless GTFSYNQ_CLICKHOUSE_ENABLED=false; api-app answers from it only for
         # requests carrying backend=clickhouse. Host-only port, same policy as the databases.
         image: docker.io/clickhouse/clickhouse-server:26.11
         container_name: clickhouse

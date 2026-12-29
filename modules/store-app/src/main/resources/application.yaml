@@ -43,7 +43,11 @@ quarkus:
     # A/B test backend (docs/clickhouse-evaluation.md), via the Quarkiverse ClickHouse
     # extension (db-kind "clickhouse"). The URL stays on the default database and all
     # statements are fully qualified with gtfsynq.
-    "clickhouse":
+    # The key carries literal double quotes: SmallRye's YAML source preserves only quotes that
+    # are part of the key string, and the canonical named-datasource property form is
+    # quarkus.datasource."clickhouse".* - without them every property of this block logs an
+    # "Unrecognized configuration property" warning at startup.
+    '"clickhouse"':
       db-kind: clickhouse
       username: ${CLICKHOUSE_USER:default}
       password: ${CLICKHOUSE_PASSWORD:}
@@ -55,13 +59,12 @@ quarkus:
       jdbc:
         url: ${CLICKHOUSE_JDBC_URL:jdbc:clickhouse:http://localhost:8123/default}
         max-size: 4
+        # Pool metrics (agroal_*, tagged with the pool name) for the A/B comparison.
+        metrics:
+          enabled: true
       # Optional A/B backend: a ClickHouse outage must not fail this app's readiness; the
       # dual-write is best-effort anyway.
-      health:
-        exclude: true
-      # Pool metrics (agroal_*, tagged with the pool name) for the A/B comparison.
-      metrics:
-        enabled: true
+      health-exclude: true
 
   # ---- Object storage ------------------------------------------------------
   # Path-style access is required by local S3-compatible services (see ingest-app).
@@ -316,9 +319,9 @@ gtfsynq:
   # ---- ClickHouse A/B test backend ------------------------------------------
   # Dual-write into ClickHouse alongside PostgreSQL. Best-effort: a ClickHouse failure is
   # logged and never fails the PostgreSQL write, which stays the system of record.
-  # Off outside dev; the %dev profile turns it on.
+  # On by default; opt out with gtfsynq.clickhouse.enabled=false.
   clickhouse:
-    enabled: false
+    enabled: true
     # One-time backfill of the realtime tables into empty ClickHouse tables at startup, so
     # the A/B comparison has data before any new feed poll arrives.
     backfill-realtime: ${CLICKHOUSE_BACKFILL_REALTIME:true}
