@@ -4,6 +4,7 @@ import static org.example.gtfsynq.jooq.tables.RtStopTimeUpdatesHot.RT_STOP_TIME_
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesHot.RT_TRIP_UPDATES_HOT;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta.RT_TRIP_UPDATES_META;
 import static org.example.gtfsynq.jooq.tables.StaticAgency.STATIC_AGENCY;
+import static org.example.gtfsynq.jooq.tables.StaticFeeds.STATIC_FEEDS;
 import static org.example.gtfsynq.jooq.tables.StaticRoutes.STATIC_ROUTES;
 import static org.example.gtfsynq.jooq.tables.StaticStopAliases.STATIC_STOP_ALIASES;
 import static org.example.gtfsynq.jooq.tables.StaticStopTimes.STATIC_STOP_TIMES;
@@ -15,6 +16,7 @@ import static org.example.gtfsynq.jooq.tables.StopStations.STOP_STATIONS;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -254,34 +256,38 @@ public class GtfsQueryRepository {
         }
 
         // Static counts are maintained on static_feeds by the store app, so only the two
-        // current-state tables still need a scan here.
-        var sql = """
-            SELECT (SELECT count(*) FROM static_feeds),
-                   (SELECT coalesce(sum(route_count), 0) FROM static_feeds),
-                   (SELECT coalesce(sum(stop_count), 0) FROM static_feeds),
-                   (SELECT coalesce(sum(trip_count), 0) FROM static_feeds),
-                   (SELECT count(*) FROM rt_trip_updates_hot),
-                   (SELECT count(*) FROM rt_stop_time_updates_hot),
-                   (SELECT max(last_seen_at) FROM rt_trip_updates_hot)
-            """;
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql);
-                var rs = statement.executeQuery()) {
-            rs.next();
+        // current-state tables still need a scan here. Each count is a scalar-subquery field;
+        // sum() of a bigint reads as numeric, hence the BigDecimal coalesce.
+        try {
+            var row = dsl.select(
+                            DSL.field(dsl.selectCount().from(STATIC_FEEDS)),
+                            DSL.field(dsl.select(DSL.coalesce(DSL.sum(STATIC_FEEDS.ROUTE_COUNT), BigDecimal.ZERO))
+                                    .from(STATIC_FEEDS)),
+                            DSL.field(dsl.select(DSL.coalesce(DSL.sum(STATIC_FEEDS.STOP_COUNT), BigDecimal.ZERO))
+                                    .from(STATIC_FEEDS)),
+                            DSL.field(dsl.select(DSL.coalesce(DSL.sum(STATIC_FEEDS.TRIP_COUNT), BigDecimal.ZERO))
+                                    .from(STATIC_FEEDS)),
+                            DSL.field(dsl.selectCount().from(RT_TRIP_UPDATES_HOT)),
+                            DSL.field(dsl.selectCount().from(RT_STOP_TIME_UPDATES_HOT)),
+                            DSL.field(dsl.select(DSL.max(RT_TRIP_UPDATES_HOT.LAST_SEEN_AT))
+                                    .from(RT_TRIP_UPDATES_HOT)))
+                    .fetchSingle();
+            var lastSeenAt = row.get(6, OffsetDateTime.class);
             var result = new OverviewDto(
-                    rs.getLong(1),
-                    rs.getLong(2),
-                    rs.getLong(3),
-                    rs.getLong(4),
-                    rs.getLong(5),
-                    rs.getLong(6),
-                    rs.getObject(7, OffsetDateTime.class),
-                    feedHealth(connection, "static"),
-                    feedHealth(connection, "realtime"));
+                    row.get(0, Long.class),
+                    row.get(1, Long.class),
+                    row.get(2, Long.class),
+                    row.get(3, Long.class),
+                    row.get(4, Long.class),
+                    row.get(5, Long.class),
+                    // The driver returned UTC; jOOQ reads the session zone - same instant.
+                    lastSeenAt == null ? null : lastSeenAt.withOffsetSameInstant(ZoneOffset.UTC),
+                    feedHealth("static"),
+                    feedHealth("realtime"));
             cachedOverview = result;
             cachedOverviewAt = now;
             return result;
-        } catch (SQLException e) {
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to load overview", e);
         }
     }
@@ -289,7 +295,11 @@ public class GtfsQueryRepository {
     /// Counts the feeds of one kind by the state of their last poll. The rules match the health tiles
     /// on the overview: a failed poll is an error, a rate limit or a poll older than 15 minutes is a
     /// warning, and a feed that was never polled is unknown.
-    private static FeedHealthDto feedHealth(Connection connection, String kind) throws SQLException {
+    ///
+    /// Plain-SQL island: the state CASE over the poll-status enum, the interval arithmetic and the
+    /// static branch's LATERAL join have no clean DSL form, so the statement text is kept and only
+    /// the execution moves onto the DSL context.
+    private FeedHealthDto feedHealth(String kind) {
         // Static feeds: the latest poll of each loaded feed. Realtime feeds: their own poll rows.
         var sql = switch (kind) {
             case "static" -> """
@@ -313,11 +323,12 @@ public class GtfsQueryRepository {
             default -> throw new IllegalArgumentException("Unknown feed kind " + kind);
         };
         Map<String, Long> counts = new HashMap<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql);
-                var rs = statement.executeQuery()) {
-            while (rs.next()) {
-                counts.put(rs.getString(1), rs.getLong(2));
+        try {
+            for (var record : dsl.resultQuery(sql).fetch()) {
+                counts.put(record.get(0, String.class), record.get(1, Long.class));
             }
+        } catch (DataAccessException e) {
+            throw new IllegalStateException("Failed to load overview", e);
         }
         return FeedHealthDto.of(counts);
     }
@@ -333,7 +344,9 @@ public class GtfsQueryRepository {
         """;
 
     public List<String> feedIds() {
-        // Probe the five enum values instead of scanning the (potentially large) hot table.
+        // Probe the enum values instead of scanning the (potentially large) hot table.
+        // Plain-SQL island: enum_range/unnest has no DSL form, so the statement text is kept
+        // and only the execution moves onto the DSL context.
         var sql = """
             SELECT e::text
             FROM unnest(enum_range(NULL::feed_id_enum)) AS e
@@ -341,17 +354,11 @@ public class GtfsQueryRepository {
                OR EXISTS (SELECT 1 FROM rt_trip_updates_hot h WHERE h.feed_id = e)
             ORDER BY 1
             """;
-        List<String> feedIds = new ArrayList<>();
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql);
-                var rs = statement.executeQuery()) {
-            while (rs.next()) {
-                feedIds.add(rs.getString(1));
-            }
-        } catch (SQLException e) {
+        try {
+            return dsl.resultQuery(sql).fetch(record -> record.get(0, String.class));
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to list feeds", e);
         }
-        return feedIds;
     }
 
     private static final Map<String, String> FEED_SORTS = Map.of(
@@ -498,23 +505,19 @@ public class GtfsQueryRepository {
     /// @param feedId feed filter, or {@code null} for all feeds
     /// @return distinct agency names in collation order
     public List<String> agencyNames(String feedId) {
-        var filter = hasText(feedId) ? " WHERE feed_id = CAST(? AS feed_id_enum)" : "";
-        var sql = "SELECT DISTINCT agency_name FROM static_agency" + filter + " ORDER BY agency_name";
-        List<String> names = new ArrayList<>();
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            if (hasText(feedId)) {
-                statement.setString(1, feedId);
-            }
-            try (ResultSet rs = statement.executeQuery()) {
-                while (rs.next()) {
-                    names.add(rs.getString(1));
-                }
-            }
-        } catch (SQLException e) {
+        var conditions = new ArrayList<Condition>();
+        if (hasText(feedId)) {
+            conditions.add(STATIC_AGENCY.FEED_ID.eq(feedEnum(feedId)));
+        }
+        try {
+            return dsl.selectDistinct(STATIC_AGENCY.AGENCY_NAME)
+                    .from(STATIC_AGENCY)
+                    .where(conditions)
+                    .orderBy(STATIC_AGENCY.AGENCY_NAME)
+                    .fetch(STATIC_AGENCY.AGENCY_NAME);
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to list agencies", e);
         }
-        return names;
     }
 
     public PageResponse<RouteDto> routes(
