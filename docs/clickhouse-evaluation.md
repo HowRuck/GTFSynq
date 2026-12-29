@@ -147,6 +147,18 @@ explicitly). The API still serves PostgreSQL unless `backend=clickhouse` is pass
    clickhouse/schema.sql` in store-app's `application.yaml`, plus hardening in
    `ClickHouseSchema`: a missing resource now throws `UncheckedIOException` (caught by the
    existing best-effort handler) instead of an NPE that killed startup.
+10. **Duplicate counting on static reads (missing `FINAL`)** — the static and bookkeeping
+    tables are ReplacingMergeTree, which dedups only at merge time, but the reads filtered to
+    the current revision without `FINAL`. Re-copying a revision (a restart between the table
+    copies and the marker write, or the unconditional bookkeeping backfill at every startup)
+    inserts byte-identical rows with the same version, and both copies matched the revision
+    filter, so counts inflated until background merges collapsed them (observed: stops
+    +12,366, trips +18,656; routes had already merged and read correct — visibility was pure
+    merge timing). Fixed by adding `FINAL` to every ReplacingMergeTree read in
+    `ClickHouseQueryRepository` (~50 sites; the plain-MergeTree tables — violations,
+    clusters, aliases, history — correctly untouched). Verified: overview totals now match
+    Postgres exactly, every edited query shape executes, and the latency win is retained
+    (numbers below).
 
 First parity results (dev data: 3 feeds, 720K stops, 2.1M trips, 25K routes, 1.76M history rows):
 
@@ -158,6 +170,87 @@ First parity results (dev data: 3 feeds, 720K stops, 2.1M trips, 25K routes, 1.7
   directional only): **PostgreSQL ~215 ms vs ClickHouse ~43 ms (~5x)** on a paged list over
   720K stops.
 
+Latency re-measured after the `FINAL` fix (item 10; JVM dev api-app, avg of 5, same machine):
+`GET /api/static/stops?size=25` **PostgreSQL ~202 ms vs ClickHouse ~29 ms (~7x)** and
+`GET /api/static/trips?size=25` **~483 ms vs ~57 ms (~8x)**. While unmerged duplicate parts
+are present, `FINAL` pays the dedup at query time (~65 ms on stops); once background merges
+(or `OPTIMIZE TABLE ... FINAL`) collapse them it returns to ~29 ms, so the steady-state win
+is unaffected.
+
+Full benchmark of every `QueryBackend` method (2026-12-29 evening; dev JVM api-app, direct
+repository calls through a pool-of-one DataSource, warm-up round + 5 timed rounds alternating
+backends; dev data: 3 static feeds, 720K stops, 2.1M trips, 45M stop_times, 719K clusters,
+~15 realtime feeds with 87-109K live trip updates at measurement time - the ingest-app was
+running, so live counts drift between the two backends' calls; every method returned identical
+result counts on both backends except where noted). Scripts: `/tmp/bench/BenchAll.java`
+(query level), `/tmp/bench/GrpcBench.java` (gRPC facade), `/tmp/bench/rest-bench.sh` (REST).
+
+| Method | PostgreSQL avg | ClickHouse avg | Faster |
+|---|---|---|---|
+| `overview()` (cache-defeated) | 24 ms | 86 ms | PG 3.6x |
+| `feedIds()` | 1 ms | 16 ms | PG 16x |
+| `staticFeeds(0,25)` | 8 ms | 55 ms | PG 7x |
+| `staticFeeds(includeRealtime)` | 8 ms | 80 ms | PG 10x |
+| `agencyNames(all / gtfs-de)` | 2 / 3 ms | 11 / 11 ms | PG 4-5x |
+| `routes` page / filtered | 11 / 11 ms | 13 / 12 ms | tie |
+| `stops` page | 201 ms | 26 ms | CH 7.7x |
+| `stops` search / deep page | 76 / 203 ms | 34 / 27 ms | CH 2.2x / 7.5x |
+| `stopClusters` page | 1118 ms | 204 ms | CH 5.5x |
+| `stopClusters` stationLevel | 6097 ms | 549 ms | CH 11x |
+| `stopClusters` filtered | 40 ms | 274 ms | PG 6.9x |
+| `trips` page / filtered | 461 / 610 ms | 34 / 30 ms | CH 14-20x |
+| `liveTripUpdates` page+total | 11 ms | 134 ms | PG 12x |
+| `liveTripUpdates` feedId=gtfs-de | 10 ms | 317 ms | PG 32x |
+| `liveTripUpdate(id)` | 4 ms | 66 ms | PG 16x |
+| `liveTripMarkers()` | 610 ms | 1553 ms | PG 2.5x |
+| `liveStopTimeUpdates(id)` | 4 ms | 32 ms | PG 8x |
+| `stationBoard` ARRIVALS / DEPARTURES | 27 / 25 ms | 684 / 666 ms | PG 25-27x |
+
+The gRPC facade (what the console actually calls, `backend` metadata header) shows the same
+pattern with transport overhead added: `ListStops` 201 vs 36 ms, `ListTrips` 482 vs 55 ms,
+`ListStopClusters` 1142 vs 369 ms, stationLevel 6253 vs 759 ms, `ListTripUpdates` 31 vs 283 ms,
+`GetStationBoard` 36 vs 1127 ms. The marker RPCs are served from the `MarkerSnapshot` cache, so
+console-perceived marker latency is identical on both backends (`ListTripMarkers` 43 vs 42 ms,
+`WatchTripMarkers` first message 40 vs 43 ms for ~17K markers) - the backend only matters for
+the background refresh query cost above.
+
+Reading: ClickHouse wins the static analytical scans decisively (columnar over 720K stops /
+2.1M trips / 719K clusters) but PostgreSQL wins every live path and every small lookup at dev
+scale. Two scaling signals measured directly: the ClickHouse live queries degrade roughly
+linearly with hot-table growth (filtered live query 29 ms at 7.7K live rows -> 317 ms at 31K;
+markers 197 ms -> 1553 ms at 87K) because they full-scan the hot tables with FINAL, while
+PostgreSQL stays flat on its indexes and store-app-materialized `rt_trip_latest_stop` /
+`rt_trip_terminal_stop` tables; and the station-board gap fill filters `static_stop_times`
+(45M rows) by `(feed_id, stop_id)`, which is not its sorting key `(feed_id, trip_id,
+stop_sequence)`, so it full-scans with FINAL. Both need schema work (hot-table sorting keys or
+projections matching the live query patterns; a stop-keyed projection or materialized view for
+the gap fill; possibly ClickHouse-side materialization of the reached/terminal stop state the
+way store-app does for Postgres) before any production conclusion about the live paths. The
+earlier small-data marker win (CH 197 vs PG 354 ms at 7.7K live rows) reversed as data grew -
+small-dev-scale results do not extrapolate.
+
+11. **Merge tables never reached ClickHouse** — `ClickHouseMergeMirror` existed and was wired
+    into the merge service, but the merge is digest-debounced and no run had happened since
+    the mirror was added, and the startup backfill covered only the static and bookkeeping
+    mirrors - so `stop_clusters` / `static_stop_aliases` / `stop_merge_state` stayed empty and
+    the cluster views and station boards returned empty on `backend=clickhouse`. Fixed with
+    `ClickHouseMergeMirror.backfillIfStale()`, called from `ClickHouseSchema`'s backfill
+    thread: it compares `max(merged_at)` on both sides (with a one-second tolerance for
+    `DateTime64(3)` truncation) and runs the existing staging + `EXCHANGE TABLES` mirror when
+    Postgres is newer. Verified: 718,961 clusters / 720,264 aliases / 3 state rows mirrored,
+    counts and `is_canonical` distribution identical to Postgres, cluster pages byte-identical
+    on both backends (totals included), station boards answer identically.
+12. **api-app tests did not compile** — `MarkerSnapshot` / `GtfsQueryGrpcService` took the
+    concrete `GtfsQueryRepository` before the A/B router existed and `BackendRouter` after it,
+    so the two grpc test classes passed a `CountingRepository` where a router is expected.
+    Fixed by building a real `BackendRouter` around the fakes (counting Postgres fake plus an
+    empty ClickHouse fake, no request context, shadow reads off) and moving the marker tests
+    to the per-backend API (`current(Backend)`, `refresh(Backend)`, `watch(Backend, ...)`).
+    All 57 api-app tests pass.
+13. **`overview.lastTripUpdateAt` was the epoch instead of `null`** when the hot table is
+    empty (ClickHouse `max()` over zero rows returns the type default). Fixed with
+    `maxOrNull(last_seen_at)`; verified `null` on both backends.
+
 Scale note (production ~1B history rows, 50M+ live updates): the JDBC row-copier is a dev
 backfill tool only. A production-scale backfill should use ClickHouse's `postgresql` table
 function (server-side pull) or native bulk formats; the steady-state dual-write path is
@@ -168,6 +261,210 @@ split-writes pattern is what the dual-write implements, and its CDC variant (Pee
 replace the tee later — but CDC would replicate Postgres's delete-then-insert derived-table
 pattern into ClickHouse as mutations, while the tee writes ClickHouse-native semantics
 (ReplacingMergeTree versions, TTLs) directly.
+
+## Full-dataset benchmark (all token-free feeds, 2026-12-29 late evening)
+
+Re-ran the complete suite (BenchAll query-level, GrpcBench gRPC, rest-bench.sh REST, same
+scripts and methodology as above) once every accessible feed was ingested: **21 static feeds,
+1,155,932 stops, 124.9M stop_times (PG) / 125.2M raw (CH), 47,830 routes, 5,450,464 trips,
+1,135,264 stop clusters, ~92-131K live trip updates** (ingest-app kept polling during the run,
+so live counts drift between the two backends' calls - expected, not a parity bug). Dataset
+counts at benchmark start: PG 21 feeds / 1,155,932 stops / 124,852,597 stop_times / 1,135,264
+clusters / 123,945 live trips; CH 21 / 1,156,008 / 125,151,169 / 1,135,264 / 102,220 (CH raw
+counts run slightly ahead because old revisions are retained until merge; the revision-filtered
+queries both backends serve are unaffected).
+
+Query level (direct repository calls, pool-of-one DataSource, warm-up + 5 timed rounds
+alternating backends; overview cache-defeated with 11 s sleeps):
+
+| Method | PostgreSQL avg | ClickHouse avg | Faster |
+|---|---|---|---|
+| `overview()` (cache-defeated) | 514 ms | 625 ms | PG 1.2x |
+| `feedIds()` | 34 ms | 37 ms | tie |
+| `staticFeeds(0,25)` / incl. realtime | 36 / 25 ms | 197 / 173 ms | PG 5-7x |
+| `agencyNames(all / gtfs-de)` | 9 / 5 ms | 34 / 24 ms | PG 3-5x |
+| `routes` page / filtered | 46 / 32 ms | 56 / 73 ms | PG 1.2-2.3x |
+| `stops` page | 697 ms | 198 ms | CH 3.5x |
+| `stops` search / deep page | 242 / 579 ms | 223 / 201 ms | CH 1.1x / 2.9x |
+| `stopClusters` page | 4628 ms | 1928 ms | CH 2.4x |
+| `stopClusters` stationLevel | 28516 ms | 3742 ms | CH 7.6x |
+| `stopClusters` filtered | 585 ms | 1446 ms | PG 2.5x |
+| `trips` page / filtered | 3328 / 1658 ms | 853 / 319 ms | CH 3.9x / 5.2x |
+| `liveTripUpdates` page+total | 84 ms | 2422 ms | PG 29x |
+| `liveTripUpdates` feedId=gtfs-de | 101 ms | 2159 ms | PG 21x |
+| `liveTripUpdate(id)` | 53 ms | 1643 ms | PG 31x |
+| `liveTripMarkers()` | 3904 ms | 24124 ms | PG 6.2x |
+| `liveStopTimeUpdates(id)` | 48 ms | 229 ms | PG 4.8x |
+| `stationBoard` ARRIVALS / DEPARTURES | 183 / 162 ms | 4176 / 3879 ms | PG 23-24x |
+
+Result-count parity held on every static method (identical totals on both backends). Live
+methods differ only by ingestion drift between the alternating calls.
+
+gRPC facade (`backend` metadata header, what the console calls):
+
+| RPC | PostgreSQL avg | ClickHouse avg | Faster |
+|---|---|---|---|
+| `GetOverview` (cache-defeated) | 358 ms | 1024 ms | PG 2.9x |
+| `ListFeedIds` | 101 ms | 102 ms | tie |
+| `ListAgencyNames` (all / gtfs-de) | 48 / 38 ms | 80 / 67 ms | PG 1.7x |
+| `ListStaticFeeds` | 72 ms | 210 ms | PG 2.9x |
+| `ListRoutes` | 107 ms | 137 ms | PG 1.3x |
+| `ListStops` / search | 1074 / 424 ms | 506 / 669 ms | CH 2.1x / PG 1.6x |
+| `ListStopClusters` | 5320 ms | 2927 ms | CH 1.8x |
+| `ListStopClusters` stationLevel | **FAILED (statement timeout)** - pre-fix | 5665-8638 ms (one-off) | CH only |
+| `ListTrips` | 3791 ms | 1322 ms | CH 2.9x |
+| `ListTripUpdates` | 135 ms | 4274 ms | PG 32x |
+| `GetTripUpdate` | 60 ms | 1687 ms | PG 28x |
+| `ListTripMarkers` (snapshot cache) | 297 ms | 250 ms | tie (cache) |
+| `WatchTripMarkers` first message | 199 ms | 221 ms | tie (cache) |
+| `ListStopTimeUpdates` | 66 ms | 351 ms | PG 5.3x |
+| `GetStationBoard` | 191 ms | 5347 ms | PG 28x |
+
+REST (`backend` query parameter, 5 alternating rounds; HTTP status verified separately):
+
+| Endpoint | PostgreSQL avg | ClickHouse avg | Faster |
+|---|---|---|---|
+| `/api/feeds` | 150 ms | 68 ms | CH 2.2x |
+| `/api/static/feeds` | 76 ms | 257 ms | PG 3.4x |
+| `/api/static/routes` | 108 ms | 172 ms | PG 1.6x |
+| `/api/static/stops` | 1112 ms | 451 ms | CH 2.5x |
+| `/api/static/stops` search | 405 ms | 569 ms | PG 1.4x |
+| `/api/static/trips` | 3414 ms | 1001 ms | CH 3.4x |
+| `/api/static/stops/clusters` | 5220 ms | 3213 ms | CH 1.6x |
+| `/api/static/stops/clusters?stationLevel=true` | **HTTP 500** (29 s) - pre-fix | 5263 ms (200) | CH only |
+| `/api/rt/trip-updates` | 135 ms | 2944 ms | PG 22x |
+| `/api/rt/trip-updates` filtered | 265 ms | 3251 ms | PG 12x |
+| `/api/rt/trip-updates/{id}/stop-time-updates` | 77 ms | 471 ms | PG 6.1x |
+| `/api/rt/station-board` | 171 ms | 6092 ms | PG 36x |
+| `/api/overview` (cache-defeated) | 333-477 ms | 1041-2335 ms | PG 3-5x |
+
+All endpoints return HTTP 200 with identical payloads on both backends **except
+`stationLevel=true` clusters on PostgreSQL, which returns HTTP 500** (gRPC: `INTERNAL:
+canceling statement due to statement timeout`).
+
+Findings at full scale (measured before the stationLevel fix below):
+
+1. **The station-level cluster view is broken on PostgreSQL through the real app.** The query
+   needs ~28.5 s (direct JDBC, no timeout) but api-app's datasource sets
+   `statement_timeout=15000` (application.yaml), so every app-mediated call - REST or gRPC -
+   is cancelled. At the earlier 719K-cluster scale it took 6.1 s and passed; at 1.14M clusters
+   / 466K station-level rows it no longer fits. ClickHouse serves the same view in 3.7 s
+   (direct) / 5.7-8.6 s (via gRPC) / 5.3 s (REST), HTTP 200. This is the first endpoint where
+   ClickHouse is not just faster but the only working backend at full scale.
+2. **Both backends slowed on the static scans, CH more in relative terms but still ahead in
+   absolute terms.** Scaling from the partial-data run (3 feeds) to full data (21 feeds):
+   stops page PG 201->697 ms (3.5x) vs CH 26->198 ms (7.6x), ratio 7.7x->3.5x; trips page PG
+   461->3328 ms (7.2x) vs CH 34->853 ms (25x), ratio 13.6x->3.9x; clusters page PG
+   1118->4628 ms (4.1x) vs CH 204->1928 ms (9.5x), ratio 5.5x->2.4x. CH's `FINAL` reads pay
+   dedup at query time over unmerged parts, so its growth outpaces PG's indexed scans as data
+   volume rises - the wins narrow but do not invert. The exception is stationLevel clusters,
+   where PG degraded 6.1 s -> 28.5 s and crossed the app's 15 s statement timeout (finding 1)
+   while CH stayed 7.6x ahead (549 ms -> 3.7 s).
+3. **The CH live-path degradation predicted at small scale is now severe and confirmed
+   linear**: liveTripUpdates filtered 317 ms @ 31K rows -> 2159 ms @ 54K; markers 1553 ms @
+   87K -> 24124 ms @ 32K markers (the marker query joins the hot tables, so it degrades with
+   both). PostgreSQL stays flat (84-135 ms) on its indexes and derived tables. The marker
+   *console* latency is unaffected on both backends because `MarkerSnapshot` serves it from
+   cache (297 vs 250 ms) - but the CH background refresh now costs ~24 s per cycle, which will
+   starve the snapshot refresh interval.
+4. **Station board on CH degraded 684 ms -> 4176 ms** as static_stop_times grew 45M -> 125M
+   rows - the known gap-fill full scan (filter on `(feed_id, stop_id)` vs sorting key
+   `(feed_id, trip_id, stop_sequence)`) scales with the static table, exactly as flagged.
+5. Small lookups (`feedIds`, `agencyNames`, `staticFeeds`, point lookups) remain PG wins at
+   every scale - CH pays per-query overhead (~30-200 ms floor) that PG does not.
+
+Conclusion for the A/B: at full data scale ClickHouse is the better backend for the heavy
+static/analytical views (clusters, station-level clusters - where PG now fails outright -
+trips, stops) and PostgreSQL remains the better backend for every live path (trip updates,
+markers refresh, station board) and small lookups. The live-path gaps need the schema work
+already flagged (hot-table sorting keys/projections, stop-keyed gap-fill projection) before
+ClickHouse can take those views; the stationLevel timeout failure on PG needs either a query
+fix/index or a higher timeout regardless of backend choice.
+
+### Station-level clusters fix (2026-12-29, after the benchmark above)
+
+The stationLevel failure on PostgreSQL is fixed in `GtfsQueryRepository.stopClusters` by
+rewriting the folded query, not by raising the timeout. Root cause: the fold joined the
+aggregate's output, where `canonical_feed` had been cast to text, so the planner had no
+column statistics and estimated the joins at 32M rows against 1.1M actual - spilling hash
+joins (4 batches) and the DISTINCT ON sort (59 MB) to disk, twice (page + count). The rewrite
+moves the `static_stops` / parent-alias joins inside the aggregate so every join sits on
+base-table columns with real statistics (estimates now within 2% of actual), and the count
+takes `count(DISTINCT display_uid)` over the filtered aggregate, skipping the dedup sort.
+Filters still apply after the aggregate and before the fold, so semantics are unchanged.
+
+Verified before editing: identical counts and byte-identical pages between old and new SQL
+across six filter combinations (none, feedId, search, memberCount, feedCount, combined).
+Verified after: REST `stationLevel=true` returns HTTP 200 in ~5.5 s on PostgreSQL (was 500
+after ~29 s) with payloads byte-identical to ClickHouse (totals 466,436 unfiltered, 51,156
+feedId=entur, 25,038 search=berg - all matching the SQL equivalence runs); the gRPC
+`ListStopClusters` stationLevel call answers in 5.3-7.6 s (was INTERNAL statement timeout).
+All 57 api-app tests pass; lathe verify_change clean. ClickHouse remains faster on this view
+(~0.9-1.3 s), but PostgreSQL now serves it within the 15 s statement timeout.
+
+### Hypercore (TimescaleDB columnstore) evaluated and rejected (2026-12-29)
+
+Tested whether TimescaleDB's hypercore columnstore could replace ClickHouse and keep
+everything in one system. Method: single-chunk hypertable copies of `static_stops`
+(1.16M rows), `static_trips` (5.45M) and `stop_clusters` (1.14M) with segmentby/orderby
+matched to the query patterns, converted with `convert_to_columnstore`, then the
+repository's actual query shapes run alternating rowstore vs columnstore (warm-up + 5
+rounds, EXPLAIN ANALYZE, direct psql on the dev instance, full dataset).
+
+| Query | Rowstore avg | Columnstore avg | Winner |
+|---|---|---|---|
+| stops count / trips count | 30 / 74 ms | 26 / 69 ms | tie |
+| stops page | 334 ms | 483 ms | row 1.4x |
+| stops search count / page | 38 / 70 ms | 255 / 680 ms | row 7-10x |
+| trips page | 1 ms | 5 ms | row 5x |
+| clusters count / page | 712 / 1438 ms | 1826 / 2704 ms | row 2-2.6x |
+| stationLevel count / page | 2320 / 3188 ms | 2851 / 3724 ms | row 1.2x |
+
+Compression was real (17-19x smaller), but **columnstore lost or tied on every query
+shape**. The reason is structural: this workload's queries are index-driven, and
+columnstore chunks cannot use the rowstore indexes — the trigram GIN index on
+`(stop_id || ' ' || stop_name)` (search 7-10x faster rowstore), the `stop_clusters`
+pkey enabling an index-ordered merge join + ordered GroupAggregate (clusters 2-2.6x
+faster rowstore), and index-ordered `LIMIT 25` (trips page 1 ms vs 5 ms). Columnstore
+only ties on plain `count(*)` scans. Caveat: segmentby/orderby were matched to the
+query patterns but not exhaustively tuned; the index-loss problem is not tunable away.
+
+Also note the license: hypercore ships only in TimescaleDB's Community Edition under
+the **Timescale License (source-available, not open source)** — free for self-hosted
+use, but not OSI-approved, unlike PeerDB's AGPL-3.0 which is compatible with this
+repo's own AGPL-3.0 license.
+
+Conclusion: hypercore is not a substitute for ClickHouse on this workload. The best
+PostgreSQL-side strategy remains rowstore + query rewrites + targeted indexes (as the
+stationLevel fix showed); ClickHouse remains the answer for the heavy static views if
+they justify a second system. Benchmark scripts and raw numbers preserved in the
+session scratchpad (`hypercore-bench-results.md`); benchmark tables dropped after
+measurement.
+
+### Final direction: plain TimescaleDB + materialized read models (2026-12-29)
+
+ClickHouse dual-write reverted to opt-in (`gtfsynq.clickhouse.enabled: false` in
+store-app; code retained). The data-model question was then settled by prototype:
+materialized read models maintained at write time - the pattern store-app already uses
+for live tables (`rt_trip_latest_stop` etc.) - beat every alternative measured,
+including ClickHouse. Simulated as rowstore tables with an index on
+`(stop_name, stop_uid)`, full dataset, same methodology as above:
+
+| Query | Current query-time aggregate | Materialized read model | Speedup |
+|---|---|---|---|
+| clusters count | 956 ms | 28 ms | 34x |
+| clusters page | 1355 ms | <1 ms | >1000x |
+| stationLevel count | 2188 ms | 19 ms | 115x |
+| stationLevel page | 2840 ms | <1 ms | >1000x |
+
+The station-level view - broken on PostgreSQL before the query fix (28.5 s vs the 15 s
+timeout), 5.5 s after it, 0.9-1.3 s on ClickHouse - becomes sub-millisecond. The proposed
+model change (not yet implemented): store-app's merge service maintains `member_count`
+on `stop_clusters` and a `stop_stations` table (one row per station-level fold) at merge
+time via a Flyway migration, and `GtfsQueryRepository.stopClusters` reduces to
+single-table indexed scans - smaller queries, no query-time joins or folds. Hypercore
+remains optional for the append-only history hypertable (`rt_stop_time_updates_ht`,
+nothing reads it) purely for its 17-19x disk compression, not for query speed.
 
 ## Workload summary
 
