@@ -9,9 +9,13 @@ import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.postgresql.util.PGobject;
 
@@ -22,13 +26,15 @@ import org.postgresql.util.PGobject;
 /// Reading back from PostgreSQL guarantees the ClickHouse copy carries exactly the values the
 /// PostgreSQL write produced - including the upsert CASE logic of {@code feed_poll_state} - so
 /// the mirror never re-implements write semantics and cannot drift from them. The column list
-/// comes from the {@link ResultSet} metadata, so a Postgres migration that adds a column only
-/// needs the matching ClickHouse DDL column, not a code change here.
+/// comes from the {@link ResultSet} metadata; columns the ClickHouse target table does not
+/// have are skipped (logged once per table), so a Postgres migration that adds a column never
+/// breaks the mirror - adding the matching ClickHouse DDL column stays optional.
 ///
 /// Type mapping follows the schema notes in clickhouse/schema.sql: {@link Time} becomes the
 /// string {@code HH:mm:ss}, Postgres enums ({@link PGobject}) become their label string,
 /// booleans become 1/0 for {@code UInt8}, everything else passes through.
 @ApplicationScoped
+@Slf4j
 public class ClickHouseCopy {
 
     private static final int BATCH_SIZE = 5000;
@@ -41,6 +47,12 @@ public class ClickHouseCopy {
     private final DataSource postgres;
     private final DataSource clickHouse;
     private final boolean enabled;
+
+    /// Columns of each ClickHouse target table, so the INSERT only names columns it has.
+    private final Map<String, Set<String>> chColumnCache = new ConcurrentHashMap<>();
+
+    /// Tables whose skipped-column note was already logged.
+    private final Set<String> skipLogged = ConcurrentHashMap.newKeySet();
 
     @Inject
     public ClickHouseCopy(
@@ -96,11 +108,26 @@ public class ClickHouseCopy {
     /// Streams one result set into {@code chTable} in batches.
     private int insert(ResultSet rs, String chTable, Map<String, Object> extraColumns) throws SQLException {
         var meta = rs.getMetaData();
+        var target = clickHouseColumns(chTable);
+        // INSERT column, the ResultSet column it reads from, and that column's JDBC type.
+        // Postgres columns the ClickHouse table lacks are dropped; the ResultSet index stays
+        // the original one, so it is carried explicitly instead of implied by position.
         var columns = new ArrayList<String>();
+        var rsIndices = new ArrayList<Integer>();
         var jdbcTypes = new ArrayList<Integer>();
+        var skipped = new ArrayList<String>();
         for (var i = 1; i <= meta.getColumnCount(); i++) {
-            columns.add(meta.getColumnLabel(i).toLowerCase());
-            jdbcTypes.add(meta.getColumnType(i));
+            var column = meta.getColumnLabel(i).toLowerCase();
+            if (target.contains(column)) {
+                columns.add(column);
+                rsIndices.add(i);
+                jdbcTypes.add(meta.getColumnType(i));
+            } else {
+                skipped.add(column);
+            }
+        }
+        if (!skipped.isEmpty() && skipLogged.add(chTable)) {
+            log.info("ClickHouse table {} has no column(s) {}; the copy skips them", chTable, skipped);
         }
         var allColumns = new ArrayList<>(columns);
         allColumns.addAll(extraColumns.keySet());
@@ -118,7 +145,7 @@ public class ClickHouseCopy {
             var pending = 0;
             while (rs.next()) {
                 for (var i = 0; i < columns.size(); i++) {
-                    bind(insert, i + 1, rs, i + 1, jdbcTypes.get(i));
+                    bind(insert, i + 1, rs, rsIndices.get(i), jdbcTypes.get(i));
                 }
                 var extraIndex = columns.size();
                 for (var value : extraColumns.values()) {
@@ -136,6 +163,32 @@ public class ClickHouseCopy {
             }
         }
         return total;
+    }
+
+    /// Columns the ClickHouse target table actually has, cached per table. The Postgres side
+    /// can carry columns the ClickHouse schema deliberately omits (the static_feeds
+    /// route/stop/trip counters, which ClickHouse derives at read time); naming them in the
+    /// INSERT would fail with NO_SUCH_COLUMN. Table and database names are caller constants,
+    /// never user input, like the rest of the generated SQL.
+    private Set<String> clickHouseColumns(String chTable) throws SQLException {
+        var cached = chColumnCache.get(chTable);
+        if (cached != null) {
+            return cached;
+        }
+        var dot = chTable.indexOf('.');
+        var database = dot < 0 ? "currentDatabase()" : "'" + chTable.substring(0, dot) + "'";
+        var table = dot < 0 ? chTable : chTable.substring(dot + 1);
+        var names = new HashSet<String>();
+        try (var connection = clickHouse.getConnection();
+                var statement = connection.createStatement();
+                var rs = statement.executeQuery("SELECT name FROM system.columns WHERE database = " + database
+                        + " AND table = '" + table + "'")) {
+            while (rs.next()) {
+                names.add(rs.getString(1));
+            }
+        }
+        chColumnCache.put(chTable, names);
+        return names;
     }
 
     /// Binds an extra column value with the same type-aware setters as regular columns.
