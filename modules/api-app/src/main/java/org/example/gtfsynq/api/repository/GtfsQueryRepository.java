@@ -1,5 +1,18 @@
 package org.example.gtfsynq.api.repository;
 
+import static org.example.gtfsynq.jooq.tables.RtStopTimeUpdatesHot.RT_STOP_TIME_UPDATES_HOT;
+import static org.example.gtfsynq.jooq.tables.RtTripUpdatesHot.RT_TRIP_UPDATES_HOT;
+import static org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta.RT_TRIP_UPDATES_META;
+import static org.example.gtfsynq.jooq.tables.StaticAgency.STATIC_AGENCY;
+import static org.example.gtfsynq.jooq.tables.StaticRoutes.STATIC_ROUTES;
+import static org.example.gtfsynq.jooq.tables.StaticStopAliases.STATIC_STOP_ALIASES;
+import static org.example.gtfsynq.jooq.tables.StaticStopTimes.STATIC_STOP_TIMES;
+import static org.example.gtfsynq.jooq.tables.StaticStops.STATIC_STOPS;
+import static org.example.gtfsynq.jooq.tables.StaticTrips.STATIC_TRIPS;
+import static org.example.gtfsynq.jooq.tables.StopClusters.STOP_CLUSTERS;
+import static org.example.gtfsynq.jooq.tables.StopStationFeeds.STOP_STATION_FEEDS;
+import static org.example.gtfsynq.jooq.tables.StopStations.STOP_STATIONS;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.sql.Connection;
@@ -15,11 +28,13 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.dto.FeedHealthDto;
@@ -36,6 +51,17 @@ import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.dto.ValidationSampleDto;
 import org.example.gtfsynq.api.observability.Timed;
+import org.example.gtfsynq.jooq.enums.FeedIdEnum;
+import org.jooq.Condition;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.SQLDialect;
+import org.jooq.SelectWhereStep;
+import org.jooq.SortOrder;
+import org.jooq.Table;
+import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -277,6 +303,9 @@ public class GtfsQueryRepository {
 
     private final DataSource dataSource;
 
+    /// jOOQ context over the same pooled datasource; the DSL pilot queries run through it.
+    private final DSLContext dsl;
+
     /// How long a trip stays on the map after reaching its final stop.
     private final long endedGraceSeconds;
 
@@ -292,6 +321,7 @@ public class GtfsQueryRepository {
             DataSource dataSource,
             @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace) {
         this.dataSource = dataSource;
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
         this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());
     }
 
@@ -425,56 +455,55 @@ public class GtfsQueryRepository {
             String kind,
             String sort,
             String direction) {
-        String rows = feedRows(includeRealtime, kind);
-
-        List<String> conditions = new ArrayList<>();
-        List<Object> parameters = new ArrayList<>();
+        // The row source stays a plain-SQL island: LATERAL joins, array_agg and jsonb_agg gain
+        // nothing from the DSL; only the paging wrapper around them converts.
+        var rows = DSL.table("(" + feedRows(includeRealtime, kind) + ")").as("feeds");
+        var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
-            conditions.add("feed_id = ?");
-            parameters.add(feedId);
+            conditions.add(DSL.condition("feed_id = ?", feedId));
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add("strpos(lower(feed_id), lower(?)) > 0");
-            parameters.add(searchTerm);
+            conditions.add(DSL.condition("strpos(lower(feed_id), lower(?)) > 0", searchTerm));
         }
         if (hasText(kind)) {
-            conditions.add("kind = ?");
-            parameters.add(kind);
+            conditions.add(DSL.condition("kind = ?", kind));
         }
-        return page(
-                "SELECT * FROM (" + rows + ") feeds",
-                "SELECT count(*) FROM (" + rows + ") feeds",
+        return jooqPage(
+                rows,
+                dsl.select(DSL.asterisk()).from(rows),
                 conditions,
-                parameters,
-                sortColumn(FEED_SORTS, sort, "loaded_at") + " " + direction(direction) + ", feed_id ASC",
+                sortColumn(FEED_SORTS, sort, "loaded_at"),
+                sortOrder(direction),
+                "feed_id",
+                false,
                 page,
                 size,
-                rs -> new StaticFeedDto(
-                        rs.getString("feed_id"),
-                        rs.getString("country"),
-                        rs.getString("sha256"),
-                        rs.getString("bucket"),
-                        rs.getString("object_key"),
-                        rs.getString("source_url"),
-                        rs.getString("object_etag"),
-                        rs.getString("source_etag"),
-                        rs.getString("source_last_modified"),
-                        rs.getLong("size_bytes"),
-                        offsetDateTime(rs, "ingested_at"),
-                        offsetDateTime(rs, "loaded_at"),
-                        stringList(rs, "agency_names"),
-                        rs.getString("kind"),
-                        rs.getString("poll_status"),
-                        rs.getObject("last_polled_at", OffsetDateTime.class),
-                        rs.getString("ingestion_stage"),
-                        offsetDateTime(rs, "ingestion_started_at"),
-                        offsetDateTime(rs, "ingestion_finished_at"),
-                        rs.getString("ingestion_outcome"),
-                        rs.getObject("validation_violations", Long.class),
-                        rs.getObject("validation_skipped_rows", Long.class),
-                        rs.getObject("validation_warnings", Long.class),
-                        validationSamples(rs)));
+                r -> new StaticFeedDto(
+                        r.get("feed_id", String.class),
+                        r.get("country", String.class),
+                        r.get("sha256", String.class),
+                        r.get("bucket", String.class),
+                        r.get("object_key", String.class),
+                        r.get("source_url", String.class),
+                        r.get("object_etag", String.class),
+                        r.get("source_etag", String.class),
+                        r.get("source_last_modified", String.class),
+                        r.get("size_bytes", Long.class),
+                        utc(r, "ingested_at"),
+                        utc(r, "loaded_at"),
+                        stringList(r, "agency_names"),
+                        r.get("kind", String.class),
+                        r.get("poll_status", String.class),
+                        utc(r, "last_polled_at"),
+                        r.get("ingestion_stage", String.class),
+                        utc(r, "ingestion_started_at"),
+                        utc(r, "ingestion_finished_at"),
+                        r.get("ingestion_outcome", String.class),
+                        r.get("validation_violations", Long.class),
+                        r.get("validation_skipped_rows", Long.class),
+                        r.get("validation_warnings", Long.class),
+                        validationSamples(jsonText(r, "validation_samples"))));
     }
 
     /// The rows the feed list pages over: the static archive rows with their latest poll and
@@ -569,92 +598,96 @@ public class GtfsQueryRepository {
 
     public PageResponse<RouteDto> routes(
             String feedId, String search, Integer routeType, int page, int size, String sort, String direction) {
-        List<String> conditions = new ArrayList<>();
-        List<Object> parameters = new ArrayList<>();
+        var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
-            conditions.add("feed_id = CAST(? AS feed_id_enum)");
-            parameters.add(feedId);
+            conditions.add(STATIC_ROUTES.FEED_ID.eq(feedEnum(feedId)));
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add(
+            // Plain-SQL island: the rendered text must keep matching the trigram expression index.
+            conditions.add(DSL.condition(
                     "(route_id || ' ' || coalesce(route_short_name, '') || ' ' || coalesce(route_long_name, '')) ILIKE"
-                            + " ? ESCAPE '\\'");
-            addLike(parameters, searchTerm);
+                            + " ? ESCAPE '\\'",
+                    likePattern(searchTerm)));
         }
         if (routeType != null) {
-            conditions.add("route_type = ?");
-            parameters.add(routeType);
+            conditions.add(STATIC_ROUTES.ROUTE_TYPE.eq(routeType.shortValue()));
         }
-
-        var select = """
-            SELECT feed_id::text, route_id, route_short_name, route_long_name, route_type, route_color, route_text_color
-            FROM static_routes
-            """;
-        var count = "SELECT count(*) FROM static_routes";
-        var order = sortColumn(ROUTE_SORTS, sort, "route_id") + " " + direction(direction) + ", route_id ASC";
-        return page(
-                select,
-                count,
+        return jooqPage(
+                STATIC_ROUTES,
+                dsl.select(
+                                STATIC_ROUTES.FEED_ID.cast(String.class).as("feed_id"),
+                                STATIC_ROUTES.ROUTE_ID,
+                                STATIC_ROUTES.ROUTE_SHORT_NAME,
+                                STATIC_ROUTES.ROUTE_LONG_NAME,
+                                STATIC_ROUTES.ROUTE_TYPE,
+                                STATIC_ROUTES.ROUTE_COLOR,
+                                STATIC_ROUTES.ROUTE_TEXT_COLOR)
+                        .from(STATIC_ROUTES),
                 conditions,
-                parameters,
-                order,
+                sortColumn(ROUTE_SORTS, sort, "route_id"),
+                sortOrder(direction),
+                "route_id",
+                true,
                 page,
                 size,
-                rs -> new RouteDto(
-                        rs.getString("feed_id"),
-                        rs.getString("route_id"),
-                        rs.getString("route_short_name"),
-                        rs.getString("route_long_name"),
-                        rs.getInt("route_type"),
-                        rs.getString("route_color"),
-                        rs.getString("route_text_color")),
-                true,
-                true);
+                r -> new RouteDto(
+                        r.get("feed_id", String.class),
+                        r.get("route_id", String.class),
+                        r.get("route_short_name", String.class),
+                        r.get("route_long_name", String.class),
+                        r.get("route_type", Short.class).intValue(),
+                        r.get("route_color", String.class),
+                        r.get("route_text_color", String.class)));
     }
 
+    /// One row per stop of {@code static_stops}. Conditions are composed as typed {@link Condition}s,
+    /// so bind values can no longer drift out of order with their placeholders, and the feed
+    /// filter binds the generated {@link FeedIdEnum} instead of a string plus a SQL cast. The
+    /// trigram search predicate stays a plain-SQL island on purpose: its rendered text must keep
+    /// matching the expression index on {@code (stop_id || ' ') || stop_name}.
     public PageResponse<StopDto> stops(
             String feedId, String search, Integer locationType, int page, int size, String sort, String direction) {
-        List<String> conditions = new ArrayList<>();
-        List<Object> parameters = new ArrayList<>();
+        var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
-            conditions.add("feed_id = CAST(? AS feed_id_enum)");
-            parameters.add(feedId);
+            conditions.add(STATIC_STOPS.FEED_ID.eq(feedEnum(feedId)));
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add("(stop_id || ' ' || stop_name) ILIKE ? ESCAPE '\\'");
-            addLike(parameters, searchTerm);
+            conditions.add(DSL.condition("(stop_id || ' ' || stop_name) ILIKE ? ESCAPE '\\'", likePattern(searchTerm)));
         }
         if (locationType != null) {
-            conditions.add("location_type = ?");
-            parameters.add(locationType);
+            conditions.add(STATIC_STOPS.LOCATION_TYPE.eq(locationType.shortValue()));
         }
-
-        var select = """
-            SELECT feed_id::text, stop_id, stop_name, stop_lat, stop_lon, location_type, parent_station
-            FROM static_stops
-            """;
-        var count = "SELECT count(*) FROM static_stops";
-        var order = sortColumn(STOP_SORTS, sort, "stop_name") + " " + direction(direction) + ", stop_id ASC";
-        return page(
-                select,
-                count,
+        return jooqPage(
+                STATIC_STOPS,
+                dsl.select(
+                                STATIC_STOPS.FEED_ID.cast(String.class).as("feed_id"),
+                                STATIC_STOPS.STOP_ID,
+                                STATIC_STOPS.STOP_NAME,
+                                STATIC_STOPS.STOP_LAT,
+                                STATIC_STOPS.STOP_LON,
+                                STATIC_STOPS.LOCATION_TYPE,
+                                STATIC_STOPS.PARENT_STATION)
+                        .from(STATIC_STOPS),
                 conditions,
-                parameters,
-                order,
+                sortColumn(STOP_SORTS, sort, "stop_name"),
+                sortOrder(direction),
+                "stop_id",
+                true,
                 page,
                 size,
-                rs -> new StopDto(
-                        rs.getString("feed_id"),
-                        rs.getString("stop_id"),
-                        rs.getString("stop_name"),
-                        nullableDouble(rs, "stop_lat"),
-                        nullableDouble(rs, "stop_lon"),
-                        nullableInt(rs, "location_type"),
-                        rs.getString("parent_station")),
-                true,
-                true);
+                r -> {
+                    Short lt = r.get("location_type", Short.class);
+                    return new StopDto(
+                            r.get("feed_id", String.class),
+                            r.get("stop_id", String.class),
+                            r.get("stop_name", String.class),
+                            r.get("stop_lat", Double.class),
+                            r.get("stop_lon", Double.class),
+                            lt == null ? null : lt.intValue(),
+                            r.get("parent_station", String.class));
+                });
     }
 
     /// The merged view of stops across feeds, answered from the read models the store-app
@@ -677,102 +710,123 @@ public class GtfsQueryRepository {
             String direction) {
         // The merge service maintains both read models in the merge transaction, so each view
         // is a plain single-table scan - no query-time join, aggregate or fold.
-        var table = stationLevel ? "stop_stations" : "stop_clusters";
-        List<String> conditions = new ArrayList<>();
-        List<Object> parameters = new ArrayList<>();
+        var table = stationLevel ? STOP_STATIONS : STOP_CLUSTERS;
+        var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
             // Clusters map to their member feeds through the aliases; stations through the
-            // junction the merge service maintains, which keeps the pre-fold semantics.
+            // junction the merge service maintains, which keeps the pre-fold semantics. The
+            // correlated subquery stays typed, so the feed bind keeps its enum cast.
+            var feed = feedEnum(feedId);
             conditions.add(
                     stationLevel
-                            ? "EXISTS (SELECT 1 FROM stop_station_feeds f WHERE f.stop_uid = c.stop_uid AND f.feed_id"
-                                    + " = CAST(? AS feed_id_enum))"
-                            : "EXISTS (SELECT 1 FROM static_stop_aliases f WHERE f.stop_uid = c.stop_uid AND f.feed_id"
-                                    + " = CAST(? AS feed_id_enum))");
-            parameters.add(feedId);
+                            ? DSL.exists(dsl.selectOne()
+                                    .from(STOP_STATION_FEEDS)
+                                    .where(STOP_STATION_FEEDS
+                                            .STOP_UID
+                                            .eq(STOP_STATIONS.STOP_UID)
+                                            .and(STOP_STATION_FEEDS.FEED_ID.eq(feed))))
+                            : DSL.exists(dsl.selectOne()
+                                    .from(STATIC_STOP_ALIASES)
+                                    .where(STATIC_STOP_ALIASES
+                                            .STOP_UID
+                                            .eq(STOP_CLUSTERS.STOP_UID)
+                                            .and(STATIC_STOP_ALIASES.FEED_ID.eq(feed)))));
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add("(c.stop_uid || ' ' || c.stop_name || ' ' || c.canonical_stop_id) ILIKE ? ESCAPE '\\'");
-            addLike(parameters, searchTerm);
+            // Plain-SQL island: unqualified columns resolve against the scanned table, and the
+            // rendered text must keep matching the trigram expression index.
+            conditions.add(DSL.condition(
+                    "(stop_uid || ' ' || stop_name || ' ' || canonical_stop_id) ILIKE ? ESCAPE '\\'",
+                    likePattern(searchTerm)));
         }
-
+        Field<Integer> memberCount = table.field(DSL.name("member_count"), Integer.class);
+        Field<Integer> feedCount = table.field(DSL.name("feed_count"), Integer.class);
         if (minMemberCount != null) {
-            conditions.add("c.member_count >= ?");
-            parameters.add(minMemberCount);
+            conditions.add(memberCount.ge(minMemberCount));
         }
         if (maxMemberCount != null) {
-            conditions.add("c.member_count <= ?");
-            parameters.add(maxMemberCount);
+            conditions.add(memberCount.le(maxMemberCount));
         }
         if (minFeedCount != null) {
-            conditions.add("c.feed_count >= ?");
-            parameters.add(minFeedCount);
+            conditions.add(feedCount.ge(minFeedCount));
         }
 
-        var select = """
-            SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
-                   c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
-                   c.feed_count, c.member_count
-            FROM %s c
-            """.formatted(table);
-        var count = "SELECT count(*) FROM " + table + " c";
-        var order = sortColumn(STOP_CLUSTER_SORTS, sort, "stop_name") + " " + direction(direction) + ", stop_uid ASC";
-        RowMapper<StopClusterDto> mapper = rs -> new StopClusterDto(
-                rs.getString("stop_uid"),
-                rs.getString("stop_name"),
-                nullableDouble(rs, "stop_lat"),
-                nullableDouble(rs, "stop_lon"),
-                rs.getString("canonical_feed"),
-                rs.getString("canonical_stop_id"),
-                rs.getInt("feed_count"),
-                rs.getLong("member_count"));
-        // With a search term the filter runs before the sort, so the trigram index answers it
-        // and only the matches are sorted; without one the plain query lets the planner walk
-        // the (stop_name, stop_uid) index and stop after the page, which the wrapper would bar.
-        return page(select, count, conditions, parameters, order, page, size, mapper, true, searchTerm != null);
+        return jooqPage(
+                table,
+                dsl.select(
+                                table.field(DSL.name("stop_uid")),
+                                table.field(DSL.name("stop_name")),
+                                table.field(DSL.name("stop_lat")),
+                                table.field(DSL.name("stop_lon")),
+                                table.field(DSL.name("canonical_feed"), FeedIdEnum.class)
+                                        .cast(String.class)
+                                        .as("canonical_feed"),
+                                table.field(DSL.name("canonical_stop_id")),
+                                table.field(DSL.name("feed_count")),
+                                table.field(DSL.name("member_count")))
+                        .from(table),
+                conditions,
+                sortColumn(STOP_CLUSTER_SORTS, sort, "stop_name"),
+                sortOrder(direction),
+                "stop_uid",
+                // With a search term the filter runs before the sort, so the trigram index
+                // answers it and only the matches are sorted; without one the plain query lets
+                // the planner walk the (stop_name, stop_uid) index and stop after the page.
+                searchTerm != null,
+                page,
+                size,
+                r -> new StopClusterDto(
+                        r.get("stop_uid", String.class),
+                        r.get("stop_name", String.class),
+                        r.get("stop_lat", Double.class),
+                        r.get("stop_lon", Double.class),
+                        r.get("canonical_feed", String.class),
+                        r.get("canonical_stop_id", String.class),
+                        r.get("feed_count", Integer.class),
+                        r.get("member_count", Integer.class).longValue()));
     }
 
     public PageResponse<TripDto> trips(
             String feedId, String search, Integer directionId, int page, int size, String sort, String direction) {
-        List<String> conditions = new ArrayList<>();
-        List<Object> parameters = new ArrayList<>();
+        var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
-            conditions.add("feed_id = CAST(? AS feed_id_enum)");
-            parameters.add(feedId);
+            conditions.add(STATIC_TRIPS.FEED_ID.eq(feedEnum(feedId)));
         }
         var searchTerm = normalizedSearch(search);
         if (searchTerm != null) {
-            conditions.add("(trip_id || ' ' || route_id || ' ' || service_id) ILIKE ? ESCAPE '\\'");
-            addLike(parameters, searchTerm);
+            // Plain-SQL island: the rendered text must keep matching the trigram expression index.
+            conditions.add(DSL.condition(
+                    "(trip_id || ' ' || route_id || ' ' || service_id) ILIKE ? ESCAPE '\\'", likePattern(searchTerm)));
         }
         if (directionId != null) {
-            conditions.add("direction_id = ?");
-            parameters.add(directionId);
+            conditions.add(STATIC_TRIPS.DIRECTION_ID.eq(directionId.shortValue()));
         }
-
-        var select = """
-            SELECT feed_id::text, trip_id, route_id, service_id, direction_id
-            FROM static_trips
-            """;
-        var count = "SELECT count(*) FROM static_trips";
-        var order = sortColumn(TRIP_SORTS, sort, "trip_id") + " " + direction(direction) + ", trip_id ASC";
-        return page(
-                select,
-                count,
+        return jooqPage(
+                STATIC_TRIPS,
+                dsl.select(
+                                STATIC_TRIPS.FEED_ID.cast(String.class).as("feed_id"),
+                                STATIC_TRIPS.TRIP_ID,
+                                STATIC_TRIPS.ROUTE_ID,
+                                STATIC_TRIPS.SERVICE_ID,
+                                STATIC_TRIPS.DIRECTION_ID)
+                        .from(STATIC_TRIPS),
                 conditions,
-                parameters,
-                order,
+                sortColumn(TRIP_SORTS, sort, "trip_id"),
+                sortOrder(direction),
+                "trip_id",
+                true,
                 page,
                 size,
-                rs -> new TripDto(
-                        rs.getString("feed_id"),
-                        rs.getString("trip_id"),
-                        rs.getString("route_id"),
-                        rs.getString("service_id"),
-                        nullableInt(rs, "direction_id")),
-                true,
-                true);
+                r -> {
+                    Short dir = r.get("direction_id", Short.class);
+                    return new TripDto(
+                            r.get("feed_id", String.class),
+                            r.get("trip_id", String.class),
+                            r.get("route_id", String.class),
+                            r.get("service_id", String.class),
+                            dir == null ? null : dir.intValue());
+                });
     }
 
     public PageResponse<TripUpdateDto> liveTripUpdates(
@@ -1740,53 +1794,62 @@ public class GtfsQueryRepository {
 
     /// Live stop time updates of one trip, with static stop names resolved.
     private List<StopTimeUpdateDto> liveStopTimes(long tripUpdateId) {
-        var sql = """
-            SELECT s.trip_update_id, s.stop_sequence, s.stop_id,
-                   s.arrival_time,
-                   -- Each event's stored delay; a feed that publishes predictions only (PKP PLK,
-                   -- HSL) has none of its own, so the sink stored the implied one.
-                   COALESCE(s.effective_arrival_delay, s.arrival_delay) AS arrival_delay,
-                   s.scheduled_arrival_time,
-                   s.departure_time,
-                   COALESCE(s.effective_departure_delay, s.departure_delay) AS departure_delay,
-                   s.scheduled_departure_time,
-                   s.schedule_relationship::text AS schedule_relationship, s.assigned_stop_id,
-                   s.last_seen_at,
-                   st.stop_name, st.stop_lat, st.stop_lon
-            FROM rt_stop_time_updates_hot s
-            LEFT JOIN static_stops st
-                   ON st.feed_id = s.feed_id
-                  AND st.stop_id = COALESCE(s.stop_id, s.assigned_stop_id)
-            WHERE s.trip_update_id = ?
-            ORDER BY s.stop_sequence ASC
-            """;
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, tripUpdateId);
-            try (ResultSet rs = statement.executeQuery()) {
-                List<StopTimeUpdateDto> items = new ArrayList<>();
-                while (rs.next()) {
-                    items.add(new StopTimeUpdateDto(
-                            rs.getLong("trip_update_id"),
-                            rs.getInt("stop_sequence"),
-                            rs.getString("stop_id"),
-                            offsetDateTime(rs, "arrival_time"),
-                            nullableInt(rs, "arrival_delay"),
-                            offsetDateTime(rs, "scheduled_arrival_time"),
-                            offsetDateTime(rs, "departure_time"),
-                            nullableInt(rs, "departure_delay"),
-                            offsetDateTime(rs, "scheduled_departure_time"),
-                            rs.getString("schedule_relationship"),
-                            rs.getString("assigned_stop_id"),
-                            rs.getString("stop_name"),
-                            nullableDouble(rs, "stop_lat"),
-                            nullableDouble(rs, "stop_lon"),
-                            offsetDateTime(rs, "last_seen_at"),
+        // Each event's stored delay; a feed that publishes predictions only (PKP PLK, HSL) has
+        // none of its own, so the sink stored the implied one.
+        try {
+            return dsl.select(
+                            RT_STOP_TIME_UPDATES_HOT.TRIP_UPDATE_ID,
+                            RT_STOP_TIME_UPDATES_HOT.STOP_SEQUENCE,
+                            RT_STOP_TIME_UPDATES_HOT.STOP_ID,
+                            RT_STOP_TIME_UPDATES_HOT.ARRIVAL_TIME,
+                            DSL.coalesce(
+                                            RT_STOP_TIME_UPDATES_HOT.EFFECTIVE_ARRIVAL_DELAY,
+                                            RT_STOP_TIME_UPDATES_HOT.ARRIVAL_DELAY)
+                                    .as("arrival_delay"),
+                            RT_STOP_TIME_UPDATES_HOT.SCHEDULED_ARRIVAL_TIME,
+                            RT_STOP_TIME_UPDATES_HOT.DEPARTURE_TIME,
+                            DSL.coalesce(
+                                            RT_STOP_TIME_UPDATES_HOT.EFFECTIVE_DEPARTURE_DELAY,
+                                            RT_STOP_TIME_UPDATES_HOT.DEPARTURE_DELAY)
+                                    .as("departure_delay"),
+                            RT_STOP_TIME_UPDATES_HOT.SCHEDULED_DEPARTURE_TIME,
+                            RT_STOP_TIME_UPDATES_HOT
+                                    .SCHEDULE_RELATIONSHIP
+                                    .cast(String.class)
+                                    .as("schedule_relationship"),
+                            RT_STOP_TIME_UPDATES_HOT.ASSIGNED_STOP_ID,
+                            RT_STOP_TIME_UPDATES_HOT.LAST_SEEN_AT,
+                            STATIC_STOPS.STOP_NAME,
+                            STATIC_STOPS.STOP_LAT,
+                            STATIC_STOPS.STOP_LON)
+                    .from(RT_STOP_TIME_UPDATES_HOT)
+                    .leftJoin(STATIC_STOPS)
+                    .on(STATIC_STOPS
+                            .FEED_ID
+                            .eq(RT_STOP_TIME_UPDATES_HOT.FEED_ID)
+                            .and(STATIC_STOPS.STOP_ID.eq(DSL.coalesce(
+                                    RT_STOP_TIME_UPDATES_HOT.STOP_ID, RT_STOP_TIME_UPDATES_HOT.ASSIGNED_STOP_ID))))
+                    .where(RT_STOP_TIME_UPDATES_HOT.TRIP_UPDATE_ID.eq(tripUpdateId))
+                    .orderBy(RT_STOP_TIME_UPDATES_HOT.STOP_SEQUENCE.asc())
+                    .fetch()
+                    .map(r -> new StopTimeUpdateDto(
+                            r.get(RT_STOP_TIME_UPDATES_HOT.TRIP_UPDATE_ID),
+                            r.get(RT_STOP_TIME_UPDATES_HOT.STOP_SEQUENCE),
+                            r.get(RT_STOP_TIME_UPDATES_HOT.STOP_ID),
+                            utc(r, "arrival_time"),
+                            r.get("arrival_delay", Integer.class),
+                            utc(r, "scheduled_arrival_time"),
+                            utc(r, "departure_time"),
+                            r.get("departure_delay", Integer.class),
+                            utc(r, "scheduled_departure_time"),
+                            r.get("schedule_relationship", String.class),
+                            r.get(RT_STOP_TIME_UPDATES_HOT.ASSIGNED_STOP_ID),
+                            r.get(STATIC_STOPS.STOP_NAME),
+                            r.get(STATIC_STOPS.STOP_LAT),
+                            r.get(STATIC_STOPS.STOP_LON),
+                            utc(r, "last_seen_at"),
                             true));
-                }
-                return items;
-            }
-        } catch (SQLException e) {
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }
@@ -1800,54 +1863,59 @@ public class GtfsQueryRepository {
         if (context == null) {
             return List.of();
         }
-
-        var sql = """
-            SELECT st.stop_sequence, st.stop_id,
-                   st.arrival_time, st.arrival_time_overflow_days,
-                   st.departure_time, st.departure_time_overflow_days,
-                   s.stop_name, s.stop_lat, s.stop_lon
-            FROM static_stop_times st
-            LEFT JOIN static_stops s
-                   ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id
-            WHERE st.feed_id = CAST(? AS feed_id_enum) AND st.trip_id = ?
-            ORDER BY st.stop_sequence ASC
-            """;
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, context.feedId());
-            statement.setString(2, context.tripId());
-            try (ResultSet rs = statement.executeQuery()) {
-                List<StopTimeUpdateDto> items = new ArrayList<>();
-                while (rs.next()) {
-                    items.add(new StopTimeUpdateDto(
-                            tripUpdateId,
-                            rs.getInt("stop_sequence"),
-                            rs.getString("stop_id"),
-                            null,
-                            null,
-                            scheduledAt(
-                                    context.startDate(),
-                                    rs.getObject("arrival_time", LocalTime.class),
-                                    nullableShort(rs, "arrival_time_overflow_days"),
-                                    context.zone()),
-                            null,
-                            null,
-                            scheduledAt(
-                                    context.startDate(),
-                                    rs.getObject("departure_time", LocalTime.class),
-                                    nullableShort(rs, "departure_time_overflow_days"),
-                                    context.zone()),
-                            "SCHEDULED",
-                            null,
-                            rs.getString("stop_name"),
-                            nullableDouble(rs, "stop_lat"),
-                            nullableDouble(rs, "stop_lon"),
-                            null,
-                            false));
-                }
-                return items;
-            }
-        } catch (SQLException e) {
+        try {
+            return dsl.select(
+                            STATIC_STOP_TIMES.STOP_SEQUENCE,
+                            STATIC_STOP_TIMES.STOP_ID,
+                            STATIC_STOP_TIMES.ARRIVAL_TIME,
+                            STATIC_STOP_TIMES.ARRIVAL_TIME_OVERFLOW_DAYS,
+                            STATIC_STOP_TIMES.DEPARTURE_TIME,
+                            STATIC_STOP_TIMES.DEPARTURE_TIME_OVERFLOW_DAYS,
+                            STATIC_STOPS.STOP_NAME,
+                            STATIC_STOPS.STOP_LAT,
+                            STATIC_STOPS.STOP_LON)
+                    .from(STATIC_STOP_TIMES)
+                    .leftJoin(STATIC_STOPS)
+                    .on(STATIC_STOPS
+                            .FEED_ID
+                            .eq(STATIC_STOP_TIMES.FEED_ID)
+                            .and(STATIC_STOPS.STOP_ID.eq(STATIC_STOP_TIMES.STOP_ID)))
+                    .where(STATIC_STOP_TIMES
+                            .FEED_ID
+                            .eq(feedEnum(context.feedId()))
+                            .and(STATIC_STOP_TIMES.TRIP_ID.eq(context.tripId())))
+                    .orderBy(STATIC_STOP_TIMES.STOP_SEQUENCE.asc())
+                    .fetch()
+                    .map(r -> {
+                        Short arrOverflow = r.get(STATIC_STOP_TIMES.ARRIVAL_TIME_OVERFLOW_DAYS);
+                        Short depOverflow = r.get(STATIC_STOP_TIMES.DEPARTURE_TIME_OVERFLOW_DAYS);
+                        return new StopTimeUpdateDto(
+                                tripUpdateId,
+                                r.get(STATIC_STOP_TIMES.STOP_SEQUENCE),
+                                r.get(STATIC_STOP_TIMES.STOP_ID),
+                                null,
+                                null,
+                                scheduledAt(
+                                        context.startDate(),
+                                        r.get(STATIC_STOP_TIMES.ARRIVAL_TIME),
+                                        arrOverflow == null ? null : arrOverflow.intValue(),
+                                        context.zone()),
+                                null,
+                                null,
+                                scheduledAt(
+                                        context.startDate(),
+                                        r.get(STATIC_STOP_TIMES.DEPARTURE_TIME),
+                                        depOverflow == null ? null : depOverflow.intValue(),
+                                        context.zone()),
+                                "SCHEDULED",
+                                null,
+                                r.get(STATIC_STOPS.STOP_NAME),
+                                r.get(STATIC_STOPS.STOP_LAT),
+                                r.get(STATIC_STOPS.STOP_LON),
+                                null,
+                                false);
+                    });
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }
@@ -1855,39 +1923,48 @@ public class GtfsQueryRepository {
     /// Resolves the trip's feed, static trip id, service date and agency time zone. Returns
     /// {@code null} when the trip has no matching static trip, in which case only live rows remain.
     private TripContext tripContext(long tripUpdateId) {
-        var sql = """
-            SELECT h.feed_id::text AS feed_id, m.trip_id, m.start_date,
-                   COALESCE(
-                       (SELECT a.agency_timezone FROM static_agency a
-                         WHERE a.feed_id = h.feed_id
-                           AND a.agency_id = COALESCE(r.agency_id, '')),
-                       (SELECT a.agency_timezone FROM static_agency a
-                         WHERE a.feed_id = h.feed_id LIMIT 1),
-                       'UTC') AS time_zone
-            FROM rt_trip_updates_hot h
-            LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-            LEFT JOIN static_routes r
-                   ON r.feed_id = h.feed_id AND r.route_id = m.route_id
-            WHERE h.trip_update_id = ?
-            """;
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, tripUpdateId);
-            try (ResultSet rs = statement.executeQuery()) {
-                if (!rs.next()) {
-                    return null;
-                }
-                var tripId = rs.getString("trip_id");
-                if (tripId == null || tripId.isBlank()) {
-                    return null;
-                }
-                return new TripContext(
-                        rs.getString("feed_id"),
-                        tripId,
-                        rs.getObject("start_date", LocalDate.class),
-                        zoneOf(rs.getString("time_zone")));
+        // The agency time zone resolves through the trip's route agency, then any agency of the
+        // feed, then UTC - the same fallback chain the schedule conversion relies on.
+        var routeAgencyTz = DSL.field(dsl.select(STATIC_AGENCY.AGENCY_TIMEZONE)
+                .from(STATIC_AGENCY)
+                .where(STATIC_AGENCY
+                        .FEED_ID
+                        .eq(RT_TRIP_UPDATES_HOT.FEED_ID)
+                        .and(STATIC_AGENCY.AGENCY_ID.eq(DSL.coalesce(STATIC_ROUTES.AGENCY_ID, "")))));
+        var anyAgencyTz = DSL.field(dsl.select(STATIC_AGENCY.AGENCY_TIMEZONE)
+                .from(STATIC_AGENCY)
+                .where(STATIC_AGENCY.FEED_ID.eq(RT_TRIP_UPDATES_HOT.FEED_ID))
+                .limit(1));
+        try {
+            var row = dsl.select(
+                            RT_TRIP_UPDATES_HOT.FEED_ID.cast(String.class).as("feed_id"),
+                            RT_TRIP_UPDATES_META.TRIP_ID,
+                            RT_TRIP_UPDATES_META.START_DATE,
+                            DSL.coalesce(routeAgencyTz, anyAgencyTz, DSL.val("UTC"))
+                                    .as("time_zone"))
+                    .from(RT_TRIP_UPDATES_HOT)
+                    .leftJoin(RT_TRIP_UPDATES_META)
+                    .on(RT_TRIP_UPDATES_META.ID.eq(RT_TRIP_UPDATES_HOT.TRIP_UPDATE_ID))
+                    .leftJoin(STATIC_ROUTES)
+                    .on(STATIC_ROUTES
+                            .FEED_ID
+                            .eq(RT_TRIP_UPDATES_HOT.FEED_ID)
+                            .and(STATIC_ROUTES.ROUTE_ID.eq(RT_TRIP_UPDATES_META.ROUTE_ID)))
+                    .where(RT_TRIP_UPDATES_HOT.TRIP_UPDATE_ID.eq(tripUpdateId))
+                    .fetchOne();
+            if (row == null) {
+                return null;
             }
-        } catch (SQLException e) {
+            var tripId = row.get(RT_TRIP_UPDATES_META.TRIP_ID);
+            if (tripId == null || tripId.isBlank()) {
+                return null;
+            }
+            return new TripContext(
+                    row.get("feed_id", String.class),
+                    tripId,
+                    row.get(RT_TRIP_UPDATES_META.START_DATE),
+                    zoneOf(row.get("time_zone", String.class)));
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }
@@ -1911,8 +1988,7 @@ public class GtfsQueryRepository {
 
     /// Parses the retained validation samples of the latest run from the jsonb column the feed
     /// query aggregates; realtime rows and runs without validation read as an empty list.
-    private static List<ValidationSampleDto> validationSamples(ResultSet rs) throws SQLException {
-        var json = rs.getString("validation_samples");
+    private static List<ValidationSampleDto> validationSamples(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }
@@ -1929,115 +2005,20 @@ public class GtfsQueryRepository {
             }
             return samples;
         } catch (JacksonException e) {
-            throw new SQLException("could not parse validation samples", e);
+            throw new IllegalStateException("could not parse validation samples", e);
         }
     }
 
-    private static Integer nullableShort(ResultSet rs, String column) throws SQLException {
-        var value = rs.getShort(column);
-        return rs.wasNull() ? null : (int) value;
+    /// The text of a jsonb column as the driver returns it (a PGobject), or null.
+    private static String jsonText(Record r, String column) {
+        var value = r.get(column, Object.class);
+        if (value instanceof org.postgresql.util.PGobject pg) {
+            return pg.getValue();
+        }
+        return value == null ? null : value.toString();
     }
 
     private record TripContext(String feedId, String tripId, LocalDate startDate, ZoneId zone) {}
-
-    private <T> PageResponse<T> page(
-            String select,
-            String count,
-            List<String> conditions,
-            List<Object> parameters,
-            String order,
-            int page,
-            int size,
-            RowMapper<T> mapper) {
-        return page(select, count, conditions, parameters, order, page, size, mapper, true);
-    }
-
-    private <T> PageResponse<T> page(
-            String select,
-            String count,
-            List<String> conditions,
-            List<Object> parameters,
-            String order,
-            int page,
-            int size,
-            RowMapper<T> mapper,
-            boolean includeTotal) {
-        return page(select, count, conditions, parameters, order, page, size, mapper, includeTotal, false);
-    }
-
-    /// Pages whose filter runs before the sort. The OFFSET 0 inside the wrapper bars the planner
-    /// from flattening it, so a trigram-indexed filter is answered from the index and only the
-    /// matches are sorted, instead of the planner walking the sort index and testing every row
-    /// against the filter to fill the page in order.
-    private <T> PageResponse<T> page(
-            String select,
-            String count,
-            List<String> conditions,
-            List<Object> parameters,
-            String order,
-            int page,
-            int size,
-            RowMapper<T> mapper,
-            boolean includeTotal,
-            boolean filterFirst) {
-        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
-        if (filterFirst) {
-            return page(
-                    "SELECT * FROM (" + select + where + " OFFSET 0) _filtered",
-                    count + where,
-                    parameters,
-                    order,
-                    page,
-                    size,
-                    mapper,
-                    includeTotal);
-        }
-        return page(select + where, count + where, parameters, order, page, size, mapper, includeTotal);
-    }
-
-    private <T> PageResponse<T> page(
-            String select,
-            String count,
-            List<Object> parameters,
-            String order,
-            int page,
-            int size,
-            RowMapper<T> mapper,
-            boolean includeTotal) {
-        var pageIndex = Math.clamp(page, 0, MAX_PAGE);
-        var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
-
-        try (Connection connection = dataSource.getConnection()) {
-            long total = -1;
-            if (includeTotal) {
-                try (PreparedStatement statement = connection.prepareStatement(count)) {
-                    bind(statement, parameters);
-                    try (ResultSet rs = statement.executeQuery()) {
-                        rs.next();
-                        total = rs.getLong(1);
-                    }
-                }
-            }
-
-            List<T> items = new ArrayList<>();
-            var sql = select + " ORDER BY " + order + " LIMIT ? OFFSET ?";
-            try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                bind(statement, parameters);
-                statement.setInt(parameters.size() + 1, pageSize);
-                statement.setLong(parameters.size() + 2, (long) pageIndex * pageSize);
-                try (ResultSet rs = statement.executeQuery()) {
-                    while (rs.next()) {
-                        items.add(mapper.map(rs));
-                    }
-                }
-            }
-
-            var totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
-            return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
-        } catch (SQLException e) {
-            throw new IllegalStateException("Failed to query GTFS data", e);
-        }
-    }
 
     private static void bind(PreparedStatement statement, List<Object> parameters) throws SQLException {
         for (var i = 0; i < parameters.size(); i++) {
@@ -2074,6 +2055,75 @@ public class GtfsQueryRepository {
         return "desc".equalsIgnoreCase(requested) ? "DESC" : "ASC";
     }
 
+    /// The jOOQ sort order for a request direction.
+    private static SortOrder sortOrder(String requested) {
+        return "desc".equalsIgnoreCase(requested) ? SortOrder.DESC : SortOrder.ASC;
+    }
+
+    /// The generated feed enum for a request feed id. Unknown literals keep the old
+    /// CAST(? AS feed_id_enum) failure mode - a server error, not an empty page - because
+    /// lookupLiteral returns null and .eq(null) would silently render IS NULL.
+    private static FeedIdEnum feedEnum(String feedId) {
+        var feed = FeedIdEnum.lookupLiteral(feedId);
+        if (feed == null) {
+            throw new IllegalStateException(
+                    "Failed to query GTFS data", new IllegalArgumentException("unknown feed id: " + feedId));
+        }
+        return feed;
+    }
+
+    /// Pages a jOOQ DSL list query over {@code table}: clamps page/size, applies the conditions,
+    /// sorts by the requested column with the tiebreak column, and runs the count. Sort columns
+    /// resolve by name, so callers keep using the existing sort-key maps. With
+    /// {@code filterFirst} the filtered select is wrapped in a derived table with OFFSET 0,
+    /// which bars the planner from flattening it so a trigram-indexed filter is answered from
+    /// the index and only the matches are sorted; without it the planner may walk the sort
+    /// index and stop after the page.
+    private <T> PageResponse<T> jooqPage(
+            Table<?> table,
+            SelectWhereStep<?> pageBase,
+            List<Condition> conditions,
+            String orderColumn,
+            SortOrder sortOrder,
+            String tiebreakColumn,
+            boolean filterFirst,
+            int page,
+            int size,
+            Function<Record, T> mapper) {
+        var pageIndex = Math.clamp(page, 0, MAX_PAGE);
+        var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
+        try {
+            List<T> items;
+            if (filterFirst) {
+                var filtered = pageBase.where(conditions).offset(0).asTable("_filtered");
+                items = dsl.selectFrom(filtered)
+                        .orderBy(
+                                DSL.field(DSL.name("_filtered", orderColumn)).sort(sortOrder),
+                                DSL.field(DSL.name("_filtered", tiebreakColumn)).asc())
+                        .limit(pageSize)
+                        .offset((long) pageIndex * pageSize)
+                        .fetch()
+                        .map(mapper::apply);
+            } else {
+                // Unqualified sort columns resolve against the single scanned table; unlike
+                // Table.field they also work for plain-SQL tables, which know no fields.
+                items = pageBase.where(conditions)
+                        .orderBy(
+                                DSL.field(DSL.name(orderColumn)).sort(sortOrder),
+                                DSL.field(DSL.name(tiebreakColumn)).asc())
+                        .limit(pageSize)
+                        .offset((long) pageIndex * pageSize)
+                        .fetch()
+                        .map(mapper::apply);
+            }
+            Long total = dsl.selectCount().from(table).where(conditions).fetchOne(0, Long.class);
+            var totalPages = (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1);
+            return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
+        } catch (DataAccessException e) {
+            throw new IllegalStateException("Failed to query GTFS data", e);
+        }
+    }
+
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
@@ -2082,31 +2132,36 @@ public class GtfsQueryRepository {
         return rs.getObject(column, OffsetDateTime.class);
     }
 
-    private static Double nullableDouble(ResultSet rs, String column) throws SQLException {
-        var value = rs.getDouble(column);
-        return rs.wasNull() ? null : value;
-    }
-
     private static Integer nullableInt(ResultSet rs, String column) throws SQLException {
         var value = rs.getInt(column);
         return rs.wasNull() ? null : value;
     }
 
     /// An aggregated text array as a list; absent stays empty rather than null.
-    private static List<String> stringList(ResultSet rs, String column) throws SQLException {
-        var array = rs.getArray(column);
-        if (array == null) {
-            return List.of();
+    /// The string array of a text[] column; null reads as an empty list. jOOQ may already have
+    /// converted the driver's array, so every representation is accepted.
+    private static List<String> stringList(Record r, String column) {
+        var value = r.get(column, Object.class);
+        if (value instanceof String[] strings) {
+            return List.of(strings);
         }
-        try {
-            return List.of((String[]) array.getArray());
-        } finally {
-            array.free();
+        if (value instanceof Object[] objects) {
+            return Arrays.stream(objects).map(String::valueOf).toList();
         }
+        if (value instanceof java.sql.Array array) {
+            try {
+                return List.of((String[]) array.getArray());
+            } catch (SQLException e) {
+                throw new IllegalStateException("could not read array column " + column, e);
+            }
+        }
+        return List.of();
     }
 
-    @FunctionalInterface
-    private interface RowMapper<T> {
-        T map(ResultSet rs) throws SQLException;
+    /// A timestamptz column normalized to UTC, matching what the JDBC driver's
+    /// getObject(OffsetDateTime.class) returned before the DSL conversion.
+    private static OffsetDateTime utc(Record r, String column) {
+        var value = r.get(column, OffsetDateTime.class);
+        return value == null ? null : value.withOffsetSameInstant(ZoneOffset.UTC);
     }
 }
