@@ -731,25 +731,35 @@ public class GtfsQueryRepository implements QueryBackend {
         // filters apply before the fold, so a name only a platform carries still finds its
         // station; DISTINCT ON then keeps the station's own row when several clusters fold into
         // it, so the name and position shown are the station's. The where is embedded here because
-        // the page helper would append it after the fold, and the count repeats the folded query.
+        // the page helper would append it after the fold. The joins live inside the aggregate, on
+        // base-table columns, so the planner works from real statistics: joining the aggregate's
+        // output instead (with canonical_feed cast to text) left it estimating 32M join rows
+        // against 1.1M actual, spilling the hash joins and the dedup sort to disk - at full data
+        // scale that pushed the query past the datasource's 15 s statement_timeout. The count
+        // takes count(DISTINCT display_uid) over the filtered aggregate, which skips the dedup
+        // sort and returns the same number.
+        var inner = """
+            SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
+                   c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
+                   c.feed_count, count(a.stop_id) AS member_count,
+                   COALESCE(pa.stop_uid, c.stop_uid) AS display_uid
+            FROM stop_clusters c
+            LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
+            LEFT JOIN static_stops s ON s.feed_id = c.canonical_feed AND s.stop_id = c.canonical_stop_id
+            LEFT JOIN static_stop_aliases pa ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
+            GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count, pa.stop_uid
+            """;
         var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
         var folded = """
-            SELECT DISTINCT ON (d.display_uid)
-                   d.display_uid AS stop_uid, d.stop_name, d.stop_lat, d.stop_lon,
-                   d.canonical_feed, d.canonical_stop_id, d.feed_count, d.member_count
-            FROM (
-                SELECT c.*, COALESCE(pa.stop_uid, c.stop_uid) AS display_uid
-                FROM (%1$s) c
-                LEFT JOIN static_stops s
-                       ON s.feed_id = c.canonical_feed::feed_id_enum AND s.stop_id = c.canonical_stop_id
-                LEFT JOIN static_stop_aliases pa
-                       ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
-                %2$s
-            ) d
-            ORDER BY d.display_uid, (d.stop_uid = d.display_uid) DESC, d.stop_uid
-            """.formatted(aggregate, where);
+            SELECT DISTINCT ON (c.display_uid)
+                   c.display_uid AS stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
+                   c.canonical_feed, c.canonical_stop_id, c.feed_count, c.member_count
+            FROM (%1$s) c
+            %2$s
+            ORDER BY c.display_uid, (c.stop_uid = c.display_uid) DESC, c.stop_uid
+            """.formatted(inner, where);
         var select = "SELECT * FROM (" + folded + ") c";
-        var count = "SELECT count(*) FROM (" + folded + ") c";
+        var count = "SELECT count(DISTINCT c.display_uid) FROM (" + inner + ") c" + where;
         return page(select, count, parameters, order, page, size, mapper);
     }
 
