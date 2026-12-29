@@ -178,6 +178,47 @@ public class TripUpdateRepository {
             updated_at = NOW()
         """;
 
+    /// Upserts the route resolution of the trips this batch touched: the effective route id, route
+    /// type and agency name each hot row would otherwise resolve at read time through
+    /// COALESCE(t.route_id, m.route_id) and COALESCE(r.agency_id, ''), expressions no index can
+    /// serve. The api-app filters the live trip list on these plain columns instead (see the
+    /// rt_trip_route_resolution migration for the full reasoning).
+    ///
+    /// Kept identical to the expressions the api-app used to apply at read time, so moving the
+    /// derivation to write time cannot change which trips a filter matches. There is no delete
+    /// pair: every hot row resolves to exactly one row, the primary-key conflict refreshes it, and
+    /// deleting the hot parent during retention removes it through the foreign-key cascade.
+    private static final String UPSERT_ROUTE_RESOLUTION_SQL = """
+        INSERT INTO rt_trip_route_resolution (
+            trip_update_id,
+            feed_id,
+            effective_route_id,
+            route_type,
+            agency_name,
+            resolved_at
+        )
+        SELECT h.trip_update_id,
+               h.feed_id,
+               COALESCE(t.route_id, m.route_id),
+               r.route_type,
+               a.agency_name,
+               NOW()
+        FROM rt_trip_updates_hot h
+        JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
+        LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
+        LEFT JOIN static_routes r
+               ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
+        LEFT JOIN static_agency a
+               ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
+        WHERE h.trip_update_id = ANY(?::bigint[])
+        ON CONFLICT (trip_update_id) DO UPDATE SET
+            feed_id = EXCLUDED.feed_id,
+            effective_route_id = EXCLUDED.effective_route_id,
+            route_type = EXCLUDED.route_type,
+            agency_name = EXCLUDED.agency_name,
+            resolved_at = NOW()
+        """;
+
     /// When a stop's event happens, for the hot stop rows aliased {@code s}: the time the sink
     /// stored (the published one, else the static plan shifted by the delay), then the feed's own
     /// scheduled columns. {@code NULL} means the row says nothing about time.
@@ -544,8 +585,8 @@ public class TripUpdateRepository {
         }
     }
 
-    /// Rebuilds the derived rows ({@code rt_trip_live_key}, {@code rt_trip_latest_stop} and
-    /// {@code rt_trip_terminal_stop}) for the trips this batch touched.
+    /// Rebuilds the derived rows ({@code rt_trip_live_key}, {@code rt_trip_route_resolution},
+    /// {@code rt_trip_latest_stop} and {@code rt_trip_terminal_stop}) for the trips this batch touched.
     ///
     /// These statements run on the batch's own connection, so the rebuild stays in whatever
     /// transaction the caller opened and never checks out a second connection. The trips are
@@ -567,6 +608,7 @@ public class TripUpdateRepository {
 
         var ids = tripUpdateIds.toArray(Long[]::new);
         rebuildLiveKeys(connection, ids, timeout);
+        rebuildRouteResolution(connection, ids, timeout);
         rebuildLatestStops(connection, ids, timeout);
         rebuildTerminalStops(connection, ids, timeout);
     }
@@ -661,6 +703,20 @@ public class TripUpdateRepository {
         }
     }
 
+    /// Upserts the route resolution after the hot parents and descriptors have been written, so
+    /// the joins the derivation reads see this batch's own rows.
+    private void rebuildRouteResolution(Connection connection, Long[] tripUpdateIds, WriteTimeout timeout)
+            throws SQLException {
+        var array = connection.createArrayOf("bigint", tripUpdateIds);
+        try (PreparedStatement insert = connection.prepareStatement(UPSERT_ROUTE_RESOLUTION_SQL)) {
+            insert.setArray(1, array);
+            timeout.beforeExecute(insert);
+            insert.executeUpdate();
+        } finally {
+            array.free();
+        }
+    }
+
     /// Deletes and re-inserts the derived rows for the given trip update ids on one connection.
     private void rebuildLatestStops(Connection connection, Long[] tripUpdateIds, WriteTimeout timeout)
             throws SQLException {
@@ -741,6 +797,33 @@ public class TripUpdateRepository {
     public int deleteTerminalStopsByFeed(String feedId) {
         var sql = """
             DELETE FROM rt_trip_terminal_stop
+            WHERE feed_id = ?
+            """;
+
+        try (Connection connection = dataSource.getConnection();
+                var preparedStatement = connection.prepareStatement(sql)) {
+            preparedStatement.setObject(1, feedId, Types.OTHER);
+            return preparedStatement.executeUpdate();
+        } catch (SQLException e) {
+            throw new PersistenceException(SqlLogSanitizer.sanitize(e));
+        }
+    }
+
+    /// Drops the derived route-resolution rows of one feed, for when its static schedule has been
+    /// replaced.
+    ///
+    /// Each row resolves the trip's effective route, route type and agency against the revision
+    /// current at the time. A new revision can move a trip to another route or agency, so the rows
+    /// are dropped and rebuilt by the next update of each trip - for a live trip, its next feed
+    /// poll - the same reasoning as {@link #deleteLatestStopsByFeed(String)}. Until then the trip
+    /// is absent from agency, route and route-type filtered lists rather than listed under a
+    /// resolution the new revision no longer holds.
+    ///
+    /// @param feedId the feed whose static revision was just rewritten
+    /// @return how many rows were dropped
+    public int deleteRouteResolutionByFeed(String feedId) {
+        var sql = """
+            DELETE FROM rt_trip_route_resolution
             WHERE feed_id = ?
             """;
 
