@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
+import org.example.gtfsynq.api.backend.Backend;
+import org.example.gtfsynq.api.backend.BackendRouter;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.junit.jupiter.api.Test;
 

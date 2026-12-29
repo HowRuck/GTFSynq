@@ -9,8 +9,12 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.example.gtfsynq.api.backend.BackendContext;
+import org.example.gtfsynq.api.backend.BackendRouter;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
+import org.example.gtfsynq.api.observability.ShadowReadMetrics;
+import org.example.gtfsynq.api.repository.ClickHouseQueryRepository;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersRequest;
@@ -21,9 +25,10 @@ import org.junit.jupiter.api.Test;
 class GtfsQueryGrpcServiceTest {
 
     private final CountingRepository repository = new CountingRepository();
+    private final BackendRouter router = newRouter(repository, new EmptyClickHouse());
     private final MarkerSnapshot markers =
-            new MarkerSnapshot(repository, new SimpleMeterRegistry(), Duration.ofSeconds(10));
-    private final GtfsQueryGrpcService service = new GtfsQueryGrpcService(repository, markers);
+            new MarkerSnapshot(router, new SimpleMeterRegistry(), Duration.ofSeconds(10));
+    private final GtfsQueryGrpcService service = new GtfsQueryGrpcService(router, markers);
 
     @Test
     void servesTheMarkerSnapshotFromTheCache() {
@@ -112,6 +117,34 @@ class GtfsQueryGrpcServiceTest {
             public void onCompleted() {}
         });
         return replies.getFirst();
+    }
+
+    /// Builds the router the gRPC classes now require: the given Postgres fake plus an empty
+    /// ClickHouse fake, with no request context so the configured default backend wins and
+    /// shadow reads stay off.
+    static BackendRouter newRouter(GtfsQueryRepository postgres, ClickHouseQueryRepository clickHouse) {
+        return new BackendRouter(
+                postgres,
+                clickHouse,
+                new BackendContext("postgres"),
+                new ShadowReadMetrics(new SimpleMeterRegistry()),
+                "postgres",
+                false,
+                true);
+    }
+
+    /// The ClickHouse side of the A/B router in tests: the per-backend marker refresh calls it
+    /// on every scheduled run, so it answers an empty marker list without a database.
+    static final class EmptyClickHouse extends ClickHouseQueryRepository {
+
+        EmptyClickHouse() {
+            super(null, Duration.ofMinutes(5));
+        }
+
+        @Override
+        public List<TripMarkerDto> liveTripMarkers() {
+            return List.of();
+        }
     }
 
     /// Counts queries; only the marker query is exercised by this test.
