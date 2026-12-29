@@ -10,7 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.example.gtfsynq.store.service.StopClusterer;
 
 /// Reads the cross-feed stop-match candidates from {@code static_stops} and replaces the merge
-/// tables ({@code stop_clusters}, {@code static_stop_aliases}, {@code stop_merge_state}) in one
+/// tables ({@code stop_clusters}, {@code static_stop_aliases}, {@code stop_merge_state}) plus
+/// the derived read models ({@code stop_stations}, {@code stop_station_feeds}) in one
 /// transaction, so readers never see a half-merged state.
 ///
 /// A stop pair is a match candidate when the two stops belong to different feeds, are within the
@@ -109,12 +110,14 @@ public class StaticStopMergeRepository {
             FROM scored
         ),
         counts AS (
-            SELECT cluster_key, count(DISTINCT feed_id) AS feed_count
+            SELECT cluster_key,
+                   count(DISTINCT feed_id) AS feed_count,
+                   count(*) AS member_count
             FROM scored
             GROUP BY cluster_key
         )
-        INSERT INTO stop_clusters (stop_uid, stop_name, stop_lat, stop_lon, canonical_feed, canonical_stop_id, feed_count, computed_at)
-        SELECT b.cluster_key, b.stop_name, b.stop_lat, b.stop_lon, b.feed_id, b.stop_id, c.feed_count, now()
+        INSERT INTO stop_clusters (stop_uid, stop_name, stop_lat, stop_lon, canonical_feed, canonical_stop_id, feed_count, member_count, computed_at)
+        SELECT b.cluster_key, b.stop_name, b.stop_lat, b.stop_lon, b.feed_id, b.stop_id, c.feed_count, c.member_count, now()
         FROM best b
         JOIN counts c ON c.cluster_key = b.cluster_key
         WHERE b.rn = 1
@@ -122,9 +125,9 @@ public class StaticStopMergeRepository {
 
     /// Every stop that matched nothing is its own cluster, so the aliases below always resolve.
     private static final String SINGLETON_CLUSTERS_INSERT_SQL = """
-        INSERT INTO stop_clusters (stop_uid, stop_name, stop_lat, stop_lon, canonical_feed, canonical_stop_id, feed_count, computed_at)
+        INSERT INTO stop_clusters (stop_uid, stop_name, stop_lat, stop_lon, canonical_feed, canonical_stop_id, feed_count, member_count, computed_at)
         SELECT s.feed_id::text || chr(31) || s.stop_id, s.stop_name, s.stop_lat, s.stop_lon,
-               s.feed_id, s.stop_id, 1, now()
+               s.feed_id, s.stop_id, 1, 1, now()
         FROM static_stops s
         WHERE NOT EXISTS (
             SELECT 1 FROM stop_merge_members m
@@ -141,6 +144,55 @@ public class StaticStopMergeRepository {
         FROM static_stops s
         LEFT JOIN stop_merge_members m ON m.feed_id::feed_id_enum = s.feed_id AND m.stop_id = s.stop_id
         LEFT JOIN stop_clusters c ON c.stop_uid = coalesce(m.cluster_key, s.feed_id::text || chr(31) || s.stop_id)
+        """;
+
+    /// Read models for the api-app cluster views, maintained in this same transaction so
+    /// readers never see a half-merged state (see V20261229_01__stop_read_models.sql).
+    private static final String DELETE_STATION_FEEDS_SQL = "DELETE FROM stop_station_feeds";
+
+    private static final String DELETE_STATIONS_SQL = "DELETE FROM stop_stations";
+
+    /// One row per station-level fold target: each cluster folds into its canonical stop's
+    /// parent station cluster, and DISTINCT ON keeps the station's own row when several
+    /// clusters fold into it, so the name and position shown are the station's.
+    private static final String STATIONS_INSERT_SQL = """
+        INSERT INTO stop_stations (
+            stop_uid, stop_name, stop_lat, stop_lon,
+            canonical_feed, canonical_stop_id, feed_count, member_count, computed_at
+        )
+        SELECT DISTINCT ON (d.display_uid)
+               d.display_uid,
+               d.stop_name, d.stop_lat, d.stop_lon,
+               d.canonical_feed, d.canonical_stop_id, d.feed_count, d.member_count,
+               now()
+        FROM (
+            SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
+                   c.canonical_feed, c.canonical_stop_id, c.feed_count, c.member_count,
+                   COALESCE(pa.stop_uid, c.stop_uid) AS display_uid
+            FROM stop_clusters c
+            LEFT JOIN static_stops s
+                   ON s.feed_id = c.canonical_feed AND s.stop_id = c.canonical_stop_id
+            LEFT JOIN static_stop_aliases pa
+                   ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
+        ) d
+        ORDER BY d.display_uid, (d.stop_uid = d.display_uid) DESC, d.stop_uid
+        """;
+
+    /// Station -> feeds of its member clusters, preserving the pre-fold feed-filter
+    /// semantics ("a station whose member clusters include this feed").
+    private static final String STATION_FEEDS_INSERT_SQL = """
+        INSERT INTO stop_station_feeds (stop_uid, feed_id)
+        SELECT DISTINCT d.display_uid, a.feed_id
+        FROM (
+            SELECT c.stop_uid,
+                   COALESCE(pa.stop_uid, c.stop_uid) AS display_uid
+            FROM stop_clusters c
+            LEFT JOIN static_stops s
+                   ON s.feed_id = c.canonical_feed AND s.stop_id = c.canonical_stop_id
+            LEFT JOIN static_stop_aliases pa
+                   ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
+        ) d
+        JOIN static_stop_aliases a ON a.stop_uid = d.stop_uid
         """;
 
     private static final String STATE_UPSERT_SQL = """
@@ -232,6 +284,10 @@ public class StaticStopMergeRepository {
                     statement.execute(CLUSTERS_INSERT_SQL);
                     statement.execute(SINGLETON_CLUSTERS_INSERT_SQL);
                     aliases = statement.executeUpdate(ALIASES_INSERT_SQL);
+                    statement.execute(DELETE_STATION_FEEDS_SQL);
+                    statement.execute(DELETE_STATIONS_SQL);
+                    statement.execute(STATIONS_INSERT_SQL);
+                    statement.execute(STATION_FEEDS_INSERT_SQL);
                     clusters = countRows(statement, "stop_clusters");
                 }
                 try (var statement = connection.prepareStatement(STATE_UPSERT_SQL)) {

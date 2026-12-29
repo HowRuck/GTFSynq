@@ -75,11 +75,11 @@ public class GtfsQueryRepository {
             Map.of("stopId", "stop_id", "stopName", "stop_name", "locationType", "location_type");
 
     private static final Map<String, String> STOP_CLUSTER_SORTS = Map.of(
-            "stopName", "c.stop_name",
-            "canonicalFeed", "c.canonical_feed",
-            "canonicalStopId", "c.canonical_stop_id",
-            "feedCount", "c.feed_count",
-            "memberCount", "c.member_count");
+            "stopName", "stop_name",
+            "canonicalFeed", "canonical_feed",
+            "canonicalStopId", "canonical_stop_id",
+            "feedCount", "feed_count",
+            "memberCount", "member_count");
 
     private static final Map<String, String> TRIP_SORTS =
             Map.of("tripId", "trip_id", "routeId", "route_id", "serviceId", "service_id");
@@ -657,11 +657,13 @@ public class GtfsQueryRepository {
                 true);
     }
 
-    /// The merged view of stops across feeds: one row per {@code stop_clusters} cluster with its
-    /// canonical member and its member count from {@code static_stop_aliases}. A feed filter
-    /// keeps only clusters that contain a stop of that feed; the size bounds keep clusters by
-    /// their member count and feed count. At station level each cluster folds into its canonical
-    /// stop's parent station cluster, so a picker lists one entry per station, not per platform.
+    /// The merged view of stops across feeds, answered from the read models the store-app
+    /// maintains in the merge transaction (V20261229_01__stop_read_models.sql): one row per
+    /// {@code stop_clusters} cluster with its member count, or - at station level - one row per
+    /// station in {@code stop_stations}, where each cluster has folded into its canonical
+    /// stop's parent station cluster. Both views are single-table scans. A feed filter keeps
+    /// rows whose member clusters include a stop of that feed; the size bounds apply to the
+    /// displayed row's member and feed counts.
     public PageResponse<StopClusterDto> stopClusters(
             String feedId,
             String search,
@@ -673,12 +675,20 @@ public class GtfsQueryRepository {
             int size,
             String sort,
             String direction) {
+        // The merge service maintains both read models in the merge transaction, so each view
+        // is a plain single-table scan - no query-time join, aggregate or fold.
+        var table = stationLevel ? "stop_stations" : "stop_clusters";
         List<String> conditions = new ArrayList<>();
         List<Object> parameters = new ArrayList<>();
         if (hasText(feedId)) {
+            // Clusters map to their member feeds through the aliases; stations through the
+            // junction the merge service maintains, which keeps the pre-fold semantics.
             conditions.add(
-                    "EXISTS (SELECT 1 FROM static_stop_aliases f WHERE f.stop_uid = c.stop_uid AND f.feed_id = CAST(?"
-                            + " AS feed_id_enum))");
+                    stationLevel
+                            ? "EXISTS (SELECT 1 FROM stop_station_feeds f WHERE f.stop_uid = c.stop_uid AND f.feed_id"
+                                    + " = CAST(? AS feed_id_enum))"
+                            : "EXISTS (SELECT 1 FROM static_stop_aliases f WHERE f.stop_uid = c.stop_uid AND f.feed_id"
+                                    + " = CAST(? AS feed_id_enum))");
             parameters.add(feedId);
         }
         var searchTerm = normalizedSearch(search);
@@ -700,18 +710,14 @@ public class GtfsQueryRepository {
             parameters.add(minFeedCount);
         }
 
-        // The aggregate lives in a subquery because the page helper appends WHERE after the
-        // select; the count repeats it so the member-count conditions apply to both.
-        var aggregate = """
+        var select = """
             SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
                    c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
-                   c.feed_count, count(a.stop_id) AS member_count
-            FROM stop_clusters c
-            LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
-            GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count
-            """;
-        var order =
-                sortColumn(STOP_CLUSTER_SORTS, sort, "c.stop_name") + " " + direction(direction) + ", c.stop_uid ASC";
+                   c.feed_count, c.member_count
+            FROM %s c
+            """.formatted(table);
+        var count = "SELECT count(*) FROM " + table + " c";
+        var order = sortColumn(STOP_CLUSTER_SORTS, sort, "stop_name") + " " + direction(direction) + ", stop_uid ASC";
         RowMapper<StopClusterDto> mapper = rs -> new StopClusterDto(
                 rs.getString("stop_uid"),
                 rs.getString("stop_name"),
@@ -721,45 +727,10 @@ public class GtfsQueryRepository {
                 rs.getString("canonical_stop_id"),
                 rs.getInt("feed_count"),
                 rs.getLong("member_count"));
-        if (!stationLevel) {
-            var select = "SELECT * FROM (" + aggregate + ") c";
-            var count = "SELECT count(*) FROM (" + aggregate + ") c";
-            return page(select, count, conditions, parameters, order, page, size, mapper);
-        }
-        // Station level: fold each cluster into its canonical stop's parent station cluster. The
-        // filters apply before the fold, so a name only a platform carries still finds its
-        // station; DISTINCT ON then keeps the station's own row when several clusters fold into
-        // it, so the name and position shown are the station's. The where is embedded here because
-        // the page helper would append it after the fold. The joins live inside the aggregate, on
-        // base-table columns, so the planner works from real statistics: joining the aggregate's
-        // output instead (with canonical_feed cast to text) left it estimating 32M join rows
-        // against 1.1M actual, spilling the hash joins and the dedup sort to disk - at full data
-        // scale that pushed the query past the datasource's 15 s statement_timeout. The count
-        // takes count(DISTINCT display_uid) over the filtered aggregate, which skips the dedup
-        // sort and returns the same number.
-        var inner = """
-            SELECT c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
-                   c.canonical_feed::text AS canonical_feed, c.canonical_stop_id,
-                   c.feed_count, count(a.stop_id) AS member_count,
-                   COALESCE(pa.stop_uid, c.stop_uid) AS display_uid
-            FROM stop_clusters c
-            LEFT JOIN static_stop_aliases a ON a.stop_uid = c.stop_uid
-            LEFT JOIN static_stops s ON s.feed_id = c.canonical_feed AND s.stop_id = c.canonical_stop_id
-            LEFT JOIN static_stop_aliases pa ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
-            GROUP BY c.stop_uid, c.stop_name, c.stop_lat, c.stop_lon, c.canonical_feed, c.canonical_stop_id, c.feed_count, pa.stop_uid
-            """;
-        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
-        var folded = """
-            SELECT DISTINCT ON (c.display_uid)
-                   c.display_uid AS stop_uid, c.stop_name, c.stop_lat, c.stop_lon,
-                   c.canonical_feed, c.canonical_stop_id, c.feed_count, c.member_count
-            FROM (%1$s) c
-            %2$s
-            ORDER BY c.display_uid, (c.stop_uid = c.display_uid) DESC, c.stop_uid
-            """.formatted(inner, where);
-        var select = "SELECT * FROM (" + folded + ") c";
-        var count = "SELECT count(DISTINCT c.display_uid) FROM (" + inner + ") c" + where;
-        return page(select, count, parameters, order, page, size, mapper);
+        // With a search term the filter runs before the sort, so the trigram index answers it
+        // and only the matches are sorted; without one the plain query lets the planner walk
+        // the (stop_name, stop_uid) index and stop after the page, which the wrapper would bar.
+        return page(select, count, conditions, parameters, order, page, size, mapper, true, searchTerm != null);
     }
 
     public PageResponse<TripDto> trips(
@@ -2022,17 +1993,6 @@ public class GtfsQueryRepository {
                     includeTotal);
         }
         return page(select + where, count + where, parameters, order, page, size, mapper, includeTotal);
-    }
-
-    private <T> PageResponse<T> page(
-            String select,
-            String count,
-            List<Object> parameters,
-            String order,
-            int page,
-            int size,
-            RowMapper<T> mapper) {
-        return page(select, count, parameters, order, page, size, mapper, true);
     }
 
     private <T> PageResponse<T> page(
