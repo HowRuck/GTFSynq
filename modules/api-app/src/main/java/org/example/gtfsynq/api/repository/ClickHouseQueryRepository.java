@@ -55,9 +55,10 @@ import org.example.gtfsynq.api.observability.Timed;
 ///
 /// Store differences every query reproduces deliberately:
 ///
-/// * Current-state tables are ReplacingMergeTree (dedup only at merge time), so reads use
-///   {@code FINAL}; static tables keep every loaded revision, so reads filter to the current one
-///   with {@link #currentRevision(String)} (Postgres replaces a feed's rows on reload).
+/// * ReplacingMergeTree dedups only at merge time, so every read of those tables uses
+///   {@code FINAL}; static tables additionally keep every loaded revision, so their reads filter
+///   to the current one with {@link #currentRevision(String)} (Postgres replaces a feed's rows on
+///   reload).
 /// * Every statement carries {@code SETTINGS join_use_nulls=1} so unmatched outer joins yield
 ///   NULL like standard SQL instead of type defaults.
 /// * rt_trip_live_key, rt_trip_latest_stop and rt_trip_terminal_stop do not exist here; the same
@@ -117,11 +118,11 @@ public class ClickHouseQueryRepository implements QueryBackend {
             """
             FROM gtfsynq.rt_trip_updates_hot AS h FINAL
             JOIN gtfsynq.rt_trip_updates_meta AS m FINAL ON m.id = h.trip_update_id
-            LEFT JOIN gtfsynq.static_trips AS t
+            LEFT JOIN gtfsynq.static_trips AS t FINAL
                    ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND %1$s
-            LEFT JOIN gtfsynq.static_routes AS r
+            LEFT JOIN gtfsynq.static_routes AS r FINAL
                    ON r.feed_id = h.feed_id AND r.route_id = coalesce(t.route_id, m.route_id) AND %2$s
-            LEFT JOIN gtfsynq.static_agency AS a
+            LEFT JOIN gtfsynq.static_agency AS a FINAL
                    ON a.feed_id = h.feed_id AND a.agency_id = coalesce(r.agency_id, '') AND %3$s
             """.formatted(currentRevision("t"), currentRevision("r"), currentRevision("a"));
 
@@ -192,11 +193,13 @@ public class ClickHouseQueryRepository implements QueryBackend {
 
     /// Filter keeping only the current revision of a static table: a feed's rows belong to the
     /// max(loaded_at) revision recorded in static_feeds. Postgres deletes the previous revision
-    /// on reload, so its queries need no such filter.
+    /// on reload, so its queries need no such filter. The read itself dedups with FINAL, so a
+    /// revision copied twice (a restart between the table copies and the marker write) cannot
+    /// double-count.
     private static String currentRevision(String alias) {
         var prefix = alias.isEmpty() ? "" : alias + ".";
         return "(" + prefix + "feed_id, " + prefix + "loaded_at) IN "
-                + "(SELECT feed_id, max(loaded_at) FROM gtfsynq.static_feeds GROUP BY feed_id)";
+                + "(SELECT feed_id, max(loaded_at) FROM gtfsynq.static_feeds FINAL GROUP BY feed_id)";
     }
 
     /// Health state of a feed from its last poll, on the columns of the given alias (empty for
@@ -219,13 +222,13 @@ public class ClickHouseQueryRepository implements QueryBackend {
 
         // Simplification: the ClickHouse static_feeds carries no maintained route/stop/trip
         // counters, so the current revisions are counted directly instead of summed from
-        // static_feeds; the hot tables are read with FINAL.
+        // static_feeds; every ReplacingMergeTree read uses FINAL.
         var rev = currentRevision("");
         var sql = """
-            SELECT (SELECT uniqExact(feed_id) FROM gtfsynq.static_feeds),
-                   (SELECT count() FROM gtfsynq.static_routes WHERE %1$s),
-                   (SELECT count() FROM gtfsynq.static_stops WHERE %1$s),
-                   (SELECT count() FROM gtfsynq.static_trips WHERE %1$s),
+            SELECT (SELECT uniqExact(feed_id) FROM gtfsynq.static_feeds FINAL),
+                   (SELECT count() FROM gtfsynq.static_routes FINAL WHERE %1$s),
+                   (SELECT count() FROM gtfsynq.static_stops FINAL WHERE %1$s),
+                   (SELECT count() FROM gtfsynq.static_trips FINAL WHERE %1$s),
                    (SELECT count() FROM gtfsynq.rt_trip_updates_hot FINAL),
                    (SELECT count() FROM gtfsynq.rt_stop_time_updates_hot FINAL),
                    (SELECT max(last_seen_at) FROM gtfsynq.rt_trip_updates_hot FINAL)
@@ -260,10 +263,10 @@ public class ClickHouseQueryRepository implements QueryBackend {
         var sql = switch (kind) {
             case "static" -> """
                 SELECT %s AS state, count()
-                FROM (SELECT DISTINCT feed_id FROM gtfsynq.static_feeds) f
+                FROM (SELECT DISTINCT feed_id FROM gtfsynq.static_feeds FINAL) f
                 LEFT JOIN (
                     SELECT feed_id, last_status, last_polled_at
-                    FROM gtfsynq.feed_poll_state
+                    FROM gtfsynq.feed_poll_state FINAL
                     WHERE kind = 'static'
                     ORDER BY last_polled_at DESC
                     LIMIT 1 BY feed_id
@@ -294,9 +297,9 @@ public class ClickHouseQueryRepository implements QueryBackend {
         // exactly like the Postgres enum_range() probe.
         var sql = """
             SELECT DISTINCT f.feed_id
-            FROM gtfsynq.feed_ids f
-            WHERE EXISTS (SELECT 1 FROM gtfsynq.static_feeds s WHERE s.feed_id = f.feed_id)
-               OR EXISTS (SELECT 1 FROM gtfsynq.rt_trip_updates_hot h WHERE h.feed_id = f.feed_id)
+            FROM gtfsynq.feed_ids AS f FINAL
+            WHERE EXISTS (SELECT 1 FROM gtfsynq.static_feeds AS s FINAL WHERE s.feed_id = f.feed_id)
+               OR EXISTS (SELECT 1 FROM gtfsynq.rt_trip_updates_hot AS h FINAL WHERE h.feed_id = f.feed_id)
             ORDER BY f.feed_id
             """;
         List<String> feedIds = new ArrayList<>();
@@ -386,7 +389,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
             LEFT JOIN gtfsynq.feeds AS fr FINAL ON fr.feed_id = f.feed_id
             LEFT JOIN (
                 SELECT feed_id, last_status, last_polled_at
-                FROM gtfsynq.feed_poll_state
+                FROM gtfsynq.feed_poll_state FINAL
                 WHERE kind = 'static'
                 ORDER BY last_polled_at DESC
                 LIMIT 1 BY feed_id
@@ -483,8 +486,8 @@ public class ClickHouseQueryRepository implements QueryBackend {
             Map<String, RunInfo> runs = new HashMap<>();
             if (!feedIds.isEmpty()) {
                 var inList = placeholders(feedIds.size());
-                try (PreparedStatement statement =
-                        connection.prepareStatement("SELECT feed_id, agency_name FROM gtfsynq.static_agency WHERE "
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT feed_id, agency_name FROM gtfsynq.static_agency FINAL WHERE "
                                 + currentRevision("") + " AND feed_id IN (" + inList + ")"
                                 + " ORDER BY feed_id, agency_id" + NULL_JOINS)) {
                     bindStrings(statement, feedIds);
@@ -590,7 +593,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
     @Override
     public List<String> agencyNames(String feedId) {
         var filter = hasText(feedId) ? " AND feed_id = ?" : "";
-        var sql = "SELECT DISTINCT agency_name FROM gtfsynq.static_agency WHERE " + currentRevision("") + filter
+        var sql = "SELECT DISTINCT agency_name FROM gtfsynq.static_agency FINAL WHERE " + currentRevision("") + filter
                 + " ORDER BY agency_name" + NULL_JOINS;
         List<String> names = new ArrayList<>();
         try (Connection connection = clickHouse.getConnection();
@@ -632,8 +635,8 @@ public class ClickHouseQueryRepository implements QueryBackend {
         var and = conditions.isEmpty() ? "" : " AND " + String.join(" AND ", conditions);
         var rev = currentRevision("");
         var select = "SELECT feed_id, route_id, route_short_name, route_long_name, route_type, route_color,"
-                + " route_text_color FROM gtfsynq.static_routes WHERE " + rev + and;
-        var count = "SELECT count() FROM gtfsynq.static_routes WHERE " + rev + and;
+                + " route_text_color FROM gtfsynq.static_routes FINAL WHERE " + rev + and;
+        var count = "SELECT count() FROM gtfsynq.static_routes FINAL WHERE " + rev + and;
         var order = orderBy(sortColumn(ROUTE_SORTS, sort, "route_id"), direction, "route_id ASC");
         return page(
                 select,
@@ -675,8 +678,8 @@ public class ClickHouseQueryRepository implements QueryBackend {
         var and = conditions.isEmpty() ? "" : " AND " + String.join(" AND ", conditions);
         var rev = currentRevision("");
         var select = "SELECT feed_id, stop_id, stop_name, stop_lat, stop_lon, location_type, parent_station"
-                + " FROM gtfsynq.static_stops WHERE " + rev + and;
-        var count = "SELECT count() FROM gtfsynq.static_stops WHERE " + rev + and;
+                + " FROM gtfsynq.static_stops FINAL WHERE " + rev + and;
+        var count = "SELECT count() FROM gtfsynq.static_stops FINAL WHERE " + rev + and;
         var order = orderBy(sortColumn(STOP_SORTS, sort, "stop_name"), direction, "stop_id ASC");
         return page(
                 select,
@@ -791,7 +794,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                            PARTITION BY coalesce(pa.stop_uid, c.stop_uid)
                            ORDER BY (c.stop_uid = coalesce(pa.stop_uid, c.stop_uid)) DESC, c.stop_uid) AS rn
                 FROM (%1$s) c
-                LEFT JOIN gtfsynq.static_stops s
+                LEFT JOIN gtfsynq.static_stops AS s FINAL
                        ON s.feed_id = c.canonical_feed AND s.stop_id = c.canonical_stop_id AND %2$s
                 LEFT JOIN gtfsynq.static_stop_aliases pa
                        ON pa.feed_id = s.feed_id AND pa.stop_id = s.parent_station
@@ -831,9 +834,10 @@ public class ClickHouseQueryRepository implements QueryBackend {
 
         var and = conditions.isEmpty() ? "" : " AND " + String.join(" AND ", conditions);
         var rev = currentRevision("");
-        var select = "SELECT feed_id, trip_id, route_id, service_id, direction_id FROM gtfsynq.static_trips WHERE "
-                + rev + and;
-        var count = "SELECT count() FROM gtfsynq.static_trips WHERE " + rev + and;
+        var select =
+                "SELECT feed_id, trip_id, route_id, service_id, direction_id FROM gtfsynq.static_trips FINAL WHERE "
+                        + rev + and;
+        var count = "SELECT count() FROM gtfsynq.static_trips FINAL WHERE " + rev + and;
         var order = orderBy(sortColumn(TRIP_SORTS, sort, "trip_id"), direction, "trip_id ASC");
         return page(
                 select,
@@ -1011,7 +1015,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                 LEFT JOIN gtfsynq.rt_stop_time_updates_hot AS s FINAL ON s.trip_update_id = h.trip_update_id
                 GROUP BY h.trip_update_id, h.feed_id
             ) x
-            LEFT JOIN gtfsynq.static_stops AS s ON s.feed_id = x.feed_id AND s.stop_id = x.latest_stop_id AND %2$s
+            LEFT JOIN gtfsynq.static_stops AS s FINAL ON s.feed_id = x.feed_id AND s.stop_id = x.latest_stop_id AND %2$s
             LEFT JOIN (
                 SELECT h.trip_update_id AS trip_update_id,
                        argMin(toDateTime(m.start_date)
@@ -1030,7 +1034,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                     FROM gtfsynq.rt_trip_updates_hot FINAL WHERE trip_update_id IN (%1$s)
                 ) h
                 JOIN gtfsynq.rt_trip_updates_meta AS m FINAL ON m.id = h.trip_update_id
-                JOIN gtfsynq.static_stop_times AS st ON st.feed_id = h.feed_id AND st.trip_id = m.trip_id AND %3$s
+                JOIN gtfsynq.static_stop_times AS st FINAL ON st.feed_id = h.feed_id AND st.trip_id = m.trip_id AND %3$s
                 GROUP BY h.trip_update_id
             ) e ON e.trip_update_id = x.trip_update_id
             """.formatted(idList, currentRevision("s"), currentRevision("st"));
@@ -1144,9 +1148,9 @@ public class ClickHouseQueryRepository implements QueryBackend {
                    ifNull(a.agency_timezone, 'UTC') AS agency_timezone
             FROM gtfsynq.rt_trip_updates_hot AS h FINAL
             LEFT JOIN gtfsynq.rt_trip_updates_meta AS m FINAL ON m.id = h.trip_update_id
-            LEFT JOIN gtfsynq.static_trips AS t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND %1$s
-            LEFT JOIN gtfsynq.static_routes AS r ON r.feed_id = h.feed_id AND r.route_id = coalesce(t.route_id, m.route_id) AND %2$s
-            LEFT JOIN gtfsynq.static_agency AS a ON a.feed_id = h.feed_id AND a.agency_id = coalesce(r.agency_id, '') AND %3$s
+            LEFT JOIN gtfsynq.static_trips AS t FINAL ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND %1$s
+            LEFT JOIN gtfsynq.static_routes AS r FINAL ON r.feed_id = h.feed_id AND r.route_id = coalesce(t.route_id, m.route_id) AND %2$s
+            LEFT JOIN gtfsynq.static_agency AS a FINAL ON a.feed_id = h.feed_id AND a.agency_id = coalesce(r.agency_id, '') AND %3$s
             JOIN (
                 SELECT trip_update_id AS trip_update_id, stop_sequence AS stop_sequence, stop_id AS stop_id,
                        stop_time AS stop_time, coalesce(stop_delay, fb.fallback_delay) AS delay_seconds
@@ -1158,8 +1162,8 @@ public class ClickHouseQueryRepository implements QueryBackend {
                     FROM gtfsynq.rt_trip_updates_hot AS h2 FINAL
                     LEFT JOIN gtfsynq.rt_trip_updates_meta AS m2 FINAL ON m2.id = h2.trip_update_id
                     JOIN gtfsynq.rt_stop_time_updates_hot AS s FINAL ON s.trip_update_id = h2.trip_update_id
-                    LEFT JOIN gtfsynq.static_trips AS t2 ON t2.feed_id = h2.feed_id AND t2.trip_id = m2.trip_id AND %7$s
-                    LEFT JOIN gtfsynq.static_stop_times AS st2 ON st2.feed_id = s.feed_id AND st2.trip_id = m2.trip_id
+                    LEFT JOIN gtfsynq.static_trips AS t2 FINAL ON t2.feed_id = h2.feed_id AND t2.trip_id = m2.trip_id AND %7$s
+                    LEFT JOIN gtfsynq.static_stop_times AS st2 FINAL ON st2.feed_id = s.feed_id AND st2.trip_id = m2.trip_id
                           AND st2.stop_sequence = s.stop_sequence AND %5$s
                     WHERE (t2.trip_id IS NULL OR st2.stop_sequence IS NOT NULL)
                       AND (%4$s IS NULL OR %4$s <= now64(3))
@@ -1173,7 +1177,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                 ) fb ON fb.trip_update_id = reached.trip_update_id
                 WHERE reached.rn = 1
             ) ls ON ls.trip_update_id = h.trip_update_id
-            LEFT JOIN gtfsynq.static_stops AS latest ON latest.feed_id = h.feed_id AND latest.stop_id = ls.stop_id AND %6$s
+            LEFT JOIN gtfsynq.static_stops AS latest FINAL ON latest.feed_id = h.feed_id AND latest.stop_id = ls.stop_id AND %6$s
             LEFT JOIN (
                 SELECT trip_update_id AS trip_update_id, last_stop_sequence AS last_stop_sequence,
                        last_stop_offset_seconds AS last_stop_offset_seconds
@@ -1185,7 +1189,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                            row_number() OVER (PARTITION BY h2.trip_update_id ORDER BY st2.stop_sequence DESC) AS rn
                     FROM gtfsynq.rt_trip_updates_hot AS h2 FINAL
                     JOIN gtfsynq.rt_trip_updates_meta AS m2 FINAL ON m2.id = h2.trip_update_id
-                    JOIN gtfsynq.static_stop_times AS st2 ON st2.feed_id = h2.feed_id AND st2.trip_id = m2.trip_id AND %5$s
+                    JOIN gtfsynq.static_stop_times AS st2 FINAL ON st2.feed_id = h2.feed_id AND st2.trip_id = m2.trip_id AND %5$s
                 ) WHERE rn = 1
             ) term ON term.trip_update_id = h.trip_update_id
             WHERE ls.stop_sequence IS NOT NULL
@@ -1310,7 +1314,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                    s.last_seen_at,
                    st.stop_name, st.stop_lat, st.stop_lon
             FROM gtfsynq.rt_stop_time_updates_hot AS s FINAL
-            LEFT JOIN gtfsynq.static_stops AS st
+            LEFT JOIN gtfsynq.static_stops AS st FINAL
                    ON st.feed_id = s.feed_id
                   AND st.stop_id = coalesce(s.stop_id, s.assigned_stop_id)
                   AND %1$s
@@ -1365,8 +1369,8 @@ public class ClickHouseQueryRepository implements QueryBackend {
                    toInt32(st.arrival_time) AS arrival_seconds, st.arrival_time_overflow_days,
                    toInt32(st.departure_time) AS departure_seconds, st.departure_time_overflow_days,
                    s.stop_name, s.stop_lat, s.stop_lon
-            FROM gtfsynq.static_stop_times AS st
-            LEFT JOIN gtfsynq.static_stops AS s
+            FROM gtfsynq.static_stop_times AS st FINAL
+            LEFT JOIN gtfsynq.static_stops AS s FINAL
                    ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id AND %1$s
             WHERE st.feed_id = ? AND st.trip_id = ? AND %2$s
             ORDER BY st.stop_sequence ASC
@@ -1419,13 +1423,13 @@ public class ClickHouseQueryRepository implements QueryBackend {
                    coalesce(a1.agency_timezone, a2.tz, 'UTC') AS time_zone
             FROM gtfsynq.rt_trip_updates_hot AS h FINAL
             LEFT JOIN gtfsynq.rt_trip_updates_meta AS m FINAL ON m.id = h.trip_update_id
-            LEFT JOIN gtfsynq.static_routes AS r
+            LEFT JOIN gtfsynq.static_routes AS r FINAL
                    ON r.feed_id = h.feed_id AND r.route_id = m.route_id AND %1$s
-            LEFT JOIN gtfsynq.static_agency AS a1
+            LEFT JOIN gtfsynq.static_agency AS a1 FINAL
                    ON a1.feed_id = h.feed_id AND a1.agency_id = coalesce(r.agency_id, '') AND %2$s
             LEFT JOIN (
                 SELECT feed_id, any(agency_timezone) AS tz
-                FROM gtfsynq.static_agency
+                FROM gtfsynq.static_agency FINAL
                 WHERE %3$s
                 GROUP BY feed_id
             ) a2 ON a2.feed_id = h.feed_id
@@ -1528,11 +1532,11 @@ public class ClickHouseQueryRepository implements QueryBackend {
                        h.schedule_relationship AS schedule_relationship, a.agency_name AS agency_name
                 FROM gtfsynq.rt_stop_time_updates_hot AS h FINAL
                 JOIN gtfsynq.rt_trip_updates_meta AS m FINAL ON m.id = h.trip_update_id
-                LEFT JOIN gtfsynq.static_routes AS r ON r.feed_id = h.feed_id AND r.route_id = m.route_id AND %2$s
-                LEFT JOIN gtfsynq.static_trips AS t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND %3$s
-                LEFT JOIN gtfsynq.static_routes AS fr ON fr.feed_id = t.feed_id AND fr.route_id = t.route_id AND %4$s
-                LEFT JOIN gtfsynq.static_stops AS ss ON ss.feed_id = h.feed_id AND ss.stop_id = h.stop_id AND %5$s
-                LEFT JOIN gtfsynq.static_agency AS a ON a.feed_id = h.feed_id
+                LEFT JOIN gtfsynq.static_routes AS r FINAL ON r.feed_id = h.feed_id AND r.route_id = m.route_id AND %2$s
+                LEFT JOIN gtfsynq.static_trips AS t FINAL ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id AND %3$s
+                LEFT JOIN gtfsynq.static_routes AS fr FINAL ON fr.feed_id = t.feed_id AND fr.route_id = t.route_id AND %4$s
+                LEFT JOIN gtfsynq.static_stops AS ss FINAL ON ss.feed_id = h.feed_id AND ss.stop_id = h.stop_id AND %5$s
+                LEFT JOIN gtfsynq.static_agency AS a FINAL ON a.feed_id = h.feed_id
                       AND a.agency_id = coalesce(r.agency_id, if(m.route_id IS NULL, fr.agency_id, NULL), '') AND %6$s
                 WHERE (h.feed_id, h.stop_id) IN %7$s
                   AND %1$s >= ? AND %1$s < ?
@@ -1601,10 +1605,10 @@ public class ClickHouseQueryRepository implements QueryBackend {
                            st.departure_time_overflow_days AS departure_time_overflow_days,
                            t.route_id AS route_id, r.route_short_name AS route_short_name,
                            r.agency_id AS agency_id, s.stop_name AS stop_name
-                    FROM gtfsynq.static_stop_times AS st
-                    JOIN gtfsynq.static_trips AS t ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id AND %2$s
-                    LEFT JOIN gtfsynq.static_routes AS r ON r.feed_id = st.feed_id AND r.route_id = t.route_id AND %3$s
-                    LEFT JOIN gtfsynq.static_stops AS s ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id AND %4$s
+                    FROM gtfsynq.static_stop_times AS st FINAL
+                    JOIN gtfsynq.static_trips AS t FINAL ON t.feed_id = st.feed_id AND t.trip_id = st.trip_id AND %2$s
+                    LEFT JOIN gtfsynq.static_routes AS r FINAL ON r.feed_id = st.feed_id AND r.route_id = t.route_id AND %3$s
+                    LEFT JOIN gtfsynq.static_stops AS s FINAL ON s.feed_id = st.feed_id AND s.stop_id = st.stop_id AND %4$s
                     WHERE (st.feed_id, st.stop_id) IN %1$s AND %5$s
                 ) ss
                 JOIN (
@@ -1613,10 +1617,10 @@ public class ClickHouseQueryRepository implements QueryBackend {
                     FROM gtfsynq.rt_trip_updates_hot AS h FINAL
                     JOIN gtfsynq.rt_trip_updates_meta AS m FINAL ON m.id = h.trip_update_id
                 ) k ON k.feed_id = ss.feed_id AND k.trip_id = ss.trip_id
-                LEFT JOIN gtfsynq.static_agency AS a1
+                LEFT JOIN gtfsynq.static_agency AS a1 FINAL
                        ON a1.feed_id = ss.feed_id AND a1.agency_id = coalesce(ss.agency_id, '') AND %6$s
                 LEFT JOIN (
-                    SELECT feed_id, any(agency_timezone) AS tz FROM gtfsynq.static_agency
+                    SELECT feed_id, any(agency_timezone) AS tz FROM gtfsynq.static_agency FINAL
                     WHERE %7$s GROUP BY feed_id
                 ) a2 ON a2.feed_id = ss.feed_id
                 WHERE (k.trip_update_id, ss.stop_sequence) NOT IN (
@@ -1704,11 +1708,11 @@ public class ClickHouseQueryRepository implements QueryBackend {
                     FROM (
                         SELECT feed_id AS feed_id, trip_id AS trip_id,
                                argMax(stop_id, stop_sequence) AS last_stop_id
-                        FROM gtfsynq.static_stop_times
+                        FROM gtfsynq.static_stop_times FINAL
                         WHERE (feed_id, trip_id) IN %1$s AND %2$s
                         GROUP BY feed_id, trip_id
                     ) d
-                    LEFT JOIN gtfsynq.static_stops AS s
+                    LEFT JOIN gtfsynq.static_stops AS s FINAL
                            ON s.feed_id = d.feed_id AND s.stop_id = d.last_stop_id AND %3$s
                     """.formatted(tripPairSql, currentRevision(""), currentRevision("s"));
                 try (PreparedStatement statement = connection.prepareStatement(destinationSql + NULL_JOINS)) {
@@ -1801,12 +1805,12 @@ public class ClickHouseQueryRepository implements QueryBackend {
             var sql = """
                 SELECT DISTINCT feed_id, stop_id FROM (
                     SELECT s.feed_id, s.parent_station AS stop_id
-                    FROM gtfsynq.static_stops AS s
+                    FROM gtfsynq.static_stops AS s FINAL
                     WHERE (s.feed_id, s.stop_id) IN %1$s AND %2$s
                       AND s.parent_station IS NOT NULL AND s.parent_station <> ''
                     UNION ALL
                     SELECT c.feed_id, c.stop_id
-                    FROM gtfsynq.static_stops AS c
+                    FROM gtfsynq.static_stops AS c FINAL
                     WHERE (c.feed_id, c.parent_station) IN %1$s AND %3$s
                 )
                 """.formatted(pairSql, currentRevision("s"), currentRevision("c"));
