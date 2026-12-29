@@ -10,15 +10,6 @@ quarkus:
   devservices:
     enabled: false
 
-  # Bundle the ClickHouse DDL into the native image: Quarkus includes no application
-  # resources by default (NativeConfig.ResourcesConfig), and ClickHouseSchema reads
-  # clickhouse/schema.sql at startup - without this the native binary fails with
-  # "clickhouse/schema.sql missing".
-  native:
-    resources:
-      includes:
-        - clickhouse/schema.sql
-
   # ---- Datasource ----------------------------------------------------------
   datasource:
     db-kind: postgresql
@@ -149,8 +140,15 @@ quarkus:
   # OffHeapLongTable uses Arena.ofShared(); GraalVM disables shared arenas by
   # default in native images. JDK 25 Mandrel removed the parallel GC, so the
   # default serial GC is used (valid --gc values are epsilon and serial).
+  # resources.includes bundles the ClickHouse DDL: Quarkus includes no application
+  # resources by default, and ClickHouseSchema reads clickhouse/schema.sql at
+  # startup - without it the native binary fails with "clickhouse/schema.sql missing".
+  # (Must live in this single native: block - duplicate YAML keys are dropped.)
   native:
     additional-build-args: "-H:+UnlockExperimentalVMOptions,-H:+SharedArenaSupport"
+    resources:
+      includes:
+        - clickhouse/schema.sql
 
 # ---- Kafka consumer ------------------------------------------------------
 kafka:
