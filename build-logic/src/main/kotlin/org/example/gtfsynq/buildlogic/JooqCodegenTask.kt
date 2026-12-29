@@ -89,8 +89,13 @@ abstract class JooqCodegenTask : DefaultTask() {
                                 // and it matches schema-qualified names - without the qualifier
                                 // the TimescaleDB catalog tables are generated too.
                                 .withIncludes("public\\..*")
-                                // Flyway's own bookkeeping table is not application schema.
-                                .withExcludes("public\\.flyway_schema_history")
+                                // Flyway's own bookkeeping table is not application schema, and
+                                // neither are the per-feed static partitions (<table>_p_<feed>,
+                                // see V20261026_01__partition_static_tables): the loader addresses
+                                // them through their parent tables only, and their set grows with
+                                // every feed, so generating classes for them would churn the
+                                // sources on each new feed.
+                                .withExcludes("public\\.(flyway_schema_history|.*_p_.*)")
                                 // TimescaleDB installs its functions (create_hypertable,
                                 // drop_chunks, ...) into public, and jOOQ generates
                                 // table-valued functions as tables by default. They are

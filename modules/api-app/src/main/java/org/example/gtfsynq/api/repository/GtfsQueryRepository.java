@@ -11,10 +11,6 @@ import static org.example.gtfsynq.jooq.tables.StaticStops.STATIC_STOPS;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -34,7 +30,9 @@ import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.observability.Timed;
 import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.jooq.SQLDialect;
+import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 
@@ -166,15 +164,19 @@ public class GtfsQueryRepository {
 
     private static final String LIVE_FILTERED_COUNT = "SELECT count(*) " + LIVE_FILTERED_FROM;
 
-    private final DataSource dataSource;
-
-    /// jOOQ context over the same pooled datasource; the DSL pilot queries run through it.
+    /// jOOQ context over the pooled datasource; the plain-SQL islands below run through it as
+    /// {@code resultQuery}, so their statement text stays byte-identical while execution and
+    /// mapping move off raw JDBC.
     private final DSLContext dsl;
 
     @Inject
     public GtfsQueryRepository(DataSource dataSource) {
-        this.dataSource = dataSource;
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+        // bindOffsetDateTimeType defaults to false, which binds OffsetDateTime values as
+        // varchar strings; the station board's timestamptz bounds need the driver's
+        // setObject(OffsetDateTime) path, which is what the raw JDBC code used. Reads are
+        // unaffected in output: both binding paths preserve the instant, and utc() normalizes
+        // the offset either way.
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, new Settings().withBindOffsetDateTimeType(true));
     }
 
     public PageResponse<TripUpdateDto> liveTripUpdates(
@@ -270,78 +272,52 @@ public class GtfsQueryRepository {
         var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
         var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
 
-        try (Connection connection = dataSource.getConnection()) {
+        try {
             long total = -1;
             if (includeTotal) {
-                try (PreparedStatement statement = connection.prepareStatement(count + where)) {
-                    bind(statement, parameters);
-                    try (ResultSet rs = statement.executeQuery()) {
-                        rs.next();
-                        total = rs.getLong(1);
-                    }
-                }
+                total = dsl.resultQuery(count + where, parameters.toArray())
+                        .fetchSingle()
+                        .get(0, Long.class);
             }
 
-            var ids = livePageIds(connection, from, where, parameters, order, pageIndex, pageSize);
-            var items = liveRows(connection, ids);
+            var ids = livePageIds(from, where, parameters, order, pageIndex, pageSize);
+            var items = liveRows(ids);
             var totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
             return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
-        } catch (SQLException e) {
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }
 
     /// The ids of one page of live trips, ordered like the full projection would be.
     private List<Long> livePageIds(
-            Connection connection,
-            String from,
-            String where,
-            List<Object> parameters,
-            String order,
-            int pageIndex,
-            int pageSize)
-            throws SQLException {
+            String from, String where, List<Object> parameters, String order, int pageIndex, int pageSize) {
         var sql = "SELECT h.trip_update_id " + from + where + " ORDER BY " + order + " LIMIT ? OFFSET ?";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            bind(statement, parameters);
-            statement.setInt(parameters.size() + 1, pageSize);
-            statement.setLong(parameters.size() + 2, (long) pageIndex * pageSize);
-            try (ResultSet rs = statement.executeQuery()) {
-                var ids = new ArrayList<Long>(pageSize);
-                while (rs.next()) {
-                    ids.add(rs.getLong(1));
-                }
-                return ids;
-            }
-        }
+        var binds = new ArrayList<>(parameters);
+        binds.add(pageSize);
+        binds.add((long) pageIndex * pageSize);
+        return dsl.resultQuery(sql, binds.toArray()).fetch(r -> r.get(0, Long.class));
     }
 
     /// Loads the full projection for the ids of one page, keeping the order of {@code ids}.
-    private List<TripUpdateDto> liveRows(Connection connection, List<Long> ids) throws SQLException {
+    private List<TripUpdateDto> liveRows(List<Long> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }
         var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id IN (" + "?,".repeat(ids.size() - 1) + "?)";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            for (var index = 0; index < ids.size(); index++) {
-                statement.setLong(index + 1, ids.get(index));
-            }
-            try (ResultSet rs = statement.executeQuery()) {
-                var byId = new HashMap<Long, TripUpdateDto>(ids.size());
-                while (rs.next()) {
-                    var row = tripUpdate(rs);
-                    byId.put(row.tripUpdateId(), row);
-                }
-                var items = new ArrayList<TripUpdateDto>(ids.size());
-                for (var id : ids) {
-                    var row = byId.get(id);
-                    if (row != null) {
-                        items.add(row);
-                    }
-                }
-                return items;
+        var byId = new HashMap<Long, TripUpdateDto>(ids.size());
+        for (var r : dsl.resultQuery(sql, ids.toArray()).fetch()) {
+            var row = tripUpdate(r);
+            byId.put(row.tripUpdateId(), row);
+        }
+        var items = new ArrayList<TripUpdateDto>(ids.size());
+        for (var id : ids) {
+            var row = byId.get(id);
+            if (row != null) {
+                items.add(row);
             }
         }
+        return items;
     }
 
     /// Loads one live trip update by its hot-table id.
@@ -353,40 +329,36 @@ public class GtfsQueryRepository {
     /// @return the update, or empty when the row disappeared between the map poll and the click
     public Optional<TripUpdateDto> liveTripUpdate(long tripUpdateId) {
         var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id = ?";
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, tripUpdateId);
-            try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() ? Optional.of(tripUpdate(rs)) : Optional.empty();
-            }
-        } catch (SQLException e) {
+        try {
+            return Optional.ofNullable(dsl.resultQuery(sql, tripUpdateId).fetchOne(r -> tripUpdate(r)));
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }
 
-    private static TripUpdateDto tripUpdate(ResultSet rs) throws SQLException {
+    private static TripUpdateDto tripUpdate(Record r) {
         return new TripUpdateDto(
-                rs.getLong("trip_update_id"),
-                rs.getString("feed_id"),
-                offsetDateTime(rs, "feed_ts"),
-                offsetDateTime(rs, "last_seen_at"),
-                rs.getString("entity_id"),
-                rs.getString("trip_id"),
-                rs.getString("route_id"),
-                rs.getObject("start_date", LocalDate.class),
-                rs.getObject("start_time", LocalTime.class),
-                rs.getInt("stop_time_update_count"),
-                nullableInt(rs, "current_delay"),
-                rs.getString("trip_short_name"),
-                rs.getString("route_short_name"),
-                rs.getString("route_long_name"),
-                rs.getString("agency_name"),
-                nullableInt(rs, "route_type"),
-                rs.getObject("latest_stop_lat", Double.class),
-                rs.getObject("latest_stop_lon", Double.class),
-                rs.getString("latest_stop_name"),
-                offsetDateTime(rs, "scheduled_start_at"),
-                offsetDateTime(rs, "last_stop_at"));
+                r.get("trip_update_id", Long.class),
+                r.get("feed_id", String.class),
+                utc(r, "feed_ts"),
+                utc(r, "last_seen_at"),
+                r.get("entity_id", String.class),
+                r.get("trip_id", String.class),
+                r.get("route_id", String.class),
+                r.get("start_date", LocalDate.class),
+                r.get("start_time", LocalTime.class),
+                r.get("stop_time_update_count", Integer.class),
+                r.get("current_delay", Integer.class),
+                r.get("trip_short_name", String.class),
+                r.get("route_short_name", String.class),
+                r.get("route_long_name", String.class),
+                r.get("agency_name", String.class),
+                r.get("route_type", Integer.class),
+                r.get("latest_stop_lat", Double.class),
+                r.get("latest_stop_lon", Double.class),
+                r.get("latest_stop_name", String.class),
+                utc(r, "scheduled_start_at"),
+                utc(r, "last_stop_at"));
     }
 
     /// Stops of one live trip: the whole static schedule with the live stop time updates layered on
@@ -586,36 +558,31 @@ public class GtfsQueryRepository {
             ) d ON TRUE
             ORDER BY b.event_time ASC, b.trip_update_id ASC, b.stop_sequence ASC
             """.formatted(liveEventTime, staticEventTime);
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, stopUid);
-            statement.setObject(2, OffsetDateTime.ofInstant(from, ZoneOffset.UTC));
-            statement.setObject(3, OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
-            statement.setObject(4, OffsetDateTime.ofInstant(from, ZoneOffset.UTC));
-            statement.setObject(5, OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
-            statement.setInt(6, Math.clamp(limit, 1, MAX_PAGE_SIZE));
-            try (ResultSet rs = statement.executeQuery()) {
-                List<StationBoardEntryDto> items = new ArrayList<>();
-                while (rs.next()) {
-                    items.add(new StationBoardEntryDto(
-                            rs.getLong("trip_update_id"),
-                            rs.getString("feed_id"),
-                            rs.getString("trip_id"),
-                            rs.getString("route_id"),
-                            rs.getString("route_short_name"),
-                            rs.getString("stop_id"),
-                            rs.getString("stop_name"),
-                            rs.getInt("stop_sequence"),
-                            offsetDateTime(rs, "event_time"),
-                            offsetDateTime(rs, arrivals ? "scheduled_arrival_time" : "scheduled_departure_time"),
-                            nullableInt(rs, arrivals ? "arrival_delay_seconds" : "departure_delay_seconds"),
-                            rs.getString("schedule_relationship"),
-                            rs.getString("destination"),
-                            rs.getString("agency_name")));
-                }
-                return items;
-            }
-        } catch (SQLException e) {
+        try {
+            return dsl.resultQuery(
+                            sql,
+                            stopUid,
+                            OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
+                            OffsetDateTime.ofInstant(to, ZoneOffset.UTC),
+                            OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
+                            OffsetDateTime.ofInstant(to, ZoneOffset.UTC),
+                            Math.clamp(limit, 1, MAX_PAGE_SIZE))
+                    .fetch(r -> new StationBoardEntryDto(
+                            r.get("trip_update_id", Long.class),
+                            r.get("feed_id", String.class),
+                            r.get("trip_id", String.class),
+                            r.get("route_id", String.class),
+                            r.get("route_short_name", String.class),
+                            r.get("stop_id", String.class),
+                            r.get("stop_name", String.class),
+                            getInt(r, "stop_sequence"),
+                            utc(r, "event_time"),
+                            utc(r, arrivals ? "scheduled_arrival_time" : "scheduled_departure_time"),
+                            r.get(arrivals ? "arrival_delay_seconds" : "departure_delay_seconds", Integer.class),
+                            r.get("schedule_relationship", String.class),
+                            r.get("destination", String.class),
+                            r.get("agency_name", String.class)));
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }

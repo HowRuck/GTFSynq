@@ -4,9 +4,6 @@ import static org.example.gtfsynq.api.repository.QuerySupport.*;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -16,6 +13,10 @@ import javax.sql.DataSource;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.observability.Timed;
+import org.jooq.DSLContext;
+import org.jooq.SQLDialect;
+import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 
 /// The live map markers: one positioned marker per live trip, deduplicated across the hot rows
 /// a trip publishes. Unpaged on purpose - the map shows the whole live set, while the table
@@ -24,7 +25,9 @@ import org.example.gtfsynq.api.observability.Timed;
 @Timed
 public class MarkerQueryRepository {
 
-    private final DataSource dataSource;
+    /// jOOQ context over the pooled datasource; the query text itself stays plain SQL (see
+    /// {@link #liveTripMarkers()}).
+    private final DSLContext dsl;
 
     /// How long a trip stays on the map after reaching its final stop.
     private final long endedGraceSeconds;
@@ -33,7 +36,7 @@ public class MarkerQueryRepository {
     public MarkerQueryRepository(
             DataSource dataSource,
             @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace) {
-        this.dataSource = dataSource;
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
         this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());
     }
 
@@ -121,55 +124,53 @@ public class MarkerQueryRepository {
                       < now() - make_interval(secs => ?)
               )
             """;
-        try (Connection connection = dataSource.getConnection();
-                var statement = connection.prepareStatement(sql)) {
-            statement.setDouble(1, endedGraceSeconds);
-            try (ResultSet rs = statement.executeQuery()) {
-                // One marker per trip: a feed can publish several hot rows for the same trip (another
-                // entity or service date), and the row whose reached stop is latest in time is the
-                // current prediction.
-                var byTrip = new HashMap<TripKey, MarkerRow>();
-                List<TripMarkerDto> unkeyed = new ArrayList<>();
-                while (rs.next()) {
-                    var marker = new TripMarkerDto(
-                            rs.getLong("trip_update_id"),
-                            rs.getDouble("stop_lat"),
-                            rs.getDouble("stop_lon"),
-                            rs.getString("route_short_name"),
-                            rs.getString("trip_short_name"),
-                            rs.getString("route_id"),
-                            rs.getString("trip_id"),
-                            nullableInt(rs, "route_type"),
-                            rs.getString("stop_name"),
-                            nullableInt(rs, "current_delay"),
-                            offsetDateTime(rs, "stop_time"));
-                    var keyId = rs.getString("trip_id");
-                    if (keyId == null || keyId.isBlank()) {
-                        // Some feeds publish frequency-based updates without a trip id; the entity id
-                        // is then the only stable identifier across messages.
-                        var entityId = rs.getString("entity_id");
-                        keyId = entityId == null || entityId.isBlank() ? null : "entity:" + entityId;
-                    }
-                    if (keyId == null) {
-                        // Without either identifier there is nothing to deduplicate on.
-                        unkeyed.add(marker);
-                        continue;
-                    }
-                    var stopTime = offsetDateTime(rs, "stop_time");
-                    var stopSequence = rs.getInt("stop_sequence");
-                    var key = new TripKey(rs.getString("feed_id"), keyId);
-                    var existing = byTrip.get(key);
-                    if (existing == null
-                            || isLater(stopTime, stopSequence, existing.stopTime(), existing.stopSequence())) {
-                        byTrip.put(key, new MarkerRow(marker, stopTime, stopSequence));
-                    }
+        // The statement text stays plain SQL - the materialized reads and the make_interval
+        // grace comparison have no DSL form - but execution and mapping run on the DSL context.
+        try {
+            var rows = dsl.resultQuery(sql, (double) endedGraceSeconds).fetch();
+            // One marker per trip: a feed can publish several hot rows for the same trip (another
+            // entity or service date), and the row whose reached stop is latest in time is the
+            // current prediction.
+            var byTrip = new HashMap<TripKey, MarkerRow>();
+            List<TripMarkerDto> unkeyed = new ArrayList<>();
+            for (var r : rows) {
+                var marker = new TripMarkerDto(
+                        r.get("trip_update_id", Long.class),
+                        r.get("stop_lat", Double.class),
+                        r.get("stop_lon", Double.class),
+                        r.get("route_short_name", String.class),
+                        r.get("trip_short_name", String.class),
+                        r.get("route_id", String.class),
+                        r.get("trip_id", String.class),
+                        r.get("route_type", Integer.class),
+                        r.get("stop_name", String.class),
+                        r.get("current_delay", Integer.class),
+                        utc(r, "stop_time"));
+                var keyId = r.get("trip_id", String.class);
+                if (keyId == null || keyId.isBlank()) {
+                    // Some feeds publish frequency-based updates without a trip id; the entity id
+                    // is then the only stable identifier across messages.
+                    var entityId = r.get("entity_id", String.class);
+                    keyId = entityId == null || entityId.isBlank() ? null : "entity:" + entityId;
                 }
-                var items = new ArrayList<TripMarkerDto>(byTrip.size() + unkeyed.size());
-                byTrip.values().forEach(row -> items.add(row.marker()));
-                items.addAll(unkeyed);
-                return items;
+                if (keyId == null) {
+                    // Without either identifier there is nothing to deduplicate on.
+                    unkeyed.add(marker);
+                    continue;
+                }
+                var stopTime = utc(r, "stop_time");
+                var stopSequence = getInt(r, "stop_sequence");
+                var key = new TripKey(r.get("feed_id", String.class), keyId);
+                var existing = byTrip.get(key);
+                if (existing == null || isLater(stopTime, stopSequence, existing.stopTime(), existing.stopSequence())) {
+                    byTrip.put(key, new MarkerRow(marker, stopTime, stopSequence));
+                }
             }
-        } catch (SQLException e) {
+            var items = new ArrayList<TripMarkerDto>(byTrip.size() + unkeyed.size());
+            byTrip.values().forEach(row -> items.add(row.marker()));
+            items.addAll(unkeyed);
+            return items;
+        } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
     }

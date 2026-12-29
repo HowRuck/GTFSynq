@@ -1,7 +1,5 @@
 package org.example.gtfsynq.api.repository;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -65,12 +63,6 @@ final class QuerySupport {
         return value == null ? null : value.toString();
     }
 
-    static void bind(PreparedStatement statement, List<Object> parameters) throws SQLException {
-        for (var i = 0; i < parameters.size(); i++) {
-            statement.setObject(i + 1, parameters.get(i));
-        }
-    }
-
     static String normalizedSearch(String search) {
         if (search == null) {
             return null;
@@ -121,13 +113,11 @@ final class QuerySupport {
         return value != null && !value.isBlank();
     }
 
-    static OffsetDateTime offsetDateTime(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, OffsetDateTime.class);
-    }
-
-    static Integer nullableInt(ResultSet rs, String column) throws SQLException {
-        var value = rs.getInt(column);
-        return rs.wasNull() ? null : value;
+    /// A primitive int column read the way {@link java.sql.ResultSet#getInt} behaved before the
+    /// move onto the DSL context: SQL NULL reads as 0 rather than null.
+    static int getInt(Record r, String column) {
+        Integer value = r.get(column, Integer.class);
+        return value == null ? 0 : value;
     }
 
     /// An aggregated text array as a list; absent stays empty rather than null.
