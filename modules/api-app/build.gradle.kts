@@ -1,4 +1,4 @@
-import org.example.gtfsynq.build.JooqCodegenTask
+import org.example.gtfsynq.buildlogic.JooqCodegenTask
 
 plugins {
     alias(libs.plugins.quarkus)

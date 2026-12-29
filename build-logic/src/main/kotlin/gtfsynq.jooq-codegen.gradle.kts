@@ -1,4 +1,4 @@
-import org.example.gtfsynq.build.JooqCodegenTask
+import org.example.gtfsynq.buildlogic.JooqCodegenTask
 
 /// Registers the `jooqCodegen` task and wires its output into the main source set, so
 /// generated sources are compiled (and regenerated whenever the migrations change) as part
