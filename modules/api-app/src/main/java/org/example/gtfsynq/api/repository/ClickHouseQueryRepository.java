@@ -222,7 +222,9 @@ public class ClickHouseQueryRepository implements QueryBackend {
 
         // Simplification: the ClickHouse static_feeds carries no maintained route/stop/trip
         // counters, so the current revisions are counted directly instead of summed from
-        // static_feeds; every ReplacingMergeTree read uses FINAL.
+        // static_feeds; every ReplacingMergeTree read uses FINAL. maxOrNull keeps the
+        // empty-hot-table case NULL like Postgres, where max() over zero rows returns the
+        // type default (the epoch) instead.
         var rev = currentRevision("");
         var sql = """
             SELECT (SELECT uniqExact(feed_id) FROM gtfsynq.static_feeds FINAL),
@@ -231,7 +233,7 @@ public class ClickHouseQueryRepository implements QueryBackend {
                    (SELECT count() FROM gtfsynq.static_trips FINAL WHERE %1$s),
                    (SELECT count() FROM gtfsynq.rt_trip_updates_hot FINAL),
                    (SELECT count() FROM gtfsynq.rt_stop_time_updates_hot FINAL),
-                   (SELECT max(last_seen_at) FROM gtfsynq.rt_trip_updates_hot FINAL)
+                   (SELECT maxOrNull(last_seen_at) FROM gtfsynq.rt_trip_updates_hot FINAL)
             """.formatted(rev);
         try (Connection connection = clickHouse.getConnection();
                 var statement = connection.prepareStatement(sql + NULL_JOINS);
