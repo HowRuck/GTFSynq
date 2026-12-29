@@ -14,6 +14,7 @@ import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 import org.example.gtfsynq.api.repository.MarkerQueryRepository;
 import org.example.gtfsynq.api.repository.OverviewQueryRepository;
+import org.example.gtfsynq.api.repository.StaticQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersReply;
 import org.example.gtfsynq.shared.protocol.query.TripMarkersRequest;
 import org.example.gtfsynq.shared.protocol.query.TripUpdate;
@@ -26,8 +27,8 @@ class GtfsQueryGrpcServiceTest {
     private final CountingMarkerRepository markerRepository = new CountingMarkerRepository();
     private final MarkerSnapshot markers =
             new MarkerSnapshot(markerRepository, new SimpleMeterRegistry(), Duration.ofSeconds(10));
-    private final GtfsQueryGrpcService service =
-            new GtfsQueryGrpcService(repository, new OverviewQueryRepository(null), markers);
+    private final GtfsQueryGrpcService service = new GtfsQueryGrpcService(
+            repository, new OverviewQueryRepository(null), new StaticQueryRepository(null), markers);
 
     @Test
     void servesTheMarkerSnapshotFromTheCache() {

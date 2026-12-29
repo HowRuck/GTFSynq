@@ -13,16 +13,16 @@ import org.example.gtfsynq.api.dto.StaticFeedDto;
 import org.example.gtfsynq.api.dto.StopClusterDto;
 import org.example.gtfsynq.api.dto.StopDto;
 import org.example.gtfsynq.api.dto.TripDto;
-import org.example.gtfsynq.api.repository.GtfsQueryRepository;
+import org.example.gtfsynq.api.repository.StaticQueryRepository;
 
 @Path("/api/static")
 @Produces(MediaType.APPLICATION_JSON)
 public class StaticResource {
 
-    private final GtfsQueryRepository repository;
+    private final StaticQueryRepository repository;
 
     @Inject
-    public StaticResource(GtfsQueryRepository repository) {
+    public StaticResource(StaticQueryRepository repository) {
         this.repository = repository;
     }
 

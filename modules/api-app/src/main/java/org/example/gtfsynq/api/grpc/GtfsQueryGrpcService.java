@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.function.Supplier;
 import org.example.gtfsynq.api.repository.GtfsQueryRepository;
 import org.example.gtfsynq.api.repository.OverviewQueryRepository;
+import org.example.gtfsynq.api.repository.StaticQueryRepository;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesReply;
 import org.example.gtfsynq.shared.protocol.query.AgencyNamesRequest;
 import org.example.gtfsynq.shared.protocol.query.FeedIdsReply;
@@ -55,11 +56,17 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
 
     private final OverviewQueryRepository overviewRepository;
 
+    private final StaticQueryRepository staticRepository;
+
     @Inject
     public GtfsQueryGrpcService(
-            GtfsQueryRepository repository, OverviewQueryRepository overviewRepository, MarkerSnapshot markers) {
+            GtfsQueryRepository repository,
+            OverviewQueryRepository overviewRepository,
+            StaticQueryRepository staticRepository,
+            MarkerSnapshot markers) {
         this.repository = repository;
         this.overviewRepository = overviewRepository;
+        this.staticRepository = staticRepository;
         this.markers = markers;
     }
 
@@ -82,7 +89,8 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
         unary(
                 observer,
                 () -> AgencyNamesReply.newBuilder()
-                        .addAllAgencyNames(repository.agencyNames(request.hasFeedId() ? request.getFeedId() : null))
+                        .addAllAgencyNames(
+                                staticRepository.agencyNames(request.hasFeedId() ? request.getFeedId() : null))
                         .build());
     }
 
@@ -90,7 +98,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     public void listStaticFeeds(StaticFeedsRequest request, StreamObserver<StaticFeedsReply> observer) {
         unary(
                 observer,
-                () -> GtfsQueryMapper.staticFeedsReply(repository.staticFeeds(
+                () -> GtfsQueryMapper.staticFeedsReply(staticRepository.staticFeeds(
                         request.getPage(),
                         request.getSize(),
                         request.getIncludeRealtime(),
@@ -105,7 +113,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     public void listRoutes(RoutesRequest request, StreamObserver<RoutesReply> observer) {
         unary(
                 observer,
-                () -> GtfsQueryMapper.routesReply(repository.routes(
+                () -> GtfsQueryMapper.routesReply(staticRepository.routes(
                         request.getFeedId(),
                         request.getSearch(),
                         request.hasRouteType() ? request.getRouteType() : null,
@@ -119,7 +127,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     public void listStops(StopsRequest request, StreamObserver<StopsReply> observer) {
         unary(
                 observer,
-                () -> GtfsQueryMapper.stopsReply(repository.stops(
+                () -> GtfsQueryMapper.stopsReply(staticRepository.stops(
                         request.getFeedId(),
                         request.getSearch(),
                         request.hasLocationType() ? request.getLocationType() : null,
@@ -133,7 +141,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     public void listStopClusters(StopClustersRequest request, StreamObserver<StopClustersReply> observer) {
         unary(
                 observer,
-                () -> GtfsQueryMapper.stopClustersReply(repository.stopClusters(
+                () -> GtfsQueryMapper.stopClustersReply(staticRepository.stopClusters(
                         request.getFeedId(),
                         request.getSearch(),
                         request.hasMinMemberCount() ? request.getMinMemberCount() : null,
@@ -150,7 +158,7 @@ public class GtfsQueryGrpcService extends GtfsQueryServiceGrpc.GtfsQueryServiceI
     public void listTrips(TripsRequest request, StreamObserver<TripsReply> observer) {
         unary(
                 observer,
-                () -> GtfsQueryMapper.tripsReply(repository.trips(
+                () -> GtfsQueryMapper.tripsReply(staticRepository.trips(
                         request.getFeedId(),
                         request.getSearch(),
                         request.hasDirectionId() ? request.getDirectionId() : null,
