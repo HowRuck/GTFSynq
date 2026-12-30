@@ -1,6 +1,14 @@
 package org.example.gtfsynq.api.repository;
 
 import static org.example.gtfsynq.api.repository.QuerySupport.*;
+import static org.example.gtfsynq.jooq.tables.RtTripLatestStop.RT_TRIP_LATEST_STOP;
+import static org.example.gtfsynq.jooq.tables.RtTripTerminalStop.RT_TRIP_TERMINAL_STOP;
+import static org.example.gtfsynq.jooq.tables.RtTripUpdatesHot.RT_TRIP_UPDATES_HOT;
+import static org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta.RT_TRIP_UPDATES_META;
+import static org.example.gtfsynq.jooq.tables.StaticAgency.STATIC_AGENCY;
+import static org.example.gtfsynq.jooq.tables.StaticRoutes.STATIC_ROUTES;
+import static org.example.gtfsynq.jooq.tables.StaticStops.STATIC_STOPS;
+import static org.example.gtfsynq.jooq.tables.StaticTrips.STATIC_TRIPS;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -13,6 +21,14 @@ import javax.sql.DataSource;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.dto.TripMarkerDto;
 import org.example.gtfsynq.api.observability.Timed;
+import org.example.gtfsynq.jooq.tables.RtTripLatestStop;
+import org.example.gtfsynq.jooq.tables.RtTripTerminalStop;
+import org.example.gtfsynq.jooq.tables.RtTripUpdatesHot;
+import org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta;
+import org.example.gtfsynq.jooq.tables.StaticAgency;
+import org.example.gtfsynq.jooq.tables.StaticRoutes;
+import org.example.gtfsynq.jooq.tables.StaticStops;
+import org.example.gtfsynq.jooq.tables.StaticTrips;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.exception.DataAccessException;
@@ -25,8 +41,32 @@ import org.jooq.impl.DSL;
 @Timed
 public class MarkerQueryRepository {
 
-    /// jOOQ context over the pooled datasource; the query text itself stays plain SQL (see
-    /// {@link #liveTripMarkers()}).
+    private static final RtTripLatestStop LS = RT_TRIP_LATEST_STOP.as("ls");
+    private static final RtTripUpdatesHot H = RT_TRIP_UPDATES_HOT.as("h");
+    private static final RtTripUpdatesMeta M = RT_TRIP_UPDATES_META.as("m");
+    private static final StaticTrips T = STATIC_TRIPS.as("t");
+    private static final StaticRoutes R = STATIC_ROUTES.as("r");
+    private static final StaticAgency A = STATIC_AGENCY.as("a");
+    private static final StaticStops LATEST = STATIC_STOPS.as("latest");
+    private static final RtTripTerminalStop TERMINAL = RT_TRIP_TERMINAL_STOP.as("terminal");
+
+    /// The ended-trip filter: once the reached stop is the final one and its predicted (or, when
+    /// the feed publishes no prediction there, its planned) time has passed the grace period, the
+    /// trip is over. Plain SQL because {@code AT TIME ZONE} and {@code make_interval(secs => ?)}
+    /// have no clean DSL form; the table aliases match the DSL join aliases above.
+    private static final String NOT_ENDED_CONDITION = """
+        NOT (
+            terminal.last_stop_sequence IS NOT NULL
+            AND ls.stop_sequence >= terminal.last_stop_sequence
+            AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
+                AT TIME ZONE COALESCE(a.agency_timezone, 'UTC'))) IS NOT NULL
+            AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
+                AT TIME ZONE COALESCE(a.agency_timezone, 'UTC')))
+                < now() - make_interval(secs => ?)
+        )
+        """;
+
+    /// jOOQ context over the pooled datasource.
     private final DSLContext dsl;
 
     /// How long a trip stays on the map after reaching its final stop.
@@ -74,61 +114,52 @@ public class MarkerQueryRepository {
         //
         // The terminal comparison itself stays here: it compares the reached stop with the trip's
         // final static stop, which is a property of the static schedule rather than of the live
-        // update.
-        var sql = """
-            SELECT h.feed_id::text AS feed_id, h.trip_update_id,
-                   ls.stop_time AS reached_at, ls.stop_sequence,
-                   latest.stop_lat AS lat, latest.stop_lon AS lon, latest.stop_name,
-                   r.route_short_name, r.route_type, t.trip_short_name,
-                   m.route_id, m.trip_id, m.entity_id,
-                   ls.delay_seconds AS delay_seconds
-            FROM rt_trip_latest_stop ls
-            JOIN rt_trip_updates_hot h ON h.trip_update_id = ls.trip_update_id
-            LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-            LEFT JOIN static_trips t ON t.feed_id = h.feed_id AND t.trip_id = m.trip_id
-            LEFT JOIN static_routes r
-                   ON r.feed_id = h.feed_id AND r.route_id = COALESCE(t.route_id, m.route_id)
-            LEFT JOIN static_agency a
-                   ON a.feed_id = h.feed_id AND a.agency_id = COALESCE(r.agency_id, '')
-            LEFT JOIN static_stops latest
-                   ON latest.feed_id = h.feed_id AND latest.stop_id = ls.stop_id
-            -- The trip's final static stop, materialized by store-app as it writes the hot
-            -- tables: the schedule's last stop sequence and its planned-time offset, so this
-            -- refresh pays no per-row probe into static_stop_times. Used to tell a running trip
-            -- from one that has already finished - the hot tables keep an ended trip for the
-            -- retention window (one hour by default) after its last update, so the map has to
-            -- stop drawing it from the schedule rather than wait for the row to be pruned. A trip
-            -- whose row is missing (written before the materialization existed, or dropped by a
-            -- static revision swap) simply keeps its marker until its next update rebuilds it.
-            LEFT JOIN rt_trip_terminal_stop terminal ON terminal.trip_update_id = h.trip_update_id
-            -- The materialized row carries a cursor while the trip has not reached its first stop
-            -- yet (stop_sequence IS NULL); such a trip has no reached stop to plot until the
-            -- store-app advancer rebuilds the row, so it is filtered out here.
-            --
-            -- A trip without a position has no marker; the live rows carry the stop id, so a
-            -- feed whose static stops have no coordinates drops out here.
-            WHERE ls.stop_sequence IS NOT NULL
-              AND latest.stop_lat IS NOT NULL AND latest.stop_lon IS NOT NULL
-              -- Once the reached stop is the final one and its predicted (or, when the feed
-              -- publishes no prediction there, its planned) time has passed, the trip is over.
-              -- The grace period keeps a trip visible while it is arriving, even though the
-              -- terminal time has just gone by. The planned time is the materialized offset added
-              -- to the service day and resolved in the agency timezone - the same expression the
-              -- read-time lateral used to compute per row.
-              AND NOT (
-                  terminal.last_stop_sequence IS NOT NULL
-                  AND ls.stop_sequence >= terminal.last_stop_sequence
-                  AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
-                      AT TIME ZONE COALESCE(a.agency_timezone, 'UTC'))) IS NOT NULL
-                  AND COALESCE(ls.stop_time, ((m.start_date + terminal.last_stop_offset)
-                      AT TIME ZONE COALESCE(a.agency_timezone, 'UTC')))
-                      < now() - make_interval(secs => ?)
-              )
-            """;
-        // The statement text stays plain SQL - the materialized reads and the make_interval
-        // grace comparison have no DSL form - but execution and mapping run on the DSL context.
+        // update. The terminal join carries the schedule's last stop sequence and its planned-time
+        // offset, so this refresh pays no per-row probe into static_stop_times. A trip whose row
+        // is missing (written before the materialization existed, or dropped by a static revision
+        // swap) simply keeps its marker until its next update rebuilds it.
+        //
+        // The materialized row carries a cursor while the trip has not reached its first stop yet
+        // (stop_sequence IS NULL); such a trip has no reached stop to plot until the store-app
+        // advancer rebuilds the row, so it is filtered out. A trip without a position has no
+        // marker; the live rows carry the stop id, so a feed whose static stops have no
+        // coordinates drops out here.
         try {
-            var rows = dsl.resultQuery(sql, (double) endedGraceSeconds).fetch();
+            var rows = dsl.select(
+                            H.FEED_ID.cast(String.class).as("feed_id"),
+                            H.TRIP_UPDATE_ID,
+                            LS.STOP_TIME.as("reached_at"),
+                            LS.STOP_SEQUENCE,
+                            LATEST.STOP_LAT.as("lat"),
+                            LATEST.STOP_LON.as("lon"),
+                            LATEST.STOP_NAME,
+                            R.ROUTE_SHORT_NAME,
+                            R.ROUTE_TYPE,
+                            T.TRIP_SHORT_NAME,
+                            M.ROUTE_ID,
+                            M.TRIP_ID,
+                            M.ENTITY_ID,
+                            LS.DELAY_SECONDS)
+                    .from(LS)
+                    .join(H)
+                    .on(H.TRIP_UPDATE_ID.eq(LS.TRIP_UPDATE_ID))
+                    .leftJoin(M)
+                    .on(M.ID.eq(H.TRIP_UPDATE_ID))
+                    .leftJoin(T)
+                    .on(T.FEED_ID.eq(H.FEED_ID).and(T.TRIP_ID.eq(M.TRIP_ID)))
+                    .leftJoin(R)
+                    .on(R.FEED_ID.eq(H.FEED_ID).and(R.ROUTE_ID.eq(DSL.coalesce(T.ROUTE_ID, M.ROUTE_ID))))
+                    .leftJoin(A)
+                    .on(A.FEED_ID.eq(H.FEED_ID).and(A.AGENCY_ID.eq(DSL.coalesce(R.AGENCY_ID, DSL.inline("")))))
+                    .leftJoin(LATEST)
+                    .on(LATEST.FEED_ID.eq(H.FEED_ID).and(LATEST.STOP_ID.eq(LS.STOP_ID)))
+                    .leftJoin(TERMINAL)
+                    .on(TERMINAL.TRIP_UPDATE_ID.eq(H.TRIP_UPDATE_ID))
+                    .where(
+                            LS.STOP_SEQUENCE.isNotNull(),
+                            LATEST.STOP_LAT.isNotNull().and(LATEST.STOP_LON.isNotNull()),
+                            DSL.condition(NOT_ENDED_CONDITION, (double) endedGraceSeconds))
+                    .fetch();
             // One marker per trip: a feed can publish several hot rows for the same trip (another
             // entity or service date), and the row whose reached stop is latest in time is the
             // current prediction.
