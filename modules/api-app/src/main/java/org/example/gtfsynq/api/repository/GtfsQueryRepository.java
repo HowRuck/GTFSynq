@@ -32,7 +32,6 @@ import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.observability.Timed;
 import org.jooq.DSLContext;
-import org.jooq.Record;
 import org.jooq.SQLDialect;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
@@ -315,9 +314,8 @@ public class GtfsQueryRepository {
         // primary key).
         var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id = ANY(?)";
         var byId = new HashMap<Long, TripUpdateDto>(ids.size());
-        for (var r :
-                dsl.resultQuery(sql, new Object[] {ids.toArray(Long[]::new)}).fetch()) {
-            var row = tripUpdate(r);
+        for (var row :
+                dsl.resultQuery(sql, new Object[] {ids.toArray(Long[]::new)}).fetchInto(TripUpdateDto.class)) {
             byId.put(row.tripUpdateId(), row);
         }
         var items = new ArrayList<TripUpdateDto>(ids.size());
@@ -340,35 +338,10 @@ public class GtfsQueryRepository {
     public Optional<TripUpdateDto> liveTripUpdate(long tripUpdateId) {
         var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id = ?";
         try {
-            return Optional.ofNullable(dsl.resultQuery(sql, tripUpdateId).fetchOne(r -> tripUpdate(r)));
+            return Optional.ofNullable(dsl.resultQuery(sql, tripUpdateId).fetchOneInto(TripUpdateDto.class));
         } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
-    }
-
-    private static TripUpdateDto tripUpdate(Record r) {
-        return new TripUpdateDto(
-                r.get("trip_update_id", Long.class),
-                r.get("feed_id", String.class),
-                utc(r, "feed_ts"),
-                utc(r, "last_seen_at"),
-                r.get("entity_id", String.class),
-                r.get("trip_id", String.class),
-                r.get("route_id", String.class),
-                r.get("start_date", LocalDate.class),
-                r.get("start_time", LocalTime.class),
-                r.get("stop_time_update_count", Integer.class),
-                r.get("current_delay", Integer.class),
-                r.get("trip_short_name", String.class),
-                r.get("route_short_name", String.class),
-                r.get("route_long_name", String.class),
-                r.get("agency_name", String.class),
-                r.get("route_type", Integer.class),
-                r.get("latest_stop_lat", Double.class),
-                r.get("latest_stop_lon", Double.class),
-                r.get("latest_stop_name", String.class),
-                utc(r, "scheduled_start_at"),
-                utc(r, "last_stop_at"));
     }
 
     /// Stops of one live trip: the whole static schedule with the live stop time updates layered on

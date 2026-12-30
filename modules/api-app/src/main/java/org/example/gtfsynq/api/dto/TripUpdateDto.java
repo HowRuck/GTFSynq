@@ -1,10 +1,13 @@
 package org.example.gtfsynq.api.dto;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 
 /// A live trip update, joining the hot table with its metadata and static display names.
+/// Registered for reflection so jOOQ's record mapper can construct it in native images.
+@RegisterForReflection
 public record TripUpdateDto(
         long tripUpdateId,
         String feedId,

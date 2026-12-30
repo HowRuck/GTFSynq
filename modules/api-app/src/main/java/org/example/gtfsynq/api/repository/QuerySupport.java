@@ -152,9 +152,13 @@ final class QuerySupport {
 
     /// jOOQ settings shared by the read repositories: the driver-level query timeout
     /// backstop behind the datasource's server-side statement_timeout (application.yaml,
-    /// gtfsynq.api.query-timeout). The server error stays primary; this catches a hung
-    /// driver or dead socket the server cannot cancel.
+    /// gtfsynq.api.query-timeout), and record-component mapping so DTO records map from
+    /// query rows by name (snake_case columns match camelCase components). The server
+    /// error stays primary; the timeout catches a hung driver or dead socket the server
+    /// cannot cancel.
     static Settings settings(Duration queryTimeout) {
-        return new Settings().withQueryTimeout(Math.toIntExact(queryTimeout.toSeconds()));
+        return new Settings()
+                .withQueryTimeout(Math.toIntExact(queryTimeout.toSeconds()))
+                .withMapRecordComponentParameterNames(true);
     }
 }
