@@ -411,65 +411,7 @@ public class GtfsQueryRepository {
                    d.stop_name AS destination,
                    b.agency_name
             FROM (
-                WITH RECURSIVE family(feed_id, stop_id) AS (
-                    SELECT a.feed_id, a.stop_id
-                    FROM static_stop_aliases a
-                    WHERE a.stop_uid = ?
-                    UNION
-                    SELECT n.feed_id, n.stop_id
-                    FROM family f
-                    CROSS JOIN LATERAL (
-                        SELECT s.feed_id, s.parent_station AS stop_id
-                        FROM static_stops s
-                        WHERE s.feed_id = f.feed_id AND s.stop_id = f.stop_id
-                          AND s.parent_station IS NOT NULL AND s.parent_station <> ''
-                        UNION ALL
-                        SELECT c.feed_id, c.stop_id
-                        FROM static_stops c
-                        WHERE c.feed_id = f.feed_id AND c.parent_station = f.stop_id
-                    ) n
-                ),
-                -- Station-driven gap fill: read the schedule rows AT the family stops through the
-                -- (feed_id, stop_id) index, then keep only those whose trip is currently live. The
-                -- previous orientation probed the static schedule once per hot trip, so the board
-                -- cost grew with the whole hot table - seconds at a hundred thousand hot trips,
-                -- past the datasource statement timeout at production sizes - while nearly every
-                -- probe found nothing because most live trips never serve the selected station.
-                -- Trip, route and stop lookups are correlated LATERALs rather than plain joins:
-                -- the recursive family estimate is far too high, which otherwise makes the planner
-                -- hash-scan every static partition instead of probing rows by primary key.
-                station_schedule AS MATERIALIZED (
-                    SELECT st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
-                           st.arrival_time, st.arrival_time_overflow_days,
-                           st.departure_time, st.departure_time_overflow_days,
-                           t.route_id, r.route_short_name, r.agency_id, s.stop_name
-                    FROM family f
-                    CROSS JOIN LATERAL (
-                        SELECT st.feed_id, st.stop_sequence, st.stop_id, st.trip_id,
-                               st.arrival_time, st.arrival_time_overflow_days,
-                               st.departure_time, st.departure_time_overflow_days
-                        FROM static_stop_times st
-                        WHERE st.feed_id = f.feed_id AND st.stop_id = f.stop_id
-                    ) st
-                    CROSS JOIN LATERAL (
-                        SELECT t.route_id
-                        FROM static_trips t
-                        WHERE t.feed_id = st.feed_id AND t.trip_id = st.trip_id
-                        LIMIT 1
-                    ) t
-                    LEFT JOIN LATERAL (
-                        SELECT r.route_short_name, r.agency_id
-                        FROM static_routes r
-                        WHERE r.feed_id = st.feed_id AND r.route_id = t.route_id
-                        LIMIT 1
-                    ) r ON TRUE
-                    LEFT JOIN LATERAL (
-                        SELECT s.stop_name
-                        FROM static_stops s
-                        WHERE s.feed_id = st.feed_id AND s.stop_id = st.stop_id
-                        LIMIT 1
-                    ) s ON TRUE
-                ),
+                %3$s,
                 static_candidates AS (
                     SELECT x.trip_update_id, ss.feed_id, ss.stop_sequence, ss.stop_id, ss.trip_id,
                            ss.route_id, ss.route_short_name, ss.stop_name, ss.agency_id, x.start_date,
@@ -567,7 +509,7 @@ public class GtfsQueryRepository {
                 LIMIT 1
             ) d ON TRUE
             ORDER BY b.event_time ASC, b.trip_update_id ASC, b.stop_sequence ASC
-            """.formatted(liveEventTime, staticEventTime);
+            """.formatted(liveEventTime, staticEventTime, StationBoardCtes.withClause(dsl, stopUid));
         try {
             return dsl.resultQuery(
                             sql,
