@@ -281,8 +281,8 @@
       "sourceType": "github"
     },
     "modern-java": {
-      "commit": "f99086887dc0341fffb1fb1448357a02d6787163",
-      "computedHash": "550dadfb84be82d9dfc6a4b8b00fd8708855d6079b53e9ece131d05899bec196",
+      "commit": "1d47ca5195cc980e2a4f9fb59cb255e4403e2114",
+      "computedHash": "77b5e5886a83198e9db15e447d9c9c4ac6d6a7b54f0a957723f9cb55d67870d2",
       "ref": "main",
       "skillPath": "agent-plugins/modern-java-development/skills/modern-java/SKILL.md",
       "source": "brunoborges/javaevolved",
