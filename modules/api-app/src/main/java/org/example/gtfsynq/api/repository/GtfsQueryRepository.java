@@ -2,6 +2,7 @@ package org.example.gtfsynq.api.repository;
 
 import static org.example.gtfsynq.api.repository.QuerySupport.*;
 import static org.example.gtfsynq.jooq.tables.RtStopTimeUpdatesHot.RT_STOP_TIME_UPDATES_HOT;
+import static org.example.gtfsynq.jooq.tables.RtTripRouteResolution.RT_TRIP_ROUTE_RESOLUTION;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesHot.RT_TRIP_UPDATES_HOT;
 import static org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta.RT_TRIP_UPDATES_META;
 import static org.example.gtfsynq.jooq.tables.StaticAgency.STATIC_AGENCY;
@@ -31,8 +32,15 @@ import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
 import org.example.gtfsynq.api.dto.TripUpdateDto;
 import org.example.gtfsynq.api.observability.Timed;
+import org.example.gtfsynq.jooq.tables.RtTripRouteResolution;
+import org.example.gtfsynq.jooq.tables.RtTripUpdatesHot;
+import org.example.gtfsynq.jooq.tables.RtTripUpdatesMeta;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.SQLDialect;
+import org.jooq.SortField;
+import org.jooq.Table;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 
@@ -45,17 +53,16 @@ import org.jooq.impl.DSL;
 @Timed
 public class GtfsQueryRepository {
 
-    private static final Map<String, String> LIVE_SORTS = Map.of(
-            "lastSeenAt", "h.last_seen_at",
-            "feedTs", "h.feed_ts",
-            "tripId", "m.trip_id",
-            "routeId", "m.route_id");
+    /// Aliased tables for the live list queries; the SQL projection below keeps its own aliases.
+    private static final RtTripUpdatesHot H = RT_TRIP_UPDATES_HOT.as("h");
+    private static final RtTripUpdatesMeta M = RT_TRIP_UPDATES_META.as("m");
+    private static final RtTripRouteResolution RES = RT_TRIP_ROUTE_RESOLUTION.as("res");
 
-    /// The descriptor search predicate, shared by the plain and the filtered live queries; the
-    /// trigram index on rt_trip_updates_meta mirrors this expression exactly.
-    private static final String SEARCH_CONDITION =
-            "(coalesce(m.entity_id, '') || ' ' || coalesce(m.trip_id, '') || ' ' || coalesce(m.route_id, ''))"
-                    + " ILIKE ? ESCAPE '\\'";
+    private static final Map<String, Field<?>> LIVE_SORTS = Map.of(
+            "lastSeenAt", H.LAST_SEEN_AT,
+            "feedTs", H.FEED_TS,
+            "tripId", M.TRIP_ID,
+            "routeId", M.ROUTE_ID);
 
     /// Shared projection of a live trip update, used by the page query and the single-row lookup.
     private static final String LIVE_TRIP_UPDATE_COLUMNS = """
@@ -150,20 +157,6 @@ public class GtfsQueryRepository {
     /// The full live trip update projection, shared by the page query and the single-row lookup.
     private static final String LIVE_TRIP_UPDATE_SELECT = LIVE_TRIP_UPDATE_COLUMNS + LIVE_TRIP_UPDATE_FROM;
 
-    /// The sources of a filtered live page: the hot row, its descriptor and its write-time route
-    /// resolution. Lean on purpose - the page query selects only trip_update_id, so the static
-    /// joins and the latest-stop lateral of {@link #LIVE_TRIP_UPDATE_FROM} would only tax the rows
-    /// the sort walks past; the full projection runs afterwards for the ids of the page alone.
-    /// The descriptor join is inner for the same reason as in {@link #LIVE_TRIP_UPDATE_FROM}: the
-    /// store writes descriptor and hot row in one transaction.
-    private static final String LIVE_FILTERED_FROM = """
-        FROM rt_trip_updates_hot h
-        JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
-        JOIN rt_trip_route_resolution res ON res.trip_update_id = h.trip_update_id
-        """;
-
-    private static final String LIVE_FILTERED_COUNT = "SELECT count(*) " + LIVE_FILTERED_FROM;
-
     /// jOOQ context over the pooled datasource; the plain-SQL islands below run through it as
     /// {@code resultQuery}, so their statement text stays byte-identical while execution and
     /// mapping move off raw JDBC.
@@ -197,55 +190,58 @@ public class GtfsQueryRepository {
             // and a count cache; a dense filter could not even be counted inside the statement
             // timeout. The resolution makes every filter a plain predicate on an indexed column,
             // so one query answers every combination.
-            List<String> conditions = new ArrayList<>();
-            List<Object> parameters = new ArrayList<>();
+            var from = H.join(M).on(M.ID.eq(H.TRIP_UPDATE_ID)).join(RES).on(RES.TRIP_UPDATE_ID.eq(H.TRIP_UPDATE_ID));
+            var conditions = new ArrayList<Condition>();
             if (hasText(feedId)) {
-                conditions.add("h.feed_id = CAST(? AS feed_id_enum)");
-                parameters.add(feedId);
+                conditions.add(H.FEED_ID.eq(feedEnum(feedId)));
             }
             if (searchTerm != null) {
-                conditions.add(SEARCH_CONDITION);
-                addLike(parameters, searchTerm);
+                conditions.add(searchCondition(searchTerm));
             }
             if (hasText(agency)) {
-                conditions.add("res.agency_name = ?");
-                parameters.add(agency);
+                conditions.add(RES.AGENCY_NAME.eq(agency));
             }
             if (hasText(route)) {
-                conditions.add("res.effective_route_id ILIKE ? ESCAPE '\\'");
-                addLike(parameters, route);
+                conditions.add(RES.EFFECTIVE_ROUTE_ID.likeIgnoreCase(likePattern(route), '\\'));
             }
             if (routeType != null) {
-                conditions.add("res.route_type = ?");
-                parameters.add(routeType);
+                conditions.add(RES.ROUTE_TYPE.eq(routeType.shortValue()));
             }
-            var order = sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction)
-                    + ", h.trip_update_id DESC";
-            return livePage(
-                    LIVE_FILTERED_COUNT, LIVE_FILTERED_FROM, conditions, parameters, order, page, size, includeTotal);
+            return livePage(from, conditions, liveOrder(sort, direction), page, size, includeTotal);
         }
 
-        List<String> conditions = new ArrayList<>();
-        List<Object> parameters = new ArrayList<>();
+        // The descriptor join is inner on purpose: the store writes descriptor and hot row in one
+        // transaction, so a hot row without a descriptor does not occur, and with the inner join
+        // the planner may drive a filtered page from the descriptor's indexes (feed, trip, route
+        // and the search trigram) instead of scanning every hot row.
+        var from = H.join(M).on(M.ID.eq(H.TRIP_UPDATE_ID));
+        var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
-            conditions.add("h.feed_id = CAST(? AS feed_id_enum)");
-            parameters.add(feedId);
+            conditions.add(H.FEED_ID.eq(feedEnum(feedId)));
         }
         if (searchTerm != null) {
-            conditions.add(SEARCH_CONDITION);
-            addLike(parameters, searchTerm);
+            conditions.add(searchCondition(searchTerm));
         }
+        return livePage(from, conditions, liveOrder(sort, direction), page, size, includeTotal);
+    }
 
-        // A search term is answered from the descriptor's trigram index, and that needs the
-        // descriptor join to be inner. With no predicate on the descriptor, Postgres leaves the
-        // join out and counts the hot rows, where proving every descriptor exists costs an index
-        // probe per live trip (half a second at three million).
-        var metaJoin = searchTerm == null ? "LEFT JOIN" : "JOIN";
-        var count = "SELECT count(*) FROM rt_trip_updates_hot h " + metaJoin
-                + " rt_trip_updates_meta m ON m.id = h.trip_update_id";
-        String order =
-                sortColumn(LIVE_SORTS, sort, "h.last_seen_at") + " " + direction(direction) + ", h.trip_update_id DESC";
-        return livePage(count, LIVE_TRIP_UPDATE_FROM, conditions, parameters, order, page, size, includeTotal);
+    /// The descriptor search predicate; the trigram index on rt_trip_updates_meta mirrors this
+    /// expression exactly. Built from typed fields with inlined literals so the parse tree keeps
+    /// matching that index.
+    private static Condition searchCondition(String term) {
+        return DSL.concat(
+                        DSL.coalesce(M.ENTITY_ID, DSL.inline("")),
+                        DSL.inline(" "),
+                        DSL.coalesce(M.TRIP_ID, DSL.inline("")),
+                        DSL.inline(" "),
+                        DSL.coalesce(M.ROUTE_ID, DSL.inline("")))
+                .likeIgnoreCase(likePattern(term), '\\');
+    }
+
+    /// The sort fields of the live list: the requested column, then the id as tiebreak.
+    private static List<SortField<?>> liveOrder(String sort, String direction) {
+        var field = LIVE_SORTS.getOrDefault(sort, H.LAST_SEEN_AT);
+        return List.of("desc".equalsIgnoreCase(direction) ? field.desc() : field.asc(), H.TRIP_UPDATE_ID.desc());
     }
 
     /// Pages the live trip updates in two steps: the ids of the page, then the rows of those ids.
@@ -257,43 +253,32 @@ public class GtfsQueryRepository {
     /// discarded. Selecting only {@code trip_update_id} for the page keeps the walk cheap, and the
     /// projection then runs for the fifty rows that are actually returned.
     private PageResponse<TripUpdateDto> livePage(
-            String count,
-            String from,
-            List<String> conditions,
-            List<Object> parameters,
-            String order,
+            Table<?> from,
+            List<Condition> conditions,
+            List<SortField<?>> order,
             int page,
             int size,
             boolean includeTotal) {
         var pageIndex = Math.clamp(page, 0, MAX_PAGE);
         var pageSize = Math.clamp(size, 1, MAX_PAGE_SIZE);
-        var where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
-
         try {
             long total = -1;
             if (includeTotal) {
-                total = dsl.resultQuery(count + where, parameters.toArray())
-                        .fetchSingle()
-                        .get(0, Long.class);
+                total = dsl.selectCount().from(from).where(conditions).fetchOne(0, Long.class);
             }
-
-            var ids = livePageIds(from, where, parameters, order, pageIndex, pageSize);
+            var ids = dsl.select(H.TRIP_UPDATE_ID)
+                    .from(from)
+                    .where(conditions)
+                    .orderBy(order)
+                    .limit(pageSize)
+                    .offset((long) pageIndex * pageSize)
+                    .fetch(H.TRIP_UPDATE_ID);
             var items = liveRows(ids);
             var totalPages = includeTotal ? (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1) : -1;
             return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
         } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
-    }
-
-    /// The ids of one page of live trips, ordered like the full projection would be.
-    private List<Long> livePageIds(
-            String from, String where, List<Object> parameters, String order, int pageIndex, int pageSize) {
-        var sql = "SELECT h.trip_update_id " + from + where + " ORDER BY " + order + " LIMIT ? OFFSET ?";
-        var binds = new ArrayList<>(parameters);
-        binds.add(pageSize);
-        binds.add((long) pageIndex * pageSize);
-        return dsl.resultQuery(sql, binds.toArray()).fetch(r -> r.get(0, Long.class));
     }
 
     /// Loads the full projection for the ids of one page, keeping the order of {@code ids}.

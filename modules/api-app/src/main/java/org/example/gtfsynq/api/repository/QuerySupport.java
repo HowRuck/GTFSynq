@@ -74,10 +74,6 @@ final class QuerySupport {
         return term.length() > MAX_SEARCH_LENGTH ? term.substring(0, MAX_SEARCH_LENGTH) : term;
     }
 
-    static void addLike(List<Object> parameters, String term) {
-        parameters.add(likePattern(term));
-    }
-
     /// The escaped %term% pattern of the ILIKE predicates; backslash is their ESCAPE character.
     static String likePattern(String term) {
         var escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
@@ -86,10 +82,6 @@ final class QuerySupport {
 
     static String sortColumn(Map<String, String> allowed, String requested, String fallback) {
         return requested == null ? fallback : allowed.getOrDefault(requested, fallback);
-    }
-
-    static String direction(String requested) {
-        return "desc".equalsIgnoreCase(requested) ? "DESC" : "ASC";
     }
 
     /// The jOOQ sort order for a request direction.
