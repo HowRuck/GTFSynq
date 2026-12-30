@@ -273,7 +273,7 @@ public class StaticQueryRepository {
                 true,
                 page,
                 size,
-                r -> r.into(RouteDto.class));
+                RouteDto.class);
     }
 
     /// One row per stop of {@code static_stops}. Conditions are composed as typed {@link Condition}s,
@@ -315,7 +315,7 @@ public class StaticQueryRepository {
                 true,
                 page,
                 size,
-                r -> r.into(StopDto.class));
+                StopDto.class);
     }
 
     /// The merged view of stops across feeds, answered from the read models the store-app
@@ -409,7 +409,7 @@ public class StaticQueryRepository {
                 searchTerm != null,
                 page,
                 size,
-                r -> r.into(StopClusterDto.class));
+                StopClusterDto.class);
     }
 
     public PageResponse<TripDto> trips(
@@ -449,7 +449,33 @@ public class StaticQueryRepository {
                 true,
                 page,
                 size,
-                r -> r.into(TripDto.class));
+                TripDto.class);
+    }
+
+    /// Pages a jOOQ DSL list query over {@code table}, mapping rows into {@code dtoClass} by
+    /// name (snake_case columns match camelCase record components).
+    private <T> PageResponse<T> jooqPage(
+            Table<?> table,
+            SelectWhereStep<?> pageBase,
+            List<Condition> conditions,
+            String orderColumn,
+            SortOrder sortOrder,
+            String tiebreakColumn,
+            boolean filterFirst,
+            int page,
+            int size,
+            Class<T> dtoClass) {
+        return jooqPage(
+                table,
+                pageBase,
+                conditions,
+                orderColumn,
+                sortOrder,
+                tiebreakColumn,
+                filterFirst,
+                page,
+                size,
+                r -> r.into(dtoClass));
     }
 
     /// Pages a jOOQ DSL list query over {@code table}: clamps page/size, applies the conditions,
