@@ -1,8 +1,10 @@
 package org.example.gtfsynq.api.dto;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import java.time.OffsetDateTime;
 
 /// One current stop time update of a live trip.
+@RegisterForReflection
 public record StopTimeUpdateDto(
         long tripUpdateId,
         int stopSequence,

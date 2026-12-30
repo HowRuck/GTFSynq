@@ -37,10 +37,7 @@ public class MarkerQueryRepository {
             DataSource dataSource,
             @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace,
             @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
-        // bindOffsetDateTimeType=true so reachedAt reads as UTC directly, matching the
-        // utc() normalization the manual mapping applied.
-        this.dsl = DSL.using(
-                dataSource, SQLDialect.POSTGRES, settings(queryTimeout).withBindOffsetDateTimeType(true));
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, settings(queryTimeout));
         this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());
     }
 

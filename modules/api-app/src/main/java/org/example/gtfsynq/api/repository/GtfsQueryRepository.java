@@ -173,13 +173,7 @@ public class GtfsQueryRepository {
     public GtfsQueryRepository(
             DataSource dataSource,
             @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
-        // bindOffsetDateTimeType defaults to false, which binds OffsetDateTime values as
-        // varchar strings; the station board's timestamptz bounds need the driver's
-        // setObject(OffsetDateTime) path, which is what the raw JDBC code used. Reads are
-        // unaffected in output: both binding paths preserve the instant, and utc() normalizes
-        // the offset either way.
-        this.dsl = DSL.using(
-                dataSource, SQLDialect.POSTGRES, settings(queryTimeout).withBindOffsetDateTimeType(true));
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, settings(queryTimeout));
     }
 
     public PageResponse<TripUpdateDto> liveTripUpdates(
@@ -378,8 +372,8 @@ public class GtfsQueryRepository {
             SELECT b.trip_update_id, b.feed_id::text AS feed_id, b.stop_sequence, b.stop_id,
                    b.trip_id, b.route_id, b.route_short_name, b.stop_name,
                    b.event_time,
-                   b.scheduled_arrival_time, b.scheduled_departure_time,
-                   b.arrival_delay_seconds, b.departure_delay_seconds,
+                   %4$s AS scheduled_time,
+                   %5$s AS delay_seconds,
                    b.schedule_relationship,
                    d.stop_name AS destination,
                    b.agency_name
@@ -482,7 +476,12 @@ public class GtfsQueryRepository {
                 LIMIT 1
             ) d ON TRUE
             ORDER BY b.event_time ASC, b.trip_update_id ASC, b.stop_sequence ASC
-            """.formatted(liveEventTime, staticEventTime, StationBoardCtes.withClause(dsl, stopUid));
+            """.formatted(
+                        liveEventTime,
+                        staticEventTime,
+                        StationBoardCtes.withClause(dsl, stopUid),
+                        arrivals ? "b.scheduled_arrival_time" : "b.scheduled_departure_time",
+                        arrivals ? "b.arrival_delay_seconds" : "b.departure_delay_seconds");
         try {
             return dsl.resultQuery(
                             sql,
@@ -492,21 +491,7 @@ public class GtfsQueryRepository {
                             OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
                             OffsetDateTime.ofInstant(to, ZoneOffset.UTC),
                             Math.clamp(limit, 1, MAX_PAGE_SIZE))
-                    .fetch(r -> new StationBoardEntryDto(
-                            r.get("trip_update_id", Long.class),
-                            r.get("feed_id", String.class),
-                            r.get("trip_id", String.class),
-                            r.get("route_id", String.class),
-                            r.get("route_short_name", String.class),
-                            r.get("stop_id", String.class),
-                            r.get("stop_name", String.class),
-                            getInt(r, "stop_sequence"),
-                            utc(r, "event_time"),
-                            utc(r, arrivals ? "scheduled_arrival_time" : "scheduled_departure_time"),
-                            r.get(arrivals ? "arrival_delay_seconds" : "departure_delay_seconds", Integer.class),
-                            r.get("schedule_relationship", String.class),
-                            r.get("destination", String.class),
-                            r.get("agency_name", String.class)));
+                    .fetchInto(StationBoardEntryDto.class);
         } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }
@@ -540,8 +525,9 @@ public class GtfsQueryRepository {
                             RT_STOP_TIME_UPDATES_HOT.ASSIGNED_STOP_ID,
                             RT_STOP_TIME_UPDATES_HOT.LAST_SEEN_AT,
                             STATIC_STOPS.STOP_NAME,
-                            STATIC_STOPS.STOP_LAT,
-                            STATIC_STOPS.STOP_LON)
+                            STATIC_STOPS.STOP_LAT.as("lat"),
+                            STATIC_STOPS.STOP_LON.as("lon"),
+                            DSL.inline(true).as("realtime"))
                     .from(RT_STOP_TIME_UPDATES_HOT)
                     .leftJoin(STATIC_STOPS)
                     .on(STATIC_STOPS
@@ -551,24 +537,7 @@ public class GtfsQueryRepository {
                                     RT_STOP_TIME_UPDATES_HOT.STOP_ID, RT_STOP_TIME_UPDATES_HOT.ASSIGNED_STOP_ID))))
                     .where(RT_STOP_TIME_UPDATES_HOT.TRIP_UPDATE_ID.eq(tripUpdateId))
                     .orderBy(RT_STOP_TIME_UPDATES_HOT.STOP_SEQUENCE.asc())
-                    .fetch()
-                    .map(r -> new StopTimeUpdateDto(
-                            r.get(RT_STOP_TIME_UPDATES_HOT.TRIP_UPDATE_ID),
-                            r.get(RT_STOP_TIME_UPDATES_HOT.STOP_SEQUENCE),
-                            r.get(RT_STOP_TIME_UPDATES_HOT.STOP_ID),
-                            utc(r, "arrival_time"),
-                            r.get("arrival_delay", Integer.class),
-                            utc(r, "scheduled_arrival_time"),
-                            utc(r, "departure_time"),
-                            r.get("departure_delay", Integer.class),
-                            utc(r, "scheduled_departure_time"),
-                            r.get("schedule_relationship", String.class),
-                            r.get(RT_STOP_TIME_UPDATES_HOT.ASSIGNED_STOP_ID),
-                            r.get(STATIC_STOPS.STOP_NAME),
-                            r.get(STATIC_STOPS.STOP_LAT),
-                            r.get(STATIC_STOPS.STOP_LON),
-                            utc(r, "last_seen_at"),
-                            true));
+                    .fetchInto(StopTimeUpdateDto.class);
         } catch (DataAccessException e) {
             throw new IllegalStateException("Failed to query GTFS data", e);
         }

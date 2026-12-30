@@ -13,6 +13,7 @@ import static org.example.gtfsynq.jooq.tables.StopStations.STOP_STATIONS;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,8 +58,8 @@ public class StaticQueryRepository {
 
     private static final Map<String, String> ROUTE_SORTS = Map.of(
             "routeId", "route_id",
-            "shortName", "route_short_name",
-            "longName", "route_long_name",
+            "shortName", "short_name",
+            "longName", "long_name",
             "routeType", "route_type");
 
     private static final Map<String, String> STOP_SORTS =
@@ -131,15 +132,15 @@ public class StaticQueryRepository {
                         r.get("source_etag", String.class),
                         r.get("source_last_modified", String.class),
                         r.get("size_bytes", Long.class),
-                        utc(r, "ingested_at"),
-                        utc(r, "loaded_at"),
+                        r.get("ingested_at", OffsetDateTime.class),
+                        r.get("loaded_at", OffsetDateTime.class),
                         stringList(r, "agency_names"),
                         r.get("kind", String.class),
                         r.get("poll_status", String.class),
-                        utc(r, "last_polled_at"),
+                        r.get("last_polled_at", OffsetDateTime.class),
                         r.get("ingestion_stage", String.class),
-                        utc(r, "ingestion_started_at"),
-                        utc(r, "ingestion_finished_at"),
+                        r.get("ingestion_started_at", OffsetDateTime.class),
+                        r.get("ingestion_finished_at", OffsetDateTime.class),
                         r.get("ingestion_outcome", String.class),
                         r.get("validation_violations", Long.class),
                         r.get("validation_skipped_rows", Long.class),
@@ -259,11 +260,11 @@ public class StaticQueryRepository {
                 dsl.select(
                                 STATIC_ROUTES.FEED_ID.cast(String.class).as("feed_id"),
                                 STATIC_ROUTES.ROUTE_ID,
-                                STATIC_ROUTES.ROUTE_SHORT_NAME,
-                                STATIC_ROUTES.ROUTE_LONG_NAME,
+                                STATIC_ROUTES.ROUTE_SHORT_NAME.as("short_name"),
+                                STATIC_ROUTES.ROUTE_LONG_NAME.as("long_name"),
                                 STATIC_ROUTES.ROUTE_TYPE,
-                                STATIC_ROUTES.ROUTE_COLOR,
-                                STATIC_ROUTES.ROUTE_TEXT_COLOR)
+                                STATIC_ROUTES.ROUTE_COLOR.as("color"),
+                                STATIC_ROUTES.ROUTE_TEXT_COLOR.as("text_color"))
                         .from(STATIC_ROUTES),
                 conditions,
                 sortColumn(ROUTE_SORTS, sort, "route_id"),
@@ -272,14 +273,7 @@ public class StaticQueryRepository {
                 true,
                 page,
                 size,
-                r -> new RouteDto(
-                        r.get("feed_id", String.class),
-                        r.get("route_id", String.class),
-                        r.get("route_short_name", String.class),
-                        r.get("route_long_name", String.class),
-                        r.get("route_type", Short.class).intValue(),
-                        r.get("route_color", String.class),
-                        r.get("route_text_color", String.class)));
+                r -> r.into(RouteDto.class));
     }
 
     /// One row per stop of {@code static_stops}. Conditions are composed as typed {@link Condition}s,
@@ -309,8 +303,8 @@ public class StaticQueryRepository {
                                 STATIC_STOPS.FEED_ID.cast(String.class).as("feed_id"),
                                 STATIC_STOPS.STOP_ID,
                                 STATIC_STOPS.STOP_NAME,
-                                STATIC_STOPS.STOP_LAT,
-                                STATIC_STOPS.STOP_LON,
+                                STATIC_STOPS.STOP_LAT.as("lat"),
+                                STATIC_STOPS.STOP_LON.as("lon"),
                                 STATIC_STOPS.LOCATION_TYPE,
                                 STATIC_STOPS.PARENT_STATION)
                         .from(STATIC_STOPS),
@@ -321,17 +315,7 @@ public class StaticQueryRepository {
                 true,
                 page,
                 size,
-                r -> {
-                    Short lt = r.get("location_type", Short.class);
-                    return new StopDto(
-                            r.get("feed_id", String.class),
-                            r.get("stop_id", String.class),
-                            r.get("stop_name", String.class),
-                            r.get("stop_lat", Double.class),
-                            r.get("stop_lon", Double.class),
-                            lt == null ? null : lt.intValue(),
-                            r.get("parent_station", String.class));
-                });
+                r -> r.into(StopDto.class));
     }
 
     /// The merged view of stops across feeds, answered from the read models the store-app
@@ -406,8 +390,8 @@ public class StaticQueryRepository {
                 dsl.select(
                                 table.field(DSL.name("stop_uid")),
                                 table.field(DSL.name("stop_name")),
-                                table.field(DSL.name("stop_lat")),
-                                table.field(DSL.name("stop_lon")),
+                                table.field(DSL.name("stop_lat")).as("lat"),
+                                table.field(DSL.name("stop_lon")).as("lon"),
                                 table.field(DSL.name("canonical_feed"), FeedIdEnum.class)
                                         .cast(String.class)
                                         .as("canonical_feed"),
@@ -425,15 +409,7 @@ public class StaticQueryRepository {
                 searchTerm != null,
                 page,
                 size,
-                r -> new StopClusterDto(
-                        r.get("stop_uid", String.class),
-                        r.get("stop_name", String.class),
-                        r.get("stop_lat", Double.class),
-                        r.get("stop_lon", Double.class),
-                        r.get("canonical_feed", String.class),
-                        r.get("canonical_stop_id", String.class),
-                        r.get("feed_count", Integer.class),
-                        r.get("member_count", Integer.class).longValue()));
+                r -> r.into(StopClusterDto.class));
     }
 
     public PageResponse<TripDto> trips(
@@ -473,15 +449,7 @@ public class StaticQueryRepository {
                 true,
                 page,
                 size,
-                r -> {
-                    Short dir = r.get("direction_id", Short.class);
-                    return new TripDto(
-                            r.get("feed_id", String.class),
-                            r.get("trip_id", String.class),
-                            r.get("route_id", String.class),
-                            r.get("service_id", String.class),
-                            dir == null ? null : dir.intValue());
-                });
+                r -> r.into(TripDto.class));
     }
 
     /// Pages a jOOQ DSL list query over {@code table}: clamps page/size, applies the conditions,

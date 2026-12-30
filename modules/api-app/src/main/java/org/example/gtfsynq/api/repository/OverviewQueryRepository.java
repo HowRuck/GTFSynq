@@ -10,7 +10,6 @@ import jakarta.inject.Inject;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,8 +83,7 @@ public class OverviewQueryRepository {
                     row.get(3, Long.class),
                     row.get(4, Long.class),
                     row.get(5, Long.class),
-                    // The driver returned UTC; jOOQ reads the session zone - same instant.
-                    lastSeenAt == null ? null : lastSeenAt.withOffsetSameInstant(ZoneOffset.UTC),
+                    lastSeenAt,
                     feedHealth("static"),
                     feedHealth("realtime"));
             cachedOverview = result;

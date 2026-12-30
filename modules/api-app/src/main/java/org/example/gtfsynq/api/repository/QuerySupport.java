@@ -2,8 +2,6 @@ package org.example.gtfsynq.api.repository;
 
 import java.sql.SQLException;
 import java.time.Duration;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -143,22 +141,18 @@ final class QuerySupport {
         return List.of();
     }
 
-    /// A timestamptz column normalized to UTC, matching what the JDBC driver's
-    /// getObject(OffsetDateTime.class) returned before the DSL conversion.
-    static OffsetDateTime utc(Record r, String column) {
-        var value = r.get(column, OffsetDateTime.class);
-        return value == null ? null : value.withOffsetSameInstant(ZoneOffset.UTC);
-    }
-
     /// jOOQ settings shared by the read repositories: the driver-level query timeout
     /// backstop behind the datasource's server-side statement_timeout (application.yaml,
-    /// gtfsynq.api.query-timeout), and record-component mapping so DTO records map from
-    /// query rows by name (snake_case columns match camelCase components). The server
+    /// gtfsynq.api.query-timeout), record-component mapping so DTO records map from
+    /// query rows by name (snake_case columns match camelCase components), and the
+    /// driver's setObject(OffsetDateTime) bind/read path so timestamptz values keep
+    /// their instant and read back as UTC rather than the session zone. The server
     /// error stays primary; the timeout catches a hung driver or dead socket the server
     /// cannot cancel.
     static Settings settings(Duration queryTimeout) {
         return new Settings()
                 .withQueryTimeout(Math.toIntExact(queryTimeout.toSeconds()))
-                .withMapRecordComponentParameterNames(true);
+                .withMapRecordComponentParameterNames(true)
+                .withBindOffsetDateTimeType(true);
     }
 }
