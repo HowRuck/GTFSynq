@@ -304,9 +304,15 @@ public class GtfsQueryRepository {
         if (ids.isEmpty()) {
             return List.of();
         }
-        var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id IN (" + "?,".repeat(ids.size() - 1) + "?)";
+        // One array bind instead of one bind per id: the Object[] wrapper on the fetch
+        // below keeps the Long[] a single binding (bare varargs would spread it into one
+        // bind per element), and = ANY(?) plans identically to the IN list it replaces -
+        // Postgres rewrites IN to ANY internally (verified with EXPLAIN on the hot table's
+        // primary key).
+        var sql = LIVE_TRIP_UPDATE_SELECT + " WHERE h.trip_update_id = ANY(?)";
         var byId = new HashMap<Long, TripUpdateDto>(ids.size());
-        for (var r : dsl.resultQuery(sql, ids.toArray()).fetch()) {
+        for (var r :
+                dsl.resultQuery(sql, new Object[] {ids.toArray(Long[]::new)}).fetch()) {
             var row = tripUpdate(r);
             byId.put(row.tripUpdateId(), row);
         }
