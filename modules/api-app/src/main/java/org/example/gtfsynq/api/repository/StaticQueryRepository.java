@@ -12,11 +12,13 @@ import static org.example.gtfsynq.jooq.tables.StopStations.STOP_STATIONS;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.RouteDto;
 import org.example.gtfsynq.api.dto.StaticFeedDto;
@@ -47,8 +49,10 @@ public class StaticQueryRepository {
     private final DSLContext dsl;
 
     @Inject
-    public StaticQueryRepository(DataSource dataSource) {
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+    public StaticQueryRepository(
+            DataSource dataSource,
+            @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, settings(queryTimeout));
     }
 
     private static final Map<String, String> ROUTE_SORTS = Map.of(

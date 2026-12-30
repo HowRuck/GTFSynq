@@ -1,6 +1,7 @@
 package org.example.gtfsynq.api.repository;
 
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import org.example.gtfsynq.api.dto.ValidationSampleDto;
 import org.example.gtfsynq.jooq.enums.FeedIdEnum;
 import org.jooq.Record;
 import org.jooq.SortOrder;
+import org.jooq.conf.Settings;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -146,5 +148,13 @@ final class QuerySupport {
     static OffsetDateTime utc(Record r, String column) {
         var value = r.get(column, OffsetDateTime.class);
         return value == null ? null : value.withOffsetSameInstant(ZoneOffset.UTC);
+    }
+
+    /// jOOQ settings shared by the read repositories: the driver-level query timeout
+    /// backstop behind the datasource's server-side statement_timeout (application.yaml,
+    /// gtfsynq.api.query-timeout). The server error stays primary; this catches a hung
+    /// driver or dead socket the server cannot cancel.
+    static Settings settings(Duration queryTimeout) {
+        return new Settings().withQueryTimeout(Math.toIntExact(queryTimeout.toSeconds()));
     }
 }

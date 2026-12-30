@@ -35,8 +35,9 @@ public class MarkerQueryRepository {
     @Inject
     public MarkerQueryRepository(
             DataSource dataSource,
-            @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace) {
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+            @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace,
+            @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, settings(queryTimeout));
         this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());
     }
 

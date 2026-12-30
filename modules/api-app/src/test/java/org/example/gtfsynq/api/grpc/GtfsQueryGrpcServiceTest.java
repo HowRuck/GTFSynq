@@ -28,7 +28,10 @@ class GtfsQueryGrpcServiceTest {
     private final MarkerSnapshot markers =
             new MarkerSnapshot(markerRepository, new SimpleMeterRegistry(), Duration.ofSeconds(10));
     private final GtfsQueryGrpcService service = new GtfsQueryGrpcService(
-            repository, new OverviewQueryRepository(null), new StaticQueryRepository(null), markers);
+            repository,
+            new OverviewQueryRepository(null, Duration.ofSeconds(30)),
+            new StaticQueryRepository(null, Duration.ofSeconds(30)),
+            markers);
 
     @Test
     void servesTheMarkerSnapshotFromTheCache() {
@@ -127,7 +130,7 @@ class GtfsQueryGrpcServiceTest {
         boolean failing;
 
         CountingMarkerRepository() {
-            super(null, Duration.ofMinutes(5));
+            super(null, Duration.ofMinutes(5), Duration.ofSeconds(30));
         }
 
         @Override
@@ -145,7 +148,7 @@ class GtfsQueryGrpcServiceTest {
     static final class CountingRepository extends GtfsQueryRepository {
 
         CountingRepository() {
-            super(null);
+            super(null, Duration.ofSeconds(30));
         }
 
         @Override

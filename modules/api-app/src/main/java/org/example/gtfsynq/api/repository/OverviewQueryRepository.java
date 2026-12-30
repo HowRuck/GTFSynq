@@ -8,6 +8,7 @@ import static org.example.gtfsynq.jooq.tables.StaticFeeds.STATIC_FEEDS;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.dto.FeedHealthDto;
 import org.example.gtfsynq.api.dto.OverviewDto;
 import org.example.gtfsynq.api.observability.Timed;
@@ -44,8 +46,10 @@ public class OverviewQueryRepository {
     private volatile long cachedOverviewAt;
 
     @Inject
-    public OverviewQueryRepository(DataSource dataSource) {
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES);
+    public OverviewQueryRepository(
+            DataSource dataSource,
+            @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
+        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, QuerySupport.settings(queryTimeout));
     }
 
     public OverviewDto overview() {

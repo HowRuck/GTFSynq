@@ -12,6 +12,7 @@ import static org.example.gtfsynq.jooq.tables.StaticStops.STATIC_STOPS;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.api.dto.PageResponse;
 import org.example.gtfsynq.api.dto.StationBoardEntryDto;
 import org.example.gtfsynq.api.dto.StopTimeUpdateDto;
@@ -32,7 +34,6 @@ import org.example.gtfsynq.api.observability.Timed;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.SQLDialect;
-import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 
@@ -170,13 +171,16 @@ public class GtfsQueryRepository {
     private final DSLContext dsl;
 
     @Inject
-    public GtfsQueryRepository(DataSource dataSource) {
+    public GtfsQueryRepository(
+            DataSource dataSource,
+            @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
         // bindOffsetDateTimeType defaults to false, which binds OffsetDateTime values as
         // varchar strings; the station board's timestamptz bounds need the driver's
         // setObject(OffsetDateTime) path, which is what the raw JDBC code used. Reads are
         // unaffected in output: both binding paths preserve the instant, and utc() normalizes
         // the offset either way.
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, new Settings().withBindOffsetDateTimeType(true));
+        this.dsl = DSL.using(
+                dataSource, SQLDialect.POSTGRES, settings(queryTimeout).withBindOffsetDateTimeType(true));
     }
 
     public PageResponse<TripUpdateDto> liveTripUpdates(

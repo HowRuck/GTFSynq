@@ -102,6 +102,12 @@ quarkus:
 # steady-state size; the per-session JSON multiplication in ui-app is the dominant cost at scale.
 gtfsynq:
   api:
+    # Driver-level query timeout on every read: a backstop behind the datasource's
+    # server-side statement_timeout (the options in quarkus.datasource above). The server
+    # error stays primary at 15s; this catches a hung driver or dead socket the server
+    # cannot cancel, so a runaway query cannot pin a pool connection indefinitely.
+    # Keep it above the server-side value.
+    query-timeout: ${GTFS_API_QUERY_TIMEOUT:30s}
     markers:
       refresh-interval: ${GTFS_MARKERS_REFRESH_INTERVAL:30s}
       # A trip leaves the map once it has reached its final static stop and that stop's predicted
