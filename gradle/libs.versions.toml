@@ -48,7 +48,7 @@ jooq = "3.21.10"
 testcontainers = "2.0.5"
 # Matches the Flyway the Quarkus BOM manages for store-app, so the codegen database migrates
 # with exactly the same runner version as the applications.
-flyway = "13.12.2"
+flyway = "13.15.0"
 # Matches the JDBC driver the Quarkus BOM manages.
 postgresql-driver = "42.7.15"
 
