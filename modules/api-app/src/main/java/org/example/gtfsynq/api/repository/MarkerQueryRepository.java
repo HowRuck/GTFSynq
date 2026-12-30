@@ -37,7 +37,10 @@ public class MarkerQueryRepository {
             DataSource dataSource,
             @ConfigProperty(name = "gtfsynq.api.markers.ended-grace", defaultValue = "5m") Duration endedGrace,
             @ConfigProperty(name = "gtfsynq.api.query-timeout", defaultValue = "30s") Duration queryTimeout) {
-        this.dsl = DSL.using(dataSource, SQLDialect.POSTGRES, settings(queryTimeout));
+        // bindOffsetDateTimeType=true so reachedAt reads as UTC directly, matching the
+        // utc() normalization the manual mapping applied.
+        this.dsl = DSL.using(
+                dataSource, SQLDialect.POSTGRES, settings(queryTimeout).withBindOffsetDateTimeType(true));
         this.endedGraceSeconds = Math.max(0, endedGrace.toSeconds());
     }
 
@@ -77,11 +80,11 @@ public class MarkerQueryRepository {
         // update.
         var sql = """
             SELECT h.feed_id::text AS feed_id, h.trip_update_id,
-                   ls.stop_time, ls.stop_sequence,
-                   latest.stop_lat, latest.stop_lon, latest.stop_name,
+                   ls.stop_time AS reached_at, ls.stop_sequence,
+                   latest.stop_lat AS lat, latest.stop_lon AS lon, latest.stop_name,
                    r.route_short_name, r.route_type, t.trip_short_name,
                    m.route_id, m.trip_id, m.entity_id,
-                   ls.delay_seconds AS current_delay
+                   ls.delay_seconds AS delay_seconds
             FROM rt_trip_latest_stop ls
             JOIN rt_trip_updates_hot h ON h.trip_update_id = ls.trip_update_id
             LEFT JOIN rt_trip_updates_meta m ON m.id = h.trip_update_id
@@ -135,19 +138,10 @@ public class MarkerQueryRepository {
             var byTrip = new HashMap<TripKey, MarkerRow>();
             List<TripMarkerDto> unkeyed = new ArrayList<>();
             for (var r : rows) {
-                var marker = new TripMarkerDto(
-                        r.get("trip_update_id", Long.class),
-                        r.get("stop_lat", Double.class),
-                        r.get("stop_lon", Double.class),
-                        r.get("route_short_name", String.class),
-                        r.get("trip_short_name", String.class),
-                        r.get("route_id", String.class),
-                        r.get("trip_id", String.class),
-                        r.get("route_type", Integer.class),
-                        r.get("stop_name", String.class),
-                        r.get("current_delay", Integer.class),
-                        utc(r, "stop_time"));
-                var keyId = r.get("trip_id", String.class);
+                // DTO fields map by name (snake_case columns match camelCase components);
+                // only the dedup-only columns are read manually below.
+                var marker = r.into(TripMarkerDto.class);
+                var keyId = marker.tripId();
                 if (keyId == null || keyId.isBlank()) {
                     // Some feeds publish frequency-based updates without a trip id; the entity id
                     // is then the only stable identifier across messages.
@@ -159,7 +153,7 @@ public class MarkerQueryRepository {
                     unkeyed.add(marker);
                     continue;
                 }
-                var stopTime = utc(r, "stop_time");
+                var stopTime = marker.reachedAt();
                 var stopSequence = getInt(r, "stop_sequence");
                 var key = new TripKey(r.get("feed_id", String.class), keyId);
                 var existing = byTrip.get(key);
