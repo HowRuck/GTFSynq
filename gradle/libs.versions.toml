@@ -38,7 +38,7 @@ yavi = "0.18.4"
 vaadin-chartjs = "2.1.0"
 # CSS color model for the theme picker: parsing, OKLCH conversion, zero dependencies.
 virit-color = "1.2.0"
-lucide-icons = "1.94.0"
+lucide-icons = "1.98.0"
 
 # jOOQ runtime + codegen. Not managed by the Quarkus BOM, so the version is pinned here.
 jooq = "3.21.10"
