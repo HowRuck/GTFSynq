@@ -365,7 +365,7 @@ vaadin-grid::part(countdown-upcoming) {
  * unavailable states keep the Card title typography.
  */
 .live-map-lock-card.loading {
-    --vaadin-card-title-font-size: var(--aura-font-size-s);
+    --vaadin-card-title-font-size: var(--aura-font-size-m);
     --vaadin-card-title-font-weight: 400;
     --vaadin-card-title-color: var(--vaadin-text-color-secondary);
 }
@@ -518,7 +518,7 @@ vaadin-grid::part(active-trip first-column-cell) {
  */
 .loading-indicator {
     color: var(--vaadin-text-color-secondary);
-    font-size: var(--aura-font-size-s);
+    font-size: var(--aura-font-size-m);
 }
 
 .trip-detail-error {
