@@ -8,6 +8,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import io.github.dr0idbot.vlucide.LucideIcon;
 import java.util.List;
 import org.example.gtfsynq.ui.component.ColorField;
+import org.example.gtfsynq.ui.support.GeneratedThemeSheet;
 import org.example.gtfsynq.ui.support.ThemeGenerator;
 import org.example.gtfsynq.ui.support.ThemeGenerator.Options;
 
@@ -99,10 +100,9 @@ public class ThemePickerPanel extends VerticalLayout {
         }
         var theme = ThemeGenerator.generate(
                 accent.getValue(), lightBackground.getValue(), darkBackground.getValue(), Options.DEFAULT);
-        // The injection lives in settings/generated-theme.ts and runs through GeneratedThemeJs, so no
-        // JavaScript string crosses to the browser and the strict Content Security Policy runs it.
-        getUI().ifPresent(ui ->
-                ui.getPage().executeModuleJs(GeneratedThemeJs.class).applyGeneratedTheme(theme.css()));
+        // The generated CSS is served from a session stream resource and loaded through the
+        // page's dynamic stylesheet API, so repeated applies replace instead of stacking.
+        getUI().ifPresent(ui -> GeneratedThemeSheet.apply(ui, theme.css()));
         // Fill the pickers with the background colors the theme was generated from, so the fields
         // show the applied theme rather than the raw input. These are server-side sets, so the
         // edit-time linking below does not fire on them.
