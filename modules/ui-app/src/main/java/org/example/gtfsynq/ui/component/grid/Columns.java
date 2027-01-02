@@ -414,7 +414,7 @@ public final class Columns {
             return delay;
         }
         var icon = LucideIcon.CORNER_UP_LEFT.create();
-        icon.getElement().setAttribute("title", grid.getTranslation("column.currentDelay.backfilled"));
+        icon.setTooltipText(grid.getTranslation("column.currentDelay.backfilled"));
         icon.addClassName("delay-backfilled-icon");
         var cell = new HorizontalLayout(delay, icon);
         cell.setPadding(false);

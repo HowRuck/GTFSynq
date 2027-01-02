@@ -327,7 +327,7 @@ public class TripDetailPanel extends VerticalLayout {
         var name = new Span(Columns.stopName(stop));
         name.addClassName("trip-timeline-name");
         if (stop.stopId() != null) {
-            name.getElement().setAttribute("title", stop.stopId());
+            name.setTitle(stop.stopId());
         }
 
         var sequence = new Span(String.valueOf(stop.sequence()));
