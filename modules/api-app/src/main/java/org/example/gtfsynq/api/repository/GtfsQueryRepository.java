@@ -460,13 +460,32 @@ public class GtfsQueryRepository {
                 ORDER BY st.stop_sequence DESC
                 LIMIT 1
             ) d ON TRUE
+            -- When a stop carries no delay of its own, fall back to the most recent earlier stop
+            -- of the same trip that reports one. A feed that publishes predictions only for some
+            -- stops (or fills gaps from the static schedule) still shows the trip's current delay
+            -- instead of N/A. The probe walks the hot table's primary key backwards from this
+            -- stop's sequence, so it is one indexed lookup per returned row.
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(h2.effective_arrival_delay, h2.arrival_delay) AS arr_delay,
+                       COALESCE(h2.effective_departure_delay, h2.departure_delay) AS dep_delay
+                FROM rt_stop_time_updates_hot h2
+                WHERE h2.trip_update_id = b.trip_update_id
+                  AND h2.stop_sequence < b.stop_sequence
+                  AND h2.schedule_relationship <> 'SKIPPED'::schedule_relationship_enum
+                  AND (COALESCE(h2.effective_arrival_delay, h2.arrival_delay) IS NOT NULL
+                       OR COALESCE(h2.effective_departure_delay, h2.departure_delay) IS NOT NULL)
+                ORDER BY h2.stop_sequence DESC
+                LIMIT 1
+            ) prev_delay ON TRUE
             ORDER BY b.event_time ASC, b.trip_update_id ASC, b.stop_sequence ASC
             """.formatted(
                         liveEventTime,
                         staticEventTime,
                         StationBoardCtes.withClause(dsl, stopUid),
                         arrivals ? "b.scheduled_arrival_time" : "b.scheduled_departure_time",
-                        arrivals ? "b.arrival_delay_seconds" : "b.departure_delay_seconds");
+                        arrivals
+                                ? "COALESCE(b.arrival_delay_seconds, prev_delay.arr_delay)"
+                                : "COALESCE(b.departure_delay_seconds, prev_delay.dep_delay)");
         try {
             return dsl.resultQuery(
                             sql,
