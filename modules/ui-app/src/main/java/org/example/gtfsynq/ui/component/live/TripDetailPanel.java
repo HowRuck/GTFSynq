@@ -333,13 +333,14 @@ public class TripDetailPanel extends VerticalLayout {
         var sequence = new Span(String.valueOf(stop.sequence()));
         sequence.addClassName("trip-timeline-sequence");
 
-        var labels = new HorizontalLayout(name, sequence);
+        var labels = new HorizontalLayout();
         labels.setPadding(false);
         labels.setWidthFull();
         labels.setWrap(true);
         labels.setAlignItems(Alignment.CENTER);
-        labels.setFlexGrow(1, name);
 
+        // Badges sit before the sequence number so they align at the left edge of every row,
+        // instead of floating after the stop name where their position shifts with name length.
         if (state == StopState.CURRENT) {
             var current = new Badge(getTranslation("live.detail.current"));
             current.addThemeVariants(BadgeVariant.SUCCESS, BadgeVariant.SMALL);
@@ -356,6 +357,9 @@ public class TripDetailPanel extends VerticalLayout {
             scheduled.getElement().setAttribute("title", getTranslation("live.stop.scheduled.title"));
             labels.add(scheduled);
         }
+
+        labels.add(sequence, name);
+        labels.setFlexGrow(1, name);
 
         var times = new HorizontalLayout();
         times.setPadding(false);
