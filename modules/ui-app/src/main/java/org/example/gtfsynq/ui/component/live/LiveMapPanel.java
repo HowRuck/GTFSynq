@@ -207,6 +207,10 @@ public class LiveMapPanel extends Div {
     private void applyLock() {
         var lock = viewModel.mapLock().get();
         map.getElement().setAttribute("inert", lock.locked());
+        // The loading state speaks with the shared loading indicator's quiet label (see
+        // styles.css), so the map's and the grid's loading screens on the live view match; the
+        // other states keep the Card title typography.
+        lockCard.getElement().getClassList().set("loading", lock instanceof MapLock.Loading);
         switch (lock) {
             case MapLock.Open ignored -> {
                 // Nothing to show: the map stays interactive.

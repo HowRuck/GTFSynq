@@ -357,6 +357,18 @@ vaadin-grid::part(countdown-upcoming) {
     overflow-wrap: break-word;
 }
 
+/*
+ * While the markers load, the lock card's title is a loading label, not a heading: it takes the
+ * same size, weight and secondary colour as the shared loading indicator (.loading-indicator), so
+ * the map's and the grid's loading screens read alike. The stale and unavailable states keep the
+ * Card title typography.
+ */
+.live-map-lock-card.loading [slot="title"] {
+    font-size: var(--aura-font-size-s);
+    font-weight: 400;
+    color: var(--vaadin-text-color-secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .live-map-lock,
     .grid-loading-overlay {
