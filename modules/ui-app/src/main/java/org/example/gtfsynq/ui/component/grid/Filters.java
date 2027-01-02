@@ -34,7 +34,7 @@ public final class Filters {
     public static ComboBox<String> feed(Supplier<List<String>> feedIds, String placeholder, Consumer<String> onChange) {
         var feed = new ComboBox<String>();
         feed.setPlaceholder(placeholder);
-        feed.getElement().setAttribute("aria-label", placeholder);
+        feed.setAriaLabel(placeholder);
         feed.setClearButtonVisible(true);
         feed.setAllowCustomValue(false);
         feed.setWidth("12rem");
@@ -64,7 +64,7 @@ public final class Filters {
             Supplier<List<String>> agencyNames, String placeholder, Consumer<String> onChange) {
         var agency = new ComboBox<String>();
         agency.setPlaceholder(placeholder);
-        agency.getElement().setAttribute("aria-label", placeholder);
+        agency.setAriaLabel(placeholder);
         agency.setClearButtonVisible(true);
         agency.setAllowCustomValue(false);
         agency.setWidth("16rem");
@@ -91,7 +91,7 @@ public final class Filters {
     public static TextField search(String placeholder, Consumer<String> onChange) {
         var search = new TextField();
         search.setPlaceholder(placeholder);
-        search.getElement().setAttribute("aria-label", placeholder);
+        search.setAriaLabel(placeholder);
         search.setClearButtonVisible(true);
         search.setWidth("18rem");
         search.addThemeVariants(TextFieldVariant.SMALL);
@@ -154,7 +154,7 @@ public final class Filters {
             String placeholder, String width, Map<T, String> options, Consumer<T> onChange) {
         var select = new ComboBox<T>();
         select.setPlaceholder(placeholder);
-        select.getElement().setAttribute("aria-label", placeholder);
+        select.setAriaLabel(placeholder);
         select.setClearButtonVisible(true);
         select.setAllowCustomValue(false);
         select.setWidth(width);

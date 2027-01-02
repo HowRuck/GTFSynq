@@ -128,7 +128,7 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
     private TextField routeFilter() {
         var route = new TextField();
         route.setPlaceholder(getTranslation("filter.route.placeholder"));
-        route.getElement().setAttribute("aria-label", getTranslation("filter.route.placeholder"));
+        route.setAriaLabel(getTranslation("filter.route.placeholder"));
         route.setClearButtonVisible(true);
         route.setWidthFull();
         route.addThemeVariants(TextFieldVariant.SMALL);
@@ -141,7 +141,7 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
     private <T> ComboBox<T> select(String placeholder, java.util.function.Consumer<T> onChange) {
         var select = new ComboBox<T>();
         select.setPlaceholder(placeholder);
-        select.getElement().setAttribute("aria-label", placeholder);
+        select.setAriaLabel(placeholder);
         select.setClearButtonVisible(true);
         select.setAllowCustomValue(false);
         select.setWidthFull();

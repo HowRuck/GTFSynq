@@ -84,7 +84,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         var station = new ComboBox<StopCluster>();
         var placeholder = getTranslation("filter.search.placeholder");
         station.setPlaceholder(placeholder);
-        station.getElement().setAttribute("aria-label", placeholder);
+        station.setAriaLabel(placeholder);
         station.setClearButtonVisible(true);
         station.setAllowCustomValue(false);
         station.setWidth("22rem");
