@@ -26,7 +26,16 @@ public class GridLoadingPanel extends Div {
 
         // The panel is the positioned ancestor the overlay needs, and a column flex container so
         // the grid takes the height the view gives the panel instead of its own content height.
-        getStyle().set("position", "relative").set("display", "flex").set("flexDirection", "column");
+        // It also takes over the sizing contract the grid had as a direct child: the console
+        // layouts do not stretch their children, so the panel needs the full width itself, and a
+        // plain div's automatic minimum height would let a tall grid grow the page instead of
+        // scrolling inside the grid, where vaadin-grid's own overflow used to zero it.
+        getStyle()
+                .set("position", "relative")
+                .set("display", "flex")
+                .set("flexDirection", "column")
+                .set("minHeight", "0");
+        setWidthFull();
         grid.setWidthFull();
         grid.getElement().getStyle().set("flex", "1").set("minHeight", "0");
 
