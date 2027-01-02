@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
@@ -29,6 +30,8 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
     private static final int INGESTING_POLL_INTERVAL_MS = 5_000;
 
     private final LazyGrid<StaticFeed> table;
+
+    private final LastRefresh lastRefresh = new LastRefresh();
 
     private Registration pollRegistration;
 
@@ -64,7 +67,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
         setSizeFull();
-        add(PageHeader.create(feed, kindFilter, search), table);
+        add(PageHeader.create(feed, kindFilter, search, lastRefresh), table);
         setFlexGrow(1, table);
     }
 
@@ -73,7 +76,10 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
         super.onAttach(attachEvent);
         var ui = attachEvent.getUI();
         ui.setPollInterval(pollIntervalMs);
-        pollRegistration = ui.addPollListener(event -> table.refresh());
+        pollRegistration = ui.addPollListener(event -> {
+            table.refresh();
+            lastRefresh.markRefreshed();
+        });
     }
 
     @Override

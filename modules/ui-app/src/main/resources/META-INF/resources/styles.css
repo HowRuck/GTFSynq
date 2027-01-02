@@ -217,6 +217,17 @@ vaadin-grid::part(countdown-upcoming) {
 }
 
 /*
+ * Last-refresh indicator: a quiet muted timestamp next to the page controls,
+ * showing when the background data was last loaded.
+ */
+.last-refresh {
+    color: var(--vaadin-text-color-secondary);
+    font-size: var(--aura-font-size-s);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/*
  * System usage popover: the trigger is an icon-only button and the panel is a compact
  * two-column list. Tabular figures keep the values from shifting as they refresh.
  */

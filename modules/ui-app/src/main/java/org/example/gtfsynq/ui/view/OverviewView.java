@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.overview.FeedHealthTile;
 import org.example.gtfsynq.ui.component.overview.StatCard;
 import org.example.gtfsynq.ui.data.DataAccessException;
@@ -73,6 +74,8 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
 
     private final Div realtimeTiles = new Div();
 
+    private final LastRefresh lastRefresh = new LastRefresh();
+
     @Inject
     public OverviewView(GtfsQueryClient client) {
         this.client = client;
@@ -80,6 +83,11 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
 
         staticTiles.addClassName("feed-tile-grid");
         realtimeTiles.addClassName("feed-tile-grid");
+
+        var header = new HorizontalLayout(lastRefresh);
+        header.setPadding(false);
+        header.setWidthFull();
+        header.setJustifyContentMode(JustifyContentMode.END);
 
         var staticSection = section(
                 getTranslation("overview.section.static"),
@@ -92,7 +100,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                 statGrid(realtimeFeedsCard, liveTripUpdatesCard, liveStopTimeUpdatesCard, freshnessCard),
                 realtimeTiles);
 
-        add(staticSection, realtimeSection);
+        add(header, staticSection, realtimeSection);
         bindCards();
         // Counts, freshness and feed health follow the same cadence as the other pages.
         Polling.whileAttached(this, POLL_INTERVAL_MS, this::loadStats);
@@ -178,6 +186,7 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                     if (loaded != null) {
                         snapshot.set(loaded);
                     }
+                    var loadedSnapshot = loaded;
                     var loadedFeeds = feeds;
                     var error = failure;
                     ui.access(() -> {
@@ -189,6 +198,9 @@ public class OverviewView extends VerticalLayout implements HasDynamicTitle {
                                     getTranslation("overview.error.load", error.getMessage()),
                                     5000,
                                     Notification.Position.BOTTOM_END);
+                        }
+                        if (loadedSnapshot != null || loadedFeeds != null) {
+                            lastRefresh.markRefreshed();
                         }
                     });
                 },

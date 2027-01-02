@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
 import org.example.gtfsynq.ui.component.live.LiveMapPanel;
@@ -53,6 +54,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
     private final DetailViewModel detailModel = new DetailViewModel();
     private final LiveUpdatesGrid table;
     private final LiveMapPanel mapPanel;
+    private final LastRefresh lastRefresh = new LastRefresh();
     private final SplitLayout layout = new SplitLayout(SplitLayout.Orientation.HORIZONTAL);
     private final TripDetailPanel detail = new TripDetailPanel();
     final Dialog detailDialog = new Dialog();
@@ -129,7 +131,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         layout.addClassName("live-detail-closed");
 
         setSizeFull();
-        var header = PageHeader.create(refresh);
+        var header = PageHeader.create(lastRefresh, refresh);
         setFlexShrink(0, header);
         add(header, layout);
         setFlexGrow(1, layout);
@@ -144,6 +146,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         table.reload();
         mapPanel.refresh(true);
         getUI().ifPresent(ui -> loadTripDetail(ui, false));
+        lastRefresh.markRefreshed();
     }
 
     /// Opens the selected trip in the detail pane and loads its stop timeline and map path.
@@ -373,6 +376,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
             table.refresh();
             mapPanel.show(snapshot);
             loadTripDetail(ui, false);
+            lastRefresh.markRefreshed();
         });
     }
 

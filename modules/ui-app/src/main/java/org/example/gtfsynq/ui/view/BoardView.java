@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.example.gtfsynq.shared.protocol.query.StopCluster;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
+import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.UiComponents;
 import org.example.gtfsynq.ui.component.grid.BoardGrid;
@@ -46,6 +47,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
     private final Span status;
     private final HorizontalLayout loading;
     private final String loadErrorPattern;
+    private final LastRefresh lastRefresh = new LastRefresh();
 
     @Inject
     public BoardView(GtfsQueryClient client) {
@@ -55,7 +57,10 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
 
         var station = stationSearch(client);
         var direction = directionTabs();
-        var refresh = new Button(getTranslation("board.refresh"), _ -> viewModel.load());
+        var refresh = new Button(getTranslation("board.refresh"), _ -> {
+            viewModel.load();
+            lastRefresh.markRefreshed();
+        });
 
         board = new BoardGrid();
         heading = new H3();
@@ -65,7 +70,7 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
         loading.setVisible(false);
 
         setSizeFull();
-        add(PageHeader.create(station, direction, refresh), heading, status, loading, board);
+        add(PageHeader.create(lastRefresh, station, direction, refresh), heading, status, loading, board);
         setFlexGrow(1, board);
 
         Signal.effect(heading, this::renderHeading);
@@ -113,12 +118,15 @@ public class BoardView extends VerticalLayout implements HasDynamicTitle {
             return;
         }
         viewModel.selectStation(cluster.getStopUid(), cluster.getStopName());
+        lastRefresh.markRefreshed();
     }
 
     private Tabs directionTabs() {
         var tabs = new Tabs(new Tab(getTranslation("board.departures")), new Tab(getTranslation("board.arrivals")));
-        tabs.addSelectedChangeListener(_ -> viewModel.setDirection(
-                tabs.getSelectedIndex() == 1 ? BoardDirection.ARRIVALS : BoardDirection.DEPARTURES));
+        tabs.addSelectedChangeListener(_ -> {
+            viewModel.setDirection(tabs.getSelectedIndex() == 1 ? BoardDirection.ARRIVALS : BoardDirection.DEPARTURES);
+            lastRefresh.markRefreshed();
+        });
         return tabs;
     }
 

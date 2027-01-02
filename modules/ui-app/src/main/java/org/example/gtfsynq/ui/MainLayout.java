@@ -66,7 +66,8 @@ public class MainLayout extends AppLayout {
         // The spacer takes the free space so the status controls stay at the far right.
         var spacer = new Span();
 
-        var navbar = new HorizontalLayout(toggle, brandName, spacer, new HeaderUsage(metrics), languageSwitcher(), clock());
+        var navbar =
+                new HorizontalLayout(toggle, brandName, spacer, new HeaderUsage(metrics), languageSwitcher(), clock());
         navbar.addClassName("app-navbar");
         navbar.setPadding(false);
         navbar.setWidthFull();

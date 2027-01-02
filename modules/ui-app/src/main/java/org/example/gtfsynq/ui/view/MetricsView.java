@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Objects;
 import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.MetricsClient;
+import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.metrics.MetricStatCard;
 import org.example.gtfsynq.ui.component.metrics.MetricsChart;
@@ -132,6 +133,8 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
 
     private final MetricsViewModel viewModel;
 
+    private final LastRefresh lastRefresh = new LastRefresh();
+
     /// The overlay dialogs, one per panel, in panel order; package-private for the view test.
     final List<Dialog> overlays = new ArrayList<>();
 
@@ -142,7 +145,10 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
                 PANELS.stream().map(PanelDefinition::query).toList(),
                 FUNNELS.stream().map(FunnelDefinition::query).toList());
 
-        var refresh = new Button(getTranslation("metrics.refresh"), _ -> viewModel.load());
+        var refresh = new Button(getTranslation("metrics.refresh"), _ -> {
+            viewModel.load();
+            lastRefresh.markRefreshed();
+        });
         refresh.setIcon(LucideIcon.REFRESH_CW.create());
 
         var range = new MetricsRangePicker(MetricsViewModel.DEFAULT_RANGE, viewModel::showRange);
@@ -175,7 +181,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
         }
 
         setSizeFull();
-        add(PageHeader.create(range, refresh), stats, funnelSection(), grid);
+        add(PageHeader.create(lastRefresh, range, refresh), stats, funnelSection(), grid);
         setFlexGrow(1, grid);
     }
 
@@ -392,6 +398,7 @@ public class MetricsView extends VerticalLayout implements HasDynamicTitle {
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
         viewModel.load();
+        lastRefresh.markRefreshed();
     }
 
     @Override
