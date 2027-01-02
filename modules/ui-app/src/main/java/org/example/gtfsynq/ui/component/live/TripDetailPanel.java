@@ -84,7 +84,7 @@ public class TripDetailPanel extends VerticalLayout {
 
         close.addThemeVariants(ButtonVariant.TERTIARY, ButtonVariant.SMALL);
         close.setAriaLabel(getTranslation("live.detail.close"));
-        close.getElement().setAttribute("title", getTranslation("live.detail.close"));
+        close.setTooltipText(getTranslation("live.detail.close"));
         close.addClickListener(event -> fireEvent(new CloseEvent(this, event.isFromClient())));
 
         delay.addClassName("trip-detail-delay");
