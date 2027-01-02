@@ -147,3 +147,10 @@ exclude:
       - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/LiveTripSource.java
       - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/MetricSource.java
       - modules/ui-app/src/main/java/org/example/gtfsynq/ui/data/StationBoardSource.java
+  # The marker-stream subscription intentionally outlives the service method: it is closed by
+  # the gRPC cancel handler, not by try-with-resources, which would close it on method return.
+  # The method carries @SuppressWarnings("AutoCloseableResource") for the IDE; Qodana does not
+  # honour that suppression name.
+  - name: AutoCloseableResource
+    paths:
+      - modules/api-app/src/main/java/org/example/gtfsynq/api/grpc/GtfsQueryGrpcService.java
