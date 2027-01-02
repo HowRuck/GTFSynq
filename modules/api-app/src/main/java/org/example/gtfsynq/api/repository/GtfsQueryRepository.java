@@ -360,6 +360,7 @@ public class GtfsQueryRepository {
                    b.event_time,
                    %4$s AS scheduled_time,
                    %5$s AS delay_seconds,
+                   %6$s AS delay_backfilled,
                    b.schedule_relationship,
                    d.stop_name AS destination,
                    b.agency_name
@@ -486,7 +487,10 @@ public class GtfsQueryRepository {
                         arrivals ? "b.scheduled_arrival_time" : "b.scheduled_departure_time",
                         arrivals
                                 ? "COALESCE(b.arrival_delay_seconds, prev_delay.arr_delay)"
-                                : "COALESCE(b.departure_delay_seconds, prev_delay.dep_delay)");
+                                : "COALESCE(b.departure_delay_seconds, prev_delay.dep_delay)",
+                        arrivals
+                                ? "b.arrival_delay_seconds IS NULL AND prev_delay.arr_delay IS NOT NULL"
+                                : "b.departure_delay_seconds IS NULL AND prev_delay.dep_delay IS NOT NULL");
         try {
             return dsl.resultQuery(
                             sql,

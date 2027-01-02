@@ -192,6 +192,7 @@ final class GtfsQueryMapper {
                 item.setScheduledTime(timestamp(entry.scheduledTime()));
             }
             setIfPresent(entry.delaySeconds(), item::setDelaySeconds);
+            item.setDelayBackfilled(entry.delayBackfilled());
             setIfPresent(entry.destination(), item::setDestination);
             setIfPresent(entry.agencyName(), item::setAgencyName);
             reply.addItems(item);

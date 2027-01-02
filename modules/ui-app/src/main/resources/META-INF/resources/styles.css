@@ -188,6 +188,14 @@ vaadin-grid::part(delay-severe) {
     font-weight: var(--aura-font-weight-semibold);
 }
 
+/* Backfilled-delay indicator icon: small and muted so it marks the carry-over without
+   competing with the delay colour. */
+.delay-backfilled-icon {
+    --vaadin-icon-size: 0.85em;
+    color: var(--vaadin-text-color-secondary);
+    flex-shrink: 0;
+}
+
 /*
  * Station board countdown: color the "in N min" cell by how soon the event is.
  * The part names come from Columns.countdownPart(); the tokens are Aura's

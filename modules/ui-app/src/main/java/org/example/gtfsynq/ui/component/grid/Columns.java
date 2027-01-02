@@ -7,6 +7,9 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.Grid.Column;
 import com.vaadin.flow.component.grid.HeaderRow;
 import com.vaadin.flow.component.html.Span;
+import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
+import io.github.dr0idbot.vlucide.LucideIcon;
 import java.time.Duration;
 import java.time.Instant;
 import org.example.gtfsynq.shared.protocol.query.Route;
@@ -192,7 +195,7 @@ public final class Columns {
         grid.addColumn(row -> row.stopName() == null ? row.stopId() : row.stopName())
                 .setHeader(grid.getTranslation("column.name"))
                 .setKey("stop");
-        grid.addColumn(row -> UiFormat.delay(row.delaySeconds()))
+        grid.addComponentColumn(row -> delayCell(grid, row))
                 .setHeader(grid.getTranslation("column.currentDelay"))
                 .setKey("delay")
                 .setPartNameGenerator(row -> delayPart(row.delaySeconds()));
@@ -399,6 +402,26 @@ public final class Columns {
     /// once the event has passed.
     private static long minutesUntil(Instant eventTime, Instant now) {
         return Duration.between(now, eventTime).toMinutes();
+    }
+
+    /// Delay cell for the station board: the formatted delay, plus a small backfill icon when
+    /// the value was carried over from an earlier stop of the same trip rather than reported
+    /// for this stop. The icon carries the tooltip; the delay colour comes from the cell's
+    /// part name, which the grid applies through {@code delayPart}.
+    private static Component delayCell(Grid<StationBoardRow> grid, StationBoardRow row) {
+        var delay = new Span(UiFormat.delay(row.delaySeconds()));
+        if (!row.delayBackfilled()) {
+            return delay;
+        }
+        var icon = LucideIcon.CORNER_UP_LEFT.create();
+        icon.getElement().setAttribute("title", grid.getTranslation("column.currentDelay.backfilled"));
+        icon.addClassName("delay-backfilled-icon");
+        var cell = new HorizontalLayout(delay, icon);
+        cell.setPadding(false);
+        cell.setSpacing(false);
+        cell.setAlignItems(Alignment.CENTER);
+        cell.getStyle().set("gap", "var(--vaadin-gap-xs)");
+        return cell;
     }
 
     /// Countdown cell text: the translated "now" inside the last minute, otherwise the

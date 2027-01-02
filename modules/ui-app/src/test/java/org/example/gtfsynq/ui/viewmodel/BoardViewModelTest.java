@@ -160,7 +160,21 @@ class BoardViewModelTest {
 
     private static StationBoardRow row(String line) {
         return new StationBoardRow(
-                1L, "feed", "trip", "route", line, "stop", "Stop", 1, NOW, NOW, 0, "SCHEDULED", "Destination", null);
+                1L,
+                "feed",
+                "trip",
+                "route",
+                line,
+                "stop",
+                "Stop",
+                1,
+                NOW,
+                NOW,
+                0,
+                false,
+                "SCHEDULED",
+                "Destination",
+                null);
     }
 
     /// Records every call and answers through the given responder.

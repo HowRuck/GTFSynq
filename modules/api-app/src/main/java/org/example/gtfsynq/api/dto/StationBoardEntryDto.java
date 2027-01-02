@@ -7,7 +7,8 @@ import java.time.OffsetDateTime;
 /// left, at one member stop of the merged cluster, with the line name resolved from the static
 /// schedule. The event time is the departure or arrival the board was asked for, delay included
 /// when a live prediction carries one. The destination is the name of the trip's last scheduled
-/// stop, absent when the trip has no static stop times.
+/// stop, absent when the trip has no static stop times. {@code delayBackfilled} marks a delay
+/// carried over from an earlier stop of the same trip rather than reported for this stop.
 @RegisterForReflection
 public record StationBoardEntryDto(
         long tripUpdateId,
@@ -21,6 +22,7 @@ public record StationBoardEntryDto(
         OffsetDateTime eventTime,
         OffsetDateTime scheduledTime,
         Integer delaySeconds,
+        boolean delayBackfilled,
         String scheduleRelationship,
         String destination,
         String agencyName) {}

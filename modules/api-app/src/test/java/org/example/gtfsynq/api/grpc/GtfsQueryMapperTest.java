@@ -552,6 +552,7 @@ class GtfsQueryMapperTest {
                 OffsetDateTime.now(),
                 OffsetDateTime.now(),
                 0,
+                false,
                 "SCHEDULED",
                 destination,
                 agencyName);

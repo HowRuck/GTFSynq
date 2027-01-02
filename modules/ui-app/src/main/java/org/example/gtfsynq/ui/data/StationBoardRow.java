@@ -22,6 +22,7 @@ public record StationBoardRow(
         Instant eventTime,
         @Nullable Instant scheduledTime,
         @Nullable Integer delaySeconds,
+        boolean delayBackfilled,
         String scheduleRelationship,
         @Nullable String destination,
         @Nullable String agencyName) {

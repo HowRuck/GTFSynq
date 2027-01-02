@@ -33,6 +33,7 @@ final class StationBoardRows {
                 instant(message.getEventTime()),
                 instant(message.hasScheduledTime(), message.getScheduledTime()),
                 message.hasDelaySeconds() ? message.getDelaySeconds() : null,
+                message.getDelayBackfilled(),
                 message.getScheduleRelationship(),
                 text(message.hasDestination(), message.getDestination()),
                 text(message.hasAgencyName(), message.getAgencyName()));

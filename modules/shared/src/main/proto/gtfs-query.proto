@@ -492,6 +492,9 @@ message StationBoardEntry {
   optional google.protobuf.Timestamp scheduled_time = 10;
   // The event's delay in seconds; absent when the feed publishes none.
   optional int32 delay_seconds = 11;
+  // True when the delay was carried over from an earlier stop of the same trip
+  // rather than reported for this stop.
+  bool delay_backfilled = 15;
   // SCHEDULED, SKIPPED, NO_DATA, UNSCHEDULED or ADDED.
   string schedule_relationship = 12;
   // The name of the trip's last scheduled stop, resolved from the static schedule;
