@@ -190,7 +190,8 @@ public class GtfsQueryRepository {
             // and a count cache; a dense filter could not even be counted inside the statement
             // timeout. The resolution makes every filter a plain predicate on an indexed column,
             // so one query answers every combination.
-            var from = H.join(M).on(M.ID.eq(H.TRIP_UPDATE_ID)).join(RES).on(RES.TRIP_UPDATE_ID.eq(H.TRIP_UPDATE_ID));
+            var fromTable =
+                    H.join(M).on(M.ID.eq(H.TRIP_UPDATE_ID)).join(RES).on(RES.TRIP_UPDATE_ID.eq(H.TRIP_UPDATE_ID));
             var conditions = new ArrayList<Condition>();
             if (hasText(feedId)) {
                 conditions.add(H.FEED_ID.eq(feedEnum(feedId)));
@@ -207,14 +208,14 @@ public class GtfsQueryRepository {
             if (routeType != null) {
                 conditions.add(RES.ROUTE_TYPE.eq(routeType.shortValue()));
             }
-            return livePage(from, conditions, liveOrder(sort, direction), page, size, includeTotal);
+            return livePage(fromTable, conditions, liveOrder(sort, direction), page, size, includeTotal);
         }
 
         // The descriptor join is inner on purpose: the store writes descriptor and hot row in one
         // transaction, so a hot row without a descriptor does not occur, and with the inner join
         // the planner may drive a filtered page from the descriptor's indexes (feed, trip, route
         // and the search trigram) instead of scanning every hot row.
-        var from = H.join(M).on(M.ID.eq(H.TRIP_UPDATE_ID));
+        var fromTable = H.join(M).on(M.ID.eq(H.TRIP_UPDATE_ID));
         var conditions = new ArrayList<Condition>();
         if (hasText(feedId)) {
             conditions.add(H.FEED_ID.eq(feedEnum(feedId)));
@@ -222,7 +223,7 @@ public class GtfsQueryRepository {
         if (searchTerm != null) {
             conditions.add(searchCondition(searchTerm));
         }
-        return livePage(from, conditions, liveOrder(sort, direction), page, size, includeTotal);
+        return livePage(fromTable, conditions, liveOrder(sort, direction), page, size, includeTotal);
     }
 
     /// The descriptor search predicate; the trigram index on rt_trip_updates_meta mirrors this
@@ -253,7 +254,7 @@ public class GtfsQueryRepository {
     /// discarded. Selecting only {@code trip_update_id} for the page keeps the walk cheap, and the
     /// projection then runs for the fifty rows that are actually returned.
     private PageResponse<TripUpdateDto> livePage(
-            Table<?> from,
+            Table<?> fromTable,
             List<Condition> conditions,
             List<SortField<?>> order,
             int page,
@@ -264,10 +265,10 @@ public class GtfsQueryRepository {
         try {
             long total = -1;
             if (includeTotal) {
-                total = dsl.selectCount().from(from).where(conditions).fetchSingle(0, Long.class);
+                total = dsl.selectCount().from(fromTable).where(conditions).fetchSingle(0, Long.class);
             }
             var ids = dsl.select(H.TRIP_UPDATE_ID)
-                    .from(from)
+                    .from(fromTable)
                     .where(conditions)
                     .orderBy(order)
                     .limit(pageSize)
