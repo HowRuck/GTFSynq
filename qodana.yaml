@@ -157,6 +157,6 @@ exclude:
   # FeedIdEnum.lookupLiteral is jOOQ-generated code Qodana cannot see, so it assumes the method
   # always returns null and flags the null check as constant. The check is load-bearing: an
   # unknown feed id must throw rather than silently render IS NULL via .eq(null).
-  - name: ConstantValue
+  - name: ConstantConditions
     paths:
       - modules/api-app/src/main/java/org/example/gtfsynq/api/repository/QuerySupport.java
