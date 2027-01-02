@@ -58,7 +58,7 @@ html {
 /* Brand and page headers: one dominant title, one quiet supporting line. */
 .app-brand {
   color: var(--vaadin-text-color);
-  font-weight: var(--aura-font-weight-semibold);
+  font-weight: var(--aura-font-weight-medium);
   text-decoration: none;
 }
 
@@ -242,7 +242,7 @@ vaadin-grid::part(countdown-upcoming) {
 
 .usage-value {
     font-variant-numeric: tabular-nums;
-    font-weight: var(--aura-font-weight-semibold);
+    font-weight: var(--aura-font-weight-medium);
 }
 
 /*
@@ -252,19 +252,19 @@ vaadin-grid::part(countdown-upcoming) {
 .live-map-popup {
     max-width: 16rem;
     overflow-wrap: anywhere;
-    font-size: 0.95em;
+    font-size: var(--aura-font-size-s);
     line-height: 1.35;
 }
 
 .live-map-popup strong {
     display: block;
-    font-weight: var(--aura-font-weight-semibold);
+    font-weight: var(--aura-font-weight-medium);
 }
 
 .live-map-popup-reached {
-    margin-top: 0.2rem;
+    margin-top: var(--vaadin-gap-xs);
     color: var(--vaadin-text-color-secondary);
-    font-size: 0.9em;
+    font-size: var(--aura-font-size-xs);
 }
 
 /* Popup action that opens the trip detail pane; a quiet accent button, not a raw link. */
@@ -280,7 +280,7 @@ vaadin-grid::part(countdown-upcoming) {
     color: var(--vaadin-text-color);
     font: inherit;
     font-size: var(--aura-font-size-s);
-    font-weight: var(--aura-font-weight-semibold);
+    font-weight: var(--aura-font-weight-medium);
     line-height: 1.2;
     text-align: left;
     text-decoration: none;
@@ -439,9 +439,9 @@ vaadin-grid::part(active-trip first-column-cell) {
 
 .trip-detail-delay {
     flex: 0 0 auto;
-    padding-top: 0.15rem;
+    padding-top: 2px;
     font-variant-numeric: tabular-nums;
-    font-weight: var(--aura-font-weight-semibold);
+    font-weight: var(--aura-font-weight-medium);
     white-space: nowrap;
 }
 
@@ -513,13 +513,13 @@ vaadin-grid::part(active-trip first-column-cell) {
     align-self: stretch;
     display: flex;
     justify-content: center;
-    padding-top: 0.15rem;
+    padding-top: 2px;
 }
 
 .trip-timeline-row:not(.trip-timeline-last) .trip-timeline-rail::after {
     content: "";
     position: absolute;
-    top: 1.55rem;
+    top: calc(2px + 1.5rem);
     bottom: calc(-1 * var(--vaadin-gap-s));
     left: 50%;
     width: 2px;
@@ -539,8 +539,8 @@ vaadin-grid::part(active-trip first-column-cell) {
     z-index: 1;
     display: grid;
     place-items: center;
-    width: 1.35rem;
-    height: 1.35rem;
+    width: 1.5rem;
+    height: 1.5rem;
     border: 2px solid var(--vaadin-border-color);
     border-radius: 50%;
     background: var(--vaadin-background-color);
@@ -549,7 +549,7 @@ vaadin-grid::part(active-trip first-column-cell) {
 
 /* The marker circle is smaller than the default icon box, so the glyph is scaled to fit it. */
 .trip-timeline-icon {
-    --vaadin-icon-size: 0.8rem;
+    --vaadin-icon-size: 0.75rem;
 }
 
 .trip-timeline-row.reached .trip-timeline-marker {
@@ -566,7 +566,7 @@ vaadin-grid::part(active-trip first-column-cell) {
 .trip-timeline-row.current .trip-timeline-marker::after {
     content: "";
     position: absolute;
-    inset: -0.45rem;
+    inset: -8px;
     border: 2px solid color-mix(in srgb, var(--aura-accent-color) 45%, transparent);
     border-radius: 50%;
     /* A single cue when the pane opens; perpetual motion in a data view is distracting. */
@@ -597,7 +597,7 @@ vaadin-grid::part(active-trip first-column-cell) {
 
 .trip-timeline-content {
     min-width: 0;
-    gap: 0.1rem;
+    gap: 2px;
     padding-bottom: var(--vaadin-gap-s);
 }
 
@@ -698,7 +698,7 @@ vaadin-grid::part(active-trip first-column-cell) {
 .metrics-funnel-title {
     color: var(--vaadin-text-color-secondary);
     font-size: var(--aura-font-size-s);
-    font-weight: var(--aura-font-weight-semibold);
+    font-weight: var(--aura-font-weight-medium);
 }
 
 .metrics-funnel-cards {
@@ -738,7 +738,7 @@ vaadin-grid::part(active-trip first-column-cell) {
 
 .metrics-chart-state-title {
     color: var(--vaadin-text-color);
-    font-weight: var(--aura-font-weight-semibold);
+    font-weight: var(--aura-font-weight-medium);
 }
 
 .metrics-chart-state-detail {
@@ -792,7 +792,7 @@ vaadin-grid::part(active-trip first-column-cell) {
 }
 
 .feed-tile-name {
-  font-weight: var(--aura-font-weight-semibold);
+  font-weight: var(--aura-font-weight-medium);
   overflow-wrap: anywhere;
 }
 

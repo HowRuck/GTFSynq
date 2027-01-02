@@ -4,7 +4,6 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
-import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.contextmenu.ContextMenu;
@@ -63,14 +62,11 @@ public class MainLayout extends AppLayout {
 
         var brandName = new RouterLink(getTranslation("app.name"), OverviewView.class);
         brandName.addClassName("app-brand");
-        var brand = new HorizontalLayout(brandName, new Badge(getTranslation("app.badge")));
-        brand.setPadding(false);
-        brand.setAlignItems(Alignment.CENTER);
 
         // The spacer takes the free space so the status controls stay at the far right.
         var spacer = new Span();
 
-        var navbar = new HorizontalLayout(toggle, brand, spacer, new HeaderUsage(metrics), languageSwitcher(), clock());
+        var navbar = new HorizontalLayout(toggle, brandName, spacer, new HeaderUsage(metrics), languageSwitcher(), clock());
         navbar.addClassName("app-navbar");
         navbar.setPadding(false);
         navbar.setWidthFull();

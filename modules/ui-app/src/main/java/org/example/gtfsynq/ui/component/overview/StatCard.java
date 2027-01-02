@@ -9,17 +9,14 @@ import io.github.dr0idbot.vlucide.LucideIcon;
 import io.github.dr0idbot.vlucide.LucideSvgIcon;
 import org.example.gtfsynq.ui.format.UiFormat;
 
-/// Overview KPI card that counts up to each new value and states the change since the previous one.
+/// Overview KPI card that shows a value and states the change since the previous one.
 ///
 /// The card is driven by signals: the view binds what the card shows and the card reacts, so a
 /// background load writes one value and every card updates through its own effect, on the UI thread.
-/// The count-up runs in the browser so it can check the reduced-motion preference; the server only
-/// sends the target value. The animation is declared in {@code overview/count-up.ts} and called through
-/// {@link CountUpJs}.
 public class StatCard extends Card {
 
-    /// A count to display. {@code value} drives the count-up and the change line, while {@code text}
-    /// is what the browser ends on, so a locale can format the number while it stays comparable.
+    /// A count to display. {@code value} drives the change line, while {@code text}
+    /// is what the browser shows, so a locale can format the number while it stays comparable.
     /// A {@code null} count means nothing has loaded yet and shows the placeholder.
     public record Count(long value, String text) {}
 
@@ -51,8 +48,8 @@ public class StatCard extends Card {
         add(content);
     }
 
-    /// Binds a count. The first value appears at once; later values count up from the previous one
-    /// and update the change line.
+    /// Binds a count. The value appears at once; the change line states the difference from the
+    /// previous value.
     ///
     /// The binding lives as long as the card and is inactive while the card is detached, so the view
     /// does not manage it. It runs once per new signal value, so a poll that found the same number
@@ -62,7 +59,7 @@ public class StatCard extends Card {
         Signal.effect(this, () -> applyCount(count.get()));
     }
 
-    /// Binds a text value, such as a relative time, coloured by its tone; no count-up or change line.
+    /// Binds a text value, such as a relative time, coloured by its tone; no change line.
     public void bindText(Signal<Text> text) {
         Signal.effect(this, () -> applyText(text.get()));
     }
@@ -78,17 +75,10 @@ public class StatCard extends Card {
             showPlaceholder();
             return;
         }
-        if (shown == null) {
-            amount.setText(count.text());
-        } else {
-            // The animation lives in overview/count-up.ts and runs through CountUpJs, so no JavaScript
-            // string crosses to the browser and the strict Content Security Policy runs it.
-            amount.getUI()
-                    .ifPresent(ui -> ui.getPage()
-                            .executeModuleJs(CountUpJs.class)
-                            .countUp(amount.getElement(), (double) shown, (double) count.value(), count.text()));
+        if (shown != null) {
             showChange(count.value() - shown);
         }
+        amount.setText(count.text());
         shown = count.value();
     }
 
