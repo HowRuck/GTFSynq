@@ -849,11 +849,6 @@ vaadin-grid::part(active-trip first-column-cell) {
   color: var(--aura-orange-text);
 }
 
-/* Badge that opens the validation detail dialog. */
-.clickable {
-  cursor: pointer;
-}
-
 /* Breakdown line under a KPI value, such as the health of the feeds behind a count. */
 .stat-detail {
   color: var(--vaadin-text-color-secondary);

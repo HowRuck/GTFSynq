@@ -3,6 +3,8 @@ package org.example.gtfsynq.ui.component;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.badge.BadgeVariant;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Span;
@@ -10,7 +12,6 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment;
 import com.vaadin.flow.component.orderedlayout.FlexComponent.JustifyContentMode;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.progressbar.ProgressBar;
-import com.vaadin.flow.dom.DomEvent;
 import org.example.gtfsynq.shared.protocol.query.Route;
 import org.example.gtfsynq.shared.protocol.query.StaticFeed;
 import org.example.gtfsynq.ui.component.grid.ValidationSamplesGrid;
@@ -122,32 +123,19 @@ public final class UiComponents {
     }
 
     /// Makes a badge open the validation detail dialog when the run retained samples; badges
-    /// without samples stay plain. Badge has no click API, so the listeners sit on the element,
-    /// with button semantics so the dialog also opens from the keyboard.
+    /// without samples stay plain. The badge rides as the icon of a tertiary button, so click
+    /// and keyboard activation come from the Button rather than from listeners hand-rolled on
+    /// the badge element, and Aura styles a tertiary button carrying a badge as a quiet icon
+    /// button that keeps the badge's own look.
     private static Component withValidationDetail(Component context, Badge badge, StaticFeed feed) {
         if (feed.getValidationSamplesCount() == 0) {
             return badge;
         }
-        badge.addClassName("clickable");
-        badge.getElement().setAttribute("title", Translations.of(context, "feed.ingestion.detail.hint"));
-        badge.getElement().setAttribute("role", "button");
-        badge.getElement().setAttribute("tabindex", "0");
-        badge.getElement()
-                .addEventListener("click", _ -> validationDialog(context, feed).open());
-        badge.getElement()
-                .addEventListener("keydown", event -> openOnActivationKey(event, context, feed))
-                .addEventData("event.key")
-                // Space would scroll the page instead of activating; suppress that in the browser.
-                .addEventData("event.key === ' ' && event.preventDefault()");
-        return badge;
-    }
-
-    /// Opens the dialog on Enter or Space, the keys a button activates with.
-    private static void openOnActivationKey(DomEvent event, Component context, StaticFeed feed) {
-        var key = event.getEventData().get("event.key").stringValue();
-        if ("Enter".equals(key) || " ".equals(key)) {
-            validationDialog(context, feed).open();
-        }
+        var button = new Button(badge);
+        button.addThemeVariants(ButtonVariant.TERTIARY);
+        button.setTooltipText(Translations.of(context, "feed.ingestion.detail.hint"));
+        button.addClickListener(_ -> validationDialog(context, feed).open());
+        return button;
     }
 
     /// Dialog listing the retained validation samples of a feed's latest ingestion run, one row
