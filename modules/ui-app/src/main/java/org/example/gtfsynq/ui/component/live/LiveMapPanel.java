@@ -82,7 +82,7 @@ public class LiveMapPanel extends Div {
         lockRefresh.addThemeVariants(ButtonVariant.PRIMARY);
         lockCard.addToFooter(lockRefresh);
         lockCard.addClassName("live-map-lock-card");
-        lockCard.getElement().setAttribute("role", "alert");
+        lockCard.setAriaRole("alert");
 
         lockOverlay.addClassName("live-map-lock");
         lockOverlay.setVisible(false);
