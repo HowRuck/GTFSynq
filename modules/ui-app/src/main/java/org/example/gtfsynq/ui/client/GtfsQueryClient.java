@@ -52,8 +52,10 @@ import org.jspecify.annotations.Nullable;
 ///
 /// Queries are unary gRPC requests to {@code api-app}; the blocking stub is used because Vaadin
 /// views need the data before rendering and Quarkus runs the servlet request on a worker thread.
-/// The marker snapshot is also watched as one application-wide server stream, so live views can
-/// push refreshed markers to their sessions instead of polling.
+/// The feed id list is the one cached query: every view asks for it on construction, and it
+/// changes only when feeds are added or removed. The marker snapshot is also watched as one
+/// application-wide server stream, so live views can push refreshed markers to their sessions
+/// instead of polling.
 @ApplicationScoped
 @SuppressWarnings("NotNullFieldNotInitialized")
 public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoardSource {
@@ -79,6 +81,10 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoa
     @Inject
     MarkerStream markerStream;
 
+    /// The feed id list behind {@link #feedIds()}, cached so a navigation does not re-query it.
+    private final FeedIdsCache feedIdsCache = new FeedIdsCache(() ->
+            call(() -> stub().listFeedIds(FeedIdsRequest.getDefaultInstance()).getFeedIdsList()));
+
     /// Subscribes to refreshed marker snapshots, starting with the latest one when available.
     ///
     /// Delegates to {@link MarkerStream}, which owns the stream lifecycle and cached snapshot. The
@@ -98,9 +104,10 @@ public class GtfsQueryClient implements LiveTripSource, MarkerSource, StationBoa
                 call(() -> stub().getOverview(OverviewRequest.getDefaultInstance())), Instant.now());
     }
 
+    /// The feed ids the feed selector offers, served from a short-lived cache: every table view
+    /// asks for them when it is built, and the list changes only when feeds are added or removed.
     public List<String> feedIds() {
-        return call(
-                () -> stub().listFeedIds(FeedIdsRequest.getDefaultInstance()).getFeedIdsList());
+        return feedIdsCache.get();
     }
 
     /// Agency names, optionally limited to one feed.
