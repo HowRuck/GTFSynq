@@ -14,7 +14,7 @@ import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
-import org.example.gtfsynq.ui.component.grid.LazyGrid;
+import org.example.gtfsynq.ui.component.grid.GtfsLazyGrid;
 
 /// Static GTFS stops and stations, plus the cross-feed merge of those stops: one cluster per
 /// physical stop, as computed by the store app's stop merge. The feed and search filters drive
@@ -25,8 +25,8 @@ public class StopsView extends VerticalLayout implements HasDynamicTitle {
 
     @Inject
     public StopsView(GtfsQueryClient client) {
-        var stopsTable = new LazyGrid<Stop>(client::stops, "stopName", SortDirection.ASCENDING, Columns::stops);
-        var clustersTable = new LazyGrid<StopCluster>(
+        var stopsTable = new GtfsLazyGrid<Stop>(client::stops, "stopName", SortDirection.ASCENDING, Columns::stops);
+        var clustersTable = new GtfsLazyGrid<StopCluster>(
                 client::stopClusters, "stopName", SortDirection.ASCENDING, Columns::stopClusters);
         var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), value -> {
             stopsTable.setFeedId(value);

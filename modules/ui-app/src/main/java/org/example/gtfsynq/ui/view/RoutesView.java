@@ -11,7 +11,7 @@ import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
-import org.example.gtfsynq.ui.component.grid.LazyGrid;
+import org.example.gtfsynq.ui.component.grid.GtfsLazyGrid;
 
 /// Static GTFS routes.
 @com.vaadin.flow.router.Route(value = "routes", layout = MainLayout.class)
@@ -19,7 +19,7 @@ public class RoutesView extends VerticalLayout implements HasDynamicTitle {
 
     @Inject
     public RoutesView(GtfsQueryClient client) {
-        var table = new LazyGrid<Route>(client::routes, "routeId", SortDirection.ASCENDING, Columns::routes);
+        var table = new GtfsLazyGrid<Route>(client::routes, "routeId", SortDirection.ASCENDING, Columns::routes);
         var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var routeType = Filters.routeType(
                 getTranslation("filter.routeType.placeholder"),

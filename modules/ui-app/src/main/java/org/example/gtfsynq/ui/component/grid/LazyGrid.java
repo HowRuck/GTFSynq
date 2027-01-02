@@ -13,13 +13,12 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import org.example.gtfsynq.ui.data.ClusterSizeFilter;
 import org.example.gtfsynq.ui.data.PageLoader;
-import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.support.BackgroundLoads;
 
-/// A server-backed grid that loads rows lazily through Vaadin's callback data provider.
+/// A server-backed grid that loads rows lazily through Vaadin's callback data provider, domain
+/// neutral: a subclass maps its backend's query shape onto the cache keys.
 ///
 /// The fetch callback runs on the request thread while the session lock is held, so it never
 /// calls the backend: it answers from an {@link AsyncPageCache}, which runs the page query on a
@@ -28,30 +27,30 @@ import org.example.gtfsynq.ui.support.BackgroundLoads;
 /// session lock for the whole query. Totals are not needed for this; the grid stops asking when
 /// the backend returns an empty page.
 ///
+/// The seam a subclass implements is the query shape: {@link #key(Query)} maps a fetch to its
+/// cache key and {@link #next(Object)} maps a key to the following page's key for the read-ahead.
+/// Both run at fetch time, after construction, so subclass state is already initialized.
+/// {@link GtfsLazyGrid} is the adapter for the GTFS {@code PageQuery} shape.
+///
 /// A view wraps the grid in a {@link GridLoadingPanel}, which blurs it while {@link #loading()}
 /// says the first page has not landed yet.
-public class LazyGrid<T> extends ConsoleGrid<T> {
+public abstract class LazyGrid<T, K> extends ConsoleGrid<T> {
 
-    private static final int MIN_SEARCH_LENGTH = 3;
+    /// The sort defaults a {@link #key(Query)} mapping falls back to when a fetch carries no sort
+    /// order; the matching column is also sorted by them at construction.
+    protected final String defaultSort;
+    protected final SortDirection defaultDirection;
 
-    private final AsyncPageCache<PageQuery, PagedResult<T>> pages;
-    private final String defaultSort;
-    private final SortDirection defaultDirection;
+    private final AsyncPageCache<K, PagedResult<T>> pages;
     private final String loadErrorPattern;
     private final Consumer<PagedResult<T>> onPageLoaded;
     private final ValueSignal<Boolean> loading = new ValueSignal<>(true);
 
-    private String feedId;
-    private String search;
-    private Integer routeType;
-    private Integer directionId;
-    private Integer locationType;
-    private ClusterSizeFilter clusterSize;
     private String lastError;
     private boolean pageLoaded;
 
     public LazyGrid(
-            PageLoader<T> loader,
+            PageLoader<T, K> loader,
             String defaultSort,
             SortDirection defaultDirection,
             Consumer<Grid<T>> columnConfigurer) {
@@ -62,7 +61,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     ///     that reacts to the loaded rows (the feeds view's ingestion cadence, for example) hooks
     ///     here instead of inside the loader, which now runs on a background thread
     public LazyGrid(
-            PageLoader<T> loader,
+            PageLoader<T, K> loader,
             String defaultSort,
             SortDirection defaultDirection,
             Consumer<Grid<T>> columnConfigurer,
@@ -73,7 +72,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     /// @param executor where the page queries run; a test passes one that runs them on the calling
     ///     thread
     LazyGrid(
-            PageLoader<T> loader,
+            PageLoader<T, K> loader,
             String defaultSort,
             SortDirection defaultDirection,
             Consumer<Grid<T>> columnConfigurer,
@@ -94,62 +93,14 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
                 .ifPresent(column -> sort(List.of(new GridSortOrder<>(column, defaultDirection))));
     }
 
-    /// Applies a feed filter.
-    public void setFeedId(String value) {
-        var normalized = value == null || value.isBlank() ? null : value;
-        if (Objects.equals(feedId, normalized)) {
-            return;
-        }
-        feedId = normalized;
-        refresh();
-    }
+    /// Maps a fetch to its cache key, with the subclass's current filters applied. Runs on the
+    /// request thread at fetch time, never during construction.
+    protected abstract K key(Query<T, Void> query);
 
-    /// Applies a search term; shorter terms are ignored, matching the REST API.
-    public void setSearch(String value) {
-        var term = value == null ? "" : value.strip();
-        var normalized = term.length() >= MIN_SEARCH_LENGTH ? term : null;
-        if (Objects.equals(search, normalized)) {
-            return;
-        }
-        search = normalized;
-        refresh();
-    }
-
-    /// Filters routes by GTFS route type; {@code null} means all types.
-    public void setRouteType(Integer value) {
-        if (Objects.equals(routeType, value)) {
-            return;
-        }
-        routeType = value;
-        refresh();
-    }
-
-    /// Filters trips by GTFS direction id; {@code null} means both directions.
-    public void setDirectionId(Integer value) {
-        if (Objects.equals(directionId, value)) {
-            return;
-        }
-        directionId = value;
-        refresh();
-    }
-
-    /// Filters stops by GTFS location type; {@code null} means all types.
-    public void setLocationType(Integer value) {
-        if (Objects.equals(locationType, value)) {
-            return;
-        }
-        locationType = value;
-        refresh();
-    }
-
-    /// Filters stop clusters by a size preset; {@code null} means all sizes.
-    public void setClusterSize(ClusterSizeFilter value) {
-        if (Objects.equals(clusterSize, value)) {
-            return;
-        }
-        clusterSize = value;
-        refresh();
-    }
+    /// Maps a key to the following page's key, for the read-ahead in {@link #fetch(Query)}. An
+    /// adapter without a next page (a cursor query, say) may return the same key: the cache
+    /// serves it as a hit and schedules nothing.
+    protected abstract K next(K key);
 
     /// Whether the grid waits for its first page: true from construction until the first page
     /// lands, and again after a filter change drops every cached page. Scroll loads and polls
@@ -160,7 +111,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     }
 
     /// Reloads after a filter change: drops every cached page, so the grid refills from the
-    /// backend under the new filter.
+    /// backend under the new filters. A subclass calls it whenever its filter state changes.
     public void refresh() {
         pages.invalidate();
         // A filter change blanks the grid, so the overlay covers it again until the first page
@@ -178,12 +129,12 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     }
 
     private Stream<T> fetch(Query<T, Void> query) {
-        var key = pageQuery(query);
+        var key = key(query);
         var page = pages.get(key);
         if (page != null) {
             pageLoaded = true;
             // Read one page ahead, so a scroll usually hits the cache instead of waiting for a load.
-            pages.get(nextPage(key));
+            pages.get(next(key));
         }
         updateLoading();
         return page == null ? Stream.empty() : page.items().stream();
@@ -196,52 +147,10 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         loading.set(!pageLoaded && pages.isLoading());
     }
 
-    /// The page request a fetch asks for, with the grid's current filters applied.
-    private PageQuery pageQuery(Query<T, Void> query) {
-        var order = query.getSortOrders().stream().findFirst().orElse(null);
-        var sortKey = order == null ? defaultSort : order.getSorted();
-        var descending = order == null
-                ? defaultDirection == SortDirection.DESCENDING
-                : order.getDirection() == SortDirection.DESCENDING;
-
-        var size = Math.max(query.getLimit(), 1);
-        var page = query.getOffset() / size;
-
-        return new PageQuery(
-                feedId,
-                search == null ? "" : search,
-                null,
-                null,
-                routeType,
-                directionId,
-                locationType,
-                clusterSize,
-                page,
-                size,
-                sortKey,
-                descending);
-    }
-
-    private static PageQuery nextPage(PageQuery key) {
-        return new PageQuery(
-                key.feedId(),
-                key.search(),
-                key.agency(),
-                key.route(),
-                key.routeType(),
-                key.directionId(),
-                key.locationType(),
-                key.clusterSize(),
-                key.page() + 1,
-                key.size(),
-                key.sort(),
-                key.descending());
-    }
-
     /// Runs on the UI thread when a page load lands: refreshes the provider so push delivers the
     /// rows, hands a loaded page to the view's hook, and reports a failure once per distinct
     /// message.
-    private void onPageSettled(PageQuery key, PagedResult<T> page, RuntimeException failure) {
+    private void onPageSettled(K key, PagedResult<T> page, RuntimeException failure) {
         if (!isAttached()) {
             return;
         }

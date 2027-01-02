@@ -16,7 +16,7 @@ import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
-import org.example.gtfsynq.ui.component.grid.LazyGrid;
+import org.example.gtfsynq.ui.component.grid.GtfsLazyGrid;
 import org.example.gtfsynq.ui.data.PagedResult;
 
 /// Static feeds (current revision) and polled realtime feeds (latest poll).
@@ -30,7 +30,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
     /// ingestion badge moves through its stages without waiting a full minute per step.
     private static final int INGESTING_POLL_INTERVAL_MS = 5_000;
 
-    private final LazyGrid<StaticFeed> table;
+    private final GtfsLazyGrid<StaticFeed> table;
 
     private final LastRefresh lastRefresh = new LastRefresh();
 
@@ -43,7 +43,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
 
     @Inject
     public FeedsView(GtfsQueryClient client) {
-        table = new LazyGrid<StaticFeed>(
+        table = new GtfsLazyGrid<StaticFeed>(
                 query -> client.staticFeeds(
                         query.page(),
                         query.size(),

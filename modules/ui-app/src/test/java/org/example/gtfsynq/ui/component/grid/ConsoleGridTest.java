@@ -37,8 +37,8 @@ class ConsoleGridTest {
                 .isTrue();
     }
 
-    private static LazyGrid<String> lazyGrid() {
-        return new LazyGrid<>(
+    private static GtfsLazyGrid<String> lazyGrid() {
+        return new GtfsLazyGrid<>(
                 query -> new PagedResult<String>(List.of(), 0),
                 "value",
                 SortDirection.ASCENDING,

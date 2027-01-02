@@ -12,7 +12,7 @@ import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
 import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
-import org.example.gtfsynq.ui.component.grid.LazyGrid;
+import org.example.gtfsynq.ui.component.grid.GtfsLazyGrid;
 
 /// Static GTFS trips and their routes and services.
 @Route(value = "trips", layout = MainLayout.class)
@@ -20,7 +20,7 @@ public class TripsView extends VerticalLayout implements HasDynamicTitle {
 
     @Inject
     public TripsView(GtfsQueryClient client) {
-        var table = new LazyGrid<Trip>(client::trips, "tripId", SortDirection.ASCENDING, Columns::trips);
+        var table = new GtfsLazyGrid<Trip>(client::trips, "tripId", SortDirection.ASCENDING, Columns::trips);
         var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var direction = Filters.direction(
                 getTranslation("filter.direction.placeholder"),

@@ -10,18 +10,23 @@ import com.vaadin.flow.data.provider.QuerySortOrder;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.PageLoader;
-import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.support.TestUi;
 import org.junit.jupiter.api.Test;
 
-/// The grid's side of the async contract: a fetch answers from the cache and never blocks, a miss
-/// loads in the background, a hit prefetches the next page, and refresh and reload differ in
-/// whether the cached rows stay on screen.
+/// The generic grid's side of the async contract: a fetch answers from the cache and never
+/// blocks, a miss loads in the background, a hit prefetches the next page, and refresh and reload
+/// differ in whether the cached rows stay on screen. The query shape below is a test adapter's
+/// own; the GTFS shape is {@link GtfsLazyGridTest}'s subject.
 class LazyGridTest {
+
+    /// The query shape this test's adapter maps fetches onto: the page window and the sort.
+    private record TestKey(int page, int size, String sort, boolean descending) {}
 
     private final ManualExecutor executor = new ManualExecutor();
     private final FakeLoader loader = new FakeLoader();
@@ -40,7 +45,6 @@ class LazyGridTest {
         assertThat(provider.fetch(query(0, 50)).toList()).hasSize(50);
         assertThat(loader.queries).hasSize(1);
         assertThat(loader.queries.getFirst().page()).isEqualTo(0);
-        assertThat(loader.queries.getFirst().sort()).isEqualTo("value");
     }
 
     @Test
@@ -121,8 +125,7 @@ class LazyGridTest {
     void thePageHookRunsOnTheUiThreadWhenALoadLands() {
         try (var ui = new TestUi()) {
             var hooked = new ArrayList<PagedResult<String>>();
-            var grid = ui.show(new LazyGrid<>(
-                    loader, "value", SortDirection.ASCENDING, LazyGridTest::columns, hooked::add, executor));
+            var grid = ui.show(new TestGrid(loader, hooked::add, executor));
 
             provider(grid).fetch(query(0, 50));
             executor.runAll();
@@ -135,8 +138,7 @@ class LazyGridTest {
     @Test
     void theLoadingSignalCoversTheGridUntilTheFirstPageLands() {
         try (var ui = new TestUi()) {
-            var grid = ui.show(
-                    new LazyGrid<>(loader, "value", SortDirection.ASCENDING, LazyGridTest::columns, _ -> {}, executor));
+            var grid = ui.show(new TestGrid(loader, _ -> {}, executor));
 
             assertThat(grid.loading().peek())
                     .as("constructed waiting for its first page")
@@ -177,10 +179,10 @@ class LazyGridTest {
     /// A grid whose loads run on the manual executor, constructed the way a view constructs it.
     /// The bare UI current covers the constructor's translation lookup; it is cleared again so a
     /// landed load waits in the cache instead of delivering through a session-less UI.
-    private LazyGrid<String> grid() {
+    private TestGrid grid() {
         UI.setCurrent(new UI());
         try {
-            return new LazyGrid<>(loader, "value", SortDirection.ASCENDING, LazyGridTest::columns, _ -> {}, executor);
+            return new TestGrid(loader, _ -> {}, executor);
         } finally {
             UI.setCurrent(null);
         }
@@ -189,7 +191,7 @@ class LazyGridTest {
     /// The grid's provider with its filter type pinned: the grid sets a void-filter callback
     /// provider, which {@code getDataProvider()} only exposes as a wildcard.
     @SuppressWarnings("unchecked")
-    private static DataProvider<String, Void> provider(LazyGrid<String> grid) {
+    private static DataProvider<String, Void> provider(LazyGrid<String, ?> grid) {
         return (DataProvider<String, Void>) grid.getDataProvider();
     }
 
@@ -201,19 +203,44 @@ class LazyGridTest {
         return new Query<>(offset, limit, List.<QuerySortOrder>of(), null, null);
     }
 
-    private static final class FakeLoader implements PageLoader<String> {
-        private final List<PageQuery> queries = new ArrayList<>();
+    /// The smallest adapter over the generic grid: keys are the page window, the read-ahead is
+    /// the next page, and the sort defaults where a fetch carries no order.
+    private static final class TestGrid extends LazyGrid<String, TestKey> {
+
+        TestGrid(PageLoader<String, TestKey> loader, Consumer<PagedResult<String>> onPageLoaded, Executor executor) {
+            super(loader, "value", SortDirection.ASCENDING, LazyGridTest::columns, onPageLoaded, executor);
+        }
+
+        @Override
+        protected TestKey key(Query<String, Void> query) {
+            var order = query.getSortOrders().stream().findFirst().orElse(null);
+            var size = Math.max(query.getLimit(), 1);
+            return new TestKey(
+                    query.getOffset() / size,
+                    size,
+                    order == null ? defaultSort : order.getSorted(),
+                    order != null && order.getDirection() == SortDirection.DESCENDING);
+        }
+
+        @Override
+        protected TestKey next(TestKey key) {
+            return new TestKey(key.page() + 1, key.size(), key.sort(), key.descending());
+        }
+    }
+
+    private static final class FakeLoader implements PageLoader<String, TestKey> {
+        private final List<TestKey> queries = new ArrayList<>();
         private int version;
         private boolean failing;
 
         @Override
-        public PagedResult<String> load(PageQuery query) {
-            queries.add(query);
+        public PagedResult<String> load(TestKey key) {
+            queries.add(key);
             if (failing) {
                 throw new DataAccessException("broken", null);
             }
-            var items = IntStream.range(0, query.size())
-                    .mapToObj(i -> "v" + version + "-" + (query.page() * query.size() + i))
+            var items = IntStream.range(0, key.size())
+                    .mapToObj(i -> "v" + version + "-" + (key.page() * key.size() + i))
                     .toList();
             return new PagedResult<>(items, 1000);
         }

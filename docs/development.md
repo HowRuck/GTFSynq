@@ -167,15 +167,17 @@ the umbrella `postgres` reference), then the broader one for context.
   behaviour working.
 - Every user-facing string goes through `getTranslation` and must be added to all three bundles:
   `translations.properties`, `translations_de.properties`, `translations_fr.properties`.
-- Reuse the existing building blocks: `PageHeader`, `Columns`, `Filters`, `LazyGrid`,
-  `UiComponents`, `MainLayout`.
+- Reuse the existing building blocks: `PageHeader`, `Columns`, `Filters`, `GtfsLazyGrid`,
+  `UiComponents`, `MainLayout`. `LazyGrid` itself is the domain-neutral lazy-loading module;
+  `GtfsLazyGrid` is its adapter for the GTFS `PageQuery` shape, and a new backend shape gets its
+  own subclass rather than new filter fields on `LazyGrid`.
 - The UI is layered, and `ArchitectureTest` checks the layers on the compiled classes during
   `:ui-app:test`. Dependencies point one way: a `ui.view` class may use `ui.component`,
   `ui.viewmodel`, `ui.format`, `ui.data` and `ui.client`; a `ui.component` class uses `ui.data`
   only; a `ui.viewmodel` class uses signals, `ui.format` and `ui.data`, and no component.
   Nothing outside `ui.client` may import `io.grpc..` or `io.quarkus.grpc..`, and `ui.data`
   itself holds only values and ports — no Vaadin, no transport.
-- A component that needs data takes the port, not the client: `PageLoader<T>`, `LiveTripSource`,
+- A component that needs data takes the port, not the client: `PageLoader<T, K>`, `LiveTripSource`,
   `MetricSource`. That is what lets a grid or chart test run without a backend; adding a
   dependency from `..ui.component..` to `..ui.client..` fails the architecture test.
 - A view whose load has rules worth keeping — skipping a load that is already running, keeping a
