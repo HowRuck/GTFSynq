@@ -522,7 +522,7 @@ public class StaticQueryRepository {
                         .fetch()
                         .map(mapper::apply);
             }
-            Long total = dsl.selectCount().from(table).where(conditions).fetchSingle(Long.class);
+            long total = dsl.selectCount().from(table).where(conditions).fetchSingle(Long.class);
             var totalPages = (int) Math.min((total + pageSize - 1) / pageSize, (long) MAX_PAGE + 1);
             return new PageResponse<>(items, pageIndex, pageSize, total, totalPages);
         } catch (DataAccessException e) {
