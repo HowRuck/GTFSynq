@@ -491,6 +491,13 @@
       "source": "cressie176/cressie176-claude-marketplace",
       "sourceType": "github"
     },
+    "unslop": {
+      "commit": "86c7e48a902b3ebab404a79489efdf16ae068773",
+      "computedHash": "3f6b03fb1de57e2e2fca0adb30f6c5329e3150cbb90c41d3efe3cc6b422e8d0f",
+      "skillPath": "skills/unslop/SKILL.md",
+      "source": "heydamir/unslop",
+      "sourceType": "github"
+    },
     "using-gradle": {
       "commit": "edf2104b9c7b6c6e51031fce7fb69f3ae60bc095",
       "computedHash": "9b291fc1ffa00a1c56d24e1f4afd2b7796179606d5a265315d8e89a88d1dfd41",
