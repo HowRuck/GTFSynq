@@ -264,7 +264,7 @@ public class GtfsQueryRepository {
         try {
             long total = -1;
             if (includeTotal) {
-                total = dsl.selectCount().from(from).where(conditions).fetchOne(0, Long.class);
+                total = dsl.selectCount().from(from).where(conditions).fetchSingle(Long.class);
             }
             var ids = dsl.select(H.TRIP_UPDATE_ID)
                     .from(from)
