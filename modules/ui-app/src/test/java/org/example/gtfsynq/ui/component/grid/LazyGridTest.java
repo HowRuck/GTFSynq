@@ -176,6 +176,28 @@ class LazyGridTest {
         }
     }
 
+    @Test
+    void aScrollMissDoesNotShrinkTheItemCount() {
+        try (var ui = new TestUi()) {
+            var grid = ui.show(new TestGrid(loader, _ -> {}, executor));
+
+            provider(grid).fetch(query(0, 50));
+            executor.runAll();
+
+            assertThat(grid.getDataCommunicator().getDataProviderSize())
+                    .as("the landed page's total becomes the exact item count")
+                    .isEqualTo(1000);
+
+            assertThat(provider(grid).fetch(query(500, 50)).toList())
+                    .as("a scroll to a page that is still loading answers empty")
+                    .isEmpty();
+
+            assertThat(grid.getDataCommunicator().getDataProviderSize())
+                    .as("the exact count keeps the size stable while the scroll page loads")
+                    .isEqualTo(1000);
+        }
+    }
+
     /// A grid whose loads run on the manual executor, constructed the way a view constructs it.
     /// The bare UI current covers the constructor's translation lookup; it is cleared again so a
     /// landed load waits in the cache instead of delivering through a session-less UI.

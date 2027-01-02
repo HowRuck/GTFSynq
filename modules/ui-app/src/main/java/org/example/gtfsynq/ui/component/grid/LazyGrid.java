@@ -24,8 +24,9 @@ import org.example.gtfsynq.ui.support.BackgroundLoads;
 /// calls the backend: it answers from an {@link AsyncPageCache}, which runs the page query on a
 /// background thread and refreshes the provider through {@code UI.access} when the page lands.
 /// Navigation therefore returns with a grid that fills in over push instead of holding the
-/// session lock for the whole query. Totals are not needed for this; the grid stops asking when
-/// the backend returns an empty page.
+/// session lock for the whole query. The first landed page's total switches the grid from an
+/// estimated to an exact item count, so a scroll page that is still loading no longer reads as
+/// the end of the data and shrinks the scrollbar.
 ///
 /// The seam a subclass implements is the query shape: {@link #key(Query)} maps a fetch to its
 /// cache key and {@link #next(Object)} maps a key to the following page's key for the read-ahead.
@@ -48,6 +49,9 @@ public abstract class LazyGrid<T, K> extends ConsoleGrid<T> {
 
     private String lastError;
     private boolean pageLoaded;
+    /// The total from the last landed page, or -1 while no page has landed yet. Once known, the
+    /// grid switches from an estimated to an exact item count (see onPageSettled).
+    private long itemCount = -1;
 
     public LazyGrid(
             PageLoader<T, K> loader,
@@ -157,6 +161,17 @@ public abstract class LazyGrid<T, K> extends ConsoleGrid<T> {
         if (failure == null) {
             pageLoaded = true;
             lastError = null;
+            var countWasUnknown = itemCount < 0;
+            itemCount = page.total();
+            if (countWasUnknown) {
+                // From the first landed total on, the grid knows the exact item count. With the
+                // count unknown, the empty fetch a scroll miss answers makes the communicator
+                // conclude the end of the data was reached and shrink the scrollbar until the
+                // page lands; an exact count keeps the size stable while the rows fill in. The
+                // callback reads the field, so a filter change keeps serving the previous total
+                // until the first page under the new filter lands.
+                getLazyDataView().setItemCountCallback(query -> (int) Math.min(itemCount, Integer.MAX_VALUE));
+            }
             onPageLoaded.accept(page);
         } else {
             var message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
