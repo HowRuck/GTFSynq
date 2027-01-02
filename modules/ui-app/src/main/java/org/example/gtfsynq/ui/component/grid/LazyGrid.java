@@ -5,6 +5,8 @@ import com.vaadin.flow.component.grid.GridSortOrder;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.SortDirection;
+import com.vaadin.flow.signals.Signal;
+import com.vaadin.flow.signals.local.ValueSignal;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Objects;
@@ -25,6 +27,9 @@ import org.example.gtfsynq.ui.support.BackgroundLoads;
 /// Navigation therefore returns with a grid that fills in over push instead of holding the
 /// session lock for the whole query. Totals are not needed for this; the grid stops asking when
 /// the backend returns an empty page.
+///
+/// A view wraps the grid in a {@link GridLoadingPanel}, which blurs it while {@link #loading()}
+/// says the first page has not landed yet.
 public class LazyGrid<T> extends ConsoleGrid<T> {
 
     private static final int MIN_SEARCH_LENGTH = 3;
@@ -34,6 +39,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     private final SortDirection defaultDirection;
     private final String loadErrorPattern;
     private final Consumer<PagedResult<T>> onPageLoaded;
+    private final ValueSignal<Boolean> loading = new ValueSignal<>(true);
 
     private String feedId;
     private String search;
@@ -42,6 +48,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     private Integer locationType;
     private ClusterSizeFilter clusterSize;
     private String lastError;
+    private boolean pageLoaded;
 
     public LazyGrid(
             PageLoader<T> loader,
@@ -144,10 +151,23 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
+    /// Whether the grid waits for its first page: true from construction until the first page
+    /// lands, and again after a filter change drops every cached page. Scroll loads and polls
+    /// keep it false, because cached rows stay on screen while they reload. A view binds its
+    /// loading overlay to this signal.
+    public Signal<Boolean> loading() {
+        return loading.asReadonly();
+    }
+
     /// Reloads after a filter change: drops every cached page, so the grid refills from the
     /// backend under the new filter.
     public void refresh() {
         pages.invalidate();
+        // A filter change blanks the grid, so the overlay covers it again until the first page
+        // under the new filter lands. The re-fetch refreshAll triggers has not started its load
+        // yet, so the signal is set directly instead of read back from the cache.
+        pageLoaded = false;
+        loading.set(true);
         getDataProvider().refreshAll();
     }
 
@@ -160,12 +180,20 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
     private Stream<T> fetch(Query<T, Void> query) {
         var key = pageQuery(query);
         var page = pages.get(key);
-        if (page == null) {
-            return Stream.empty();
+        if (page != null) {
+            pageLoaded = true;
+            // Read one page ahead, so a scroll usually hits the cache instead of waiting for a load.
+            pages.get(nextPage(key));
         }
-        // Read one page ahead, so a scroll usually hits the cache instead of waiting for a load.
-        pages.get(nextPage(key));
-        return page.items().stream();
+        updateLoading();
+        return page == null ? Stream.empty() : page.items().stream();
+    }
+
+    /// Re-evaluates the overlay from the cache's own loading state: it covers the grid only while
+    /// no page has landed yet and a load is still running, so a scroll load or a poll never blurs
+    /// rows that are already on screen.
+    private void updateLoading() {
+        loading.set(!pageLoaded && pages.isLoading());
     }
 
     /// The page request a fetch asks for, with the grid's current filters applied.
@@ -218,6 +246,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
             return;
         }
         if (failure == null) {
+            pageLoaded = true;
             lastError = null;
             onPageLoaded.accept(page);
         } else {
@@ -228,6 +257,7 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
                         MessageFormat.format(loadErrorPattern, message), 5000, Notification.Position.BOTTOM_END);
             }
         }
+        updateLoading();
         getDataProvider().refreshAll();
     }
 }

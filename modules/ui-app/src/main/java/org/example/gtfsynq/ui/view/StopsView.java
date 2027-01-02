@@ -13,6 +13,7 @@ import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
+import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
 /// Static GTFS stops and stations, plus the cross-feed merge of those stops: one cluster per
@@ -44,15 +45,17 @@ public class StopsView extends VerticalLayout implements HasDynamicTitle {
             clustersTable.setSearch(value);
         });
 
+        var stopsPanel = new GridLoadingPanel(stopsTable, stopsTable.loading());
+        var clustersPanel = new GridLoadingPanel(clustersTable, clustersTable.loading());
         setSizeFull();
         add(
                 PageHeader.create(feed, locationType, clusterSize, search),
                 new H3(getTranslation("stops.section.feedLocal")),
-                stopsTable,
+                stopsPanel,
                 new H3(getTranslation("stops.section.clusters")),
-                clustersTable);
-        setFlexGrow(1, stopsTable);
-        setFlexGrow(1, clustersTable);
+                clustersPanel);
+        setFlexGrow(1, stopsPanel);
+        setFlexGrow(1, clustersPanel);
     }
 
     @Override

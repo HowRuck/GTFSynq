@@ -10,6 +10,7 @@ import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
+import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 
 /// Static GTFS routes.
@@ -26,9 +27,10 @@ public class RoutesView extends VerticalLayout implements HasDynamicTitle {
                 table::setRouteType);
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
+        var panel = new GridLoadingPanel(table, table.loading());
         setSizeFull();
-        add(PageHeader.create(feed, routeType, search), table);
-        setFlexGrow(1, table);
+        add(PageHeader.create(feed, routeType, search), panel);
+        setFlexGrow(1, panel);
     }
 
     @Override

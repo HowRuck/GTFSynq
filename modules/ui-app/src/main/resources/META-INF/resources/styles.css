@@ -327,11 +327,13 @@ vaadin-grid::part(countdown-upcoming) {
 }
 
 /*
- * Live map lock: a blurred screen over the map that blocks interaction and explains why, while the
- * markers load, when they are unavailable, or when they are older than the freshness limit.
- * LiveUpdatesView shows it until fresh markers arrive.
+ * Blurred screens over a component that has nothing trustworthy to show yet: the live map lock
+ * covers the map while its markers load, fail or age out, and the grid loading overlay covers a
+ * fetching grid until its first page lands. LiveUpdatesView shows the map lock until fresh
+ * markers arrive; a GridLoadingPanel binds the grid overlay to the grid's loading signal.
  */
-.live-map-lock {
+.live-map-lock,
+.grid-loading-overlay {
     position: absolute;
     inset: 0;
     z-index: 2;
@@ -341,6 +343,9 @@ vaadin-grid::part(countdown-upcoming) {
     padding: var(--vaadin-padding-m);
     backdrop-filter: blur(6px);
     background: color-mix(in srgb, var(--vaadin-background-color) 55%, transparent);
+}
+
+.live-map-lock {
     cursor: not-allowed;
 }
 
@@ -353,7 +358,8 @@ vaadin-grid::part(countdown-upcoming) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .live-map-lock {
+    .live-map-lock,
+    .grid-loading-overlay {
         backdrop-filter: none;
     }
 }

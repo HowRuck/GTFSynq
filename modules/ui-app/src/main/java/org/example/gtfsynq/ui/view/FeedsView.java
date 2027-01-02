@@ -15,6 +15,7 @@ import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.PageHeader;
 import org.example.gtfsynq.ui.component.grid.Columns;
 import org.example.gtfsynq.ui.component.grid.Filters;
+import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
 import org.example.gtfsynq.ui.component.grid.LazyGrid;
 import org.example.gtfsynq.ui.data.PagedResult;
 
@@ -64,9 +65,10 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
                 });
         var search = Filters.search(getTranslation("filter.search.placeholder"), table::setSearch);
 
+        var panel = new GridLoadingPanel(table, table.loading());
         setSizeFull();
-        add(PageHeader.create(feed, kindFilter, search, lastRefresh), table);
-        setFlexGrow(1, table);
+        add(PageHeader.create(feed, kindFilter, search, lastRefresh), panel);
+        setFlexGrow(1, panel);
     }
 
     @Override

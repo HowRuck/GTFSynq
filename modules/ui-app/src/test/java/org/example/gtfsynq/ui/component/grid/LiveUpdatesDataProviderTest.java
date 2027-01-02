@@ -12,6 +12,7 @@ import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.data.TripRow;
+import org.example.gtfsynq.ui.support.TestUi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -196,6 +197,52 @@ class LiveUpdatesDataProviderTest {
                 .isEmpty();
         executor.runAll();
         assertThat(client.lastQuery.search()).isEqualTo("12ab");
+    }
+
+    @Test
+    void theLoadingSignalCoversTheGridUntilTheFirstRowsLand() {
+        try (var _ = new TestUi()) {
+            assertThat(provider.loading().peek())
+                    .as("constructed waiting for its first rows")
+                    .isTrue();
+
+            provider.fetch(query(0, 25));
+            provider.size(query(0, 25));
+            assertThat(provider.loading().peek())
+                    .as("the loads in flight keep the overlay up")
+                    .isTrue();
+            executor.runAll();
+            assertThat(provider.loading().peek())
+                    .as("the first rows lift the overlay")
+                    .isFalse();
+
+            client.bump();
+            provider.markDirty();
+            provider.fetch(query(0, 25));
+            assertThat(provider.loading().peek())
+                    .as("a poll serves stale rows without the overlay")
+                    .isFalse();
+            executor.runAll();
+
+            provider.setFeedId("feed-1");
+            assertThat(provider.loading().peek())
+                    .as("a filter change blanks the grid, so the overlay returns")
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void aFailedInitialLoadLiftsTheOverlayInsteadOfSpinningForever() {
+        try (var _ = new TestUi()) {
+            client.failing = true;
+
+            provider.fetch(query(0, 25));
+            executor.runAll();
+
+            assertThat(provider.loading().peek())
+                    .as("the failure already notifies; the overlay must not spin forever")
+                    .isFalse();
+        }
     }
 
     private static Query<TripRow, Void> query(int offset, int limit) {

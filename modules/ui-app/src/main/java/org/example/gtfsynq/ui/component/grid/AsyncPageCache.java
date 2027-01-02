@@ -105,6 +105,12 @@ final class AsyncPageCache<K, V> {
         inFlight.clear();
     }
 
+    /// Whether any load is currently running. {@link #invalidate()} clears this even while a load
+    /// still runs, because the epoch guard drops that load's answer.
+    boolean isLoading() {
+        return !inFlight.isEmpty();
+    }
+
     private void startLoad(K key) {
         if (failed.contains(key) || !inFlight.add(key)) {
             return;

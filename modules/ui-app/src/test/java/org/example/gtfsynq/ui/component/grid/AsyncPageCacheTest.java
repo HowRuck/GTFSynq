@@ -117,6 +117,29 @@ class AsyncPageCacheTest {
     }
 
     @Test
+    void isLoadingTracksTheLoadsInFlight() {
+        assertThat(cache.isLoading()).isFalse();
+
+        cache.get("a");
+        assertThat(cache.isLoading()).as("a miss starts a load").isTrue();
+        cache.get("a");
+        assertThat(cache.isLoading()).as("a second miss stacks nothing").isTrue();
+
+        executor.runAll();
+        assertThat(cache.isLoading()).as("a landed load ends the wait").isFalse();
+    }
+
+    @Test
+    void invalidateClearsIsLoadingEvenWhileALoadStillRuns() {
+        cache.get("a");
+        cache.invalidate();
+
+        assertThat(cache.isLoading())
+                .as("the epoch guard drops the old answer, so it no longer counts as loading")
+                .isFalse();
+    }
+
+    @Test
     void settledRunsOnTheUiThreadThroughAccess() {
         try (var _ = new TestUi()) {
             cache.get("a");

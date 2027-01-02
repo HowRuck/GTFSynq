@@ -26,6 +26,7 @@ import org.example.gtfsynq.ui.MainLayout;
 import org.example.gtfsynq.ui.client.GtfsQueryClient;
 import org.example.gtfsynq.ui.component.LastRefresh;
 import org.example.gtfsynq.ui.component.PageHeader;
+import org.example.gtfsynq.ui.component.grid.GridLoadingPanel;
 import org.example.gtfsynq.ui.component.grid.LiveUpdatesGrid;
 import org.example.gtfsynq.ui.component.live.LiveMapPanel;
 import org.example.gtfsynq.ui.component.live.TripDetailPanel;
@@ -90,8 +91,9 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
         // and both follow the same marker state.
         mapPanel = new LiveMapPanel(client, this::openTripFromMap, this::refreshAll);
 
-        table.setSizeFull();
-        table.setMinHeight("12rem");
+        var tablePanel = new GridLoadingPanel(table, table.loading());
+        tablePanel.setSizeFull();
+        tablePanel.setMinHeight("12rem");
         table.addItemClickListener(event -> openTrip(event.getItem()));
         table.setOpenTripHandler(this::openTrip);
 
@@ -118,7 +120,7 @@ public class LiveUpdatesView extends VerticalLayout implements HasDynamicTitle {
                 },
                 Key.ESCAPE);
 
-        var split = new SplitLayout(mapPanel, table);
+        var split = new SplitLayout(mapPanel, tablePanel);
         split.setOrientation(SplitLayout.Orientation.VERTICAL);
         split.setSizeFull();
         split.setSplitterPosition(50);

@@ -132,6 +132,48 @@ class LazyGridTest {
         }
     }
 
+    @Test
+    void theLoadingSignalCoversTheGridUntilTheFirstPageLands() {
+        try (var ui = new TestUi()) {
+            var grid = ui.show(
+                    new LazyGrid<>(loader, "value", SortDirection.ASCENDING, LazyGridTest::columns, _ -> {}, executor));
+
+            assertThat(grid.loading().peek())
+                    .as("constructed waiting for its first page")
+                    .isTrue();
+
+            provider(grid).fetch(query(0, 50));
+            assertThat(grid.loading().peek())
+                    .as("the miss keeps the overlay up while the load runs")
+                    .isTrue();
+            executor.runAll();
+            assertThat(grid.loading().peek())
+                    .as("the first page lifts the overlay")
+                    .isFalse();
+
+            provider(grid).fetch(query(50, 50));
+            assertThat(grid.loading().peek())
+                    .as("a scroll load never blurs rows on screen")
+                    .isFalse();
+            executor.runAll();
+
+            grid.reload();
+            assertThat(grid.loading().peek())
+                    .as("a poll serves stale rows without the overlay")
+                    .isFalse();
+
+            grid.refresh();
+            assertThat(grid.loading().peek())
+                    .as("a filter change blanks the grid, so the overlay returns")
+                    .isTrue();
+            provider(grid).fetch(query(0, 50));
+            executor.runAll();
+            assertThat(grid.loading().peek())
+                    .as("the first page under the new filter lifts it again")
+                    .isFalse();
+        }
+    }
+
     /// A grid whose loads run on the manual executor, constructed the way a view constructs it.
     /// The bare UI current covers the constructor's translation lookup; it is cleared again so a
     /// landed load waits in the cache instead of delivering through a session-less UI.

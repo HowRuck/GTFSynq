@@ -11,6 +11,7 @@ import com.vaadin.flow.data.renderer.LitRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.function.SerializableConsumer;
 import com.vaadin.flow.js.JsSnippets;
+import com.vaadin.flow.signals.Signal;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Objects;
@@ -220,6 +221,14 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
         if (trip != null) {
             provider.refreshItem(trip);
         }
+    }
+
+    /// Whether the grid waits for its first rows: true until the first page lands, and again
+    /// after a filter change drops the cached pages. Polls and scroll loads keep it false,
+    /// because cached rows stay on screen while they reload. The view binds its loading overlay
+    /// to this signal.
+    public Signal<Boolean> loading() {
+        return provider.loading();
     }
 
     /// Reloads the current page, keeping the open trip marked.

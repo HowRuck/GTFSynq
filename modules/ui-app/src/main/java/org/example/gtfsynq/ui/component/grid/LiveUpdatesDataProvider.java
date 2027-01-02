@@ -4,6 +4,8 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.data.provider.AbstractBackEndDataProvider;
 import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.SortDirection;
+import com.vaadin.flow.signals.Signal;
+import com.vaadin.flow.signals.local.ValueSignal;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
@@ -41,6 +43,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
 
     private final AsyncPageCache<PageQuery, List<TripRow>> rows;
     private final AsyncPageCache<CountKey, CountedTotal> counts;
+    private final ValueSignal<Boolean> loading = new ValueSignal<>(true);
 
     private String feedId;
     private String search;
@@ -48,6 +51,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
     private String route;
     private Integer routeType;
     private String lastError;
+    private boolean rowsLoaded;
 
     /// @param executor where the page and count queries run; a test passes one that runs them on
     ///     the calling thread
@@ -65,7 +69,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
         this.defaultDirection = defaultDirection;
         this.errorMessage = errorMessage;
         this.attached = attached;
-        this.rows = new AsyncPageCache<>(key -> source.tripUpdates(key, false).items(), executor, this::settled);
+        this.rows = new AsyncPageCache<>(key -> source.tripUpdates(key, false).items(), executor, this::rowsSettled);
         this.counts = new AsyncPageCache<>(this::count, executor, this::settled);
     }
 
@@ -128,6 +132,11 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
     void invalidate() {
         rows.invalidate();
         counts.invalidate();
+        // A filter change blanks the grid, so the overlay covers it again until the first rows
+        // land. The re-fetch has not started its load yet, so the signal is set directly instead
+        // of read back from the caches.
+        rowsLoaded = false;
+        loading.set(true);
     }
 
     /// Marks the cached rows stale so a poll reloads them in the background without blanking the
@@ -153,6 +162,10 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
         // The row page never counts: the total belongs to the size query, so a filter change costs
         // one count instead of one per query and a poll costs none at all.
         var items = rows.get(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)));
+        if (items != null) {
+            rowsLoaded = true;
+        }
+        updateLoading();
         return items == null ? Stream.empty() : items.stream();
     }
 
@@ -231,6 +244,23 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
                 page.descending());
     }
 
+    /// Whether the grid waits for its first rows: true from construction until the first row page
+    /// lands, and again after a filter change drops every cached page. Polls and scroll loads keep
+    /// it false, because cached rows stay on screen while they reload. The grid exposes this to
+    /// its loading overlay.
+    Signal<Boolean> loading() {
+        return loading.asReadonly();
+    }
+
+    /// Runs on the UI thread when a row page lands: a loaded page ends the initial wait, then
+    /// shares the failure reporting and refresh with the count.
+    private void rowsSettled(PageQuery key, List<TripRow> value, RuntimeException failure) {
+        if (failure == null) {
+            rowsLoaded = true;
+        }
+        settled(key, value, failure);
+    }
+
     /// Runs on the UI thread when a row page or a count lands: reports a failure once per distinct
     /// message and refreshes the provider, so push delivers what the cache now holds.
     private void settled(Object key, Object value, RuntimeException failure) {
@@ -242,7 +272,15 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
         } else {
             report(failure);
         }
+        updateLoading();
         refreshAll();
+    }
+
+    /// Re-evaluates the overlay from the caches' own loading state: it covers the grid only while
+    /// no rows have landed yet and a load is still running, so a poll or a scroll load never
+    /// blurs rows that are already on screen.
+    private void updateLoading() {
+        loading.set(!rowsLoaded && (rows.isLoading() || counts.isLoading()));
     }
 
     private static String normalize(String value) {
