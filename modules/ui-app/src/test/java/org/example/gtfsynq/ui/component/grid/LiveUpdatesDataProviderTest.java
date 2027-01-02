@@ -2,26 +2,49 @@ package org.example.gtfsynq.ui.component.grid;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.QuerySortOrder;
 import com.vaadin.flow.data.provider.SortDirection;
 import java.util.List;
+import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.PagedResult;
 import org.example.gtfsynq.ui.data.TripRow;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/// The live provider's side of the async contract: fetch and size answer from the cache and
+/// schedule their backend query instead of blocking, a poll serves stale rows while it reloads,
+/// and the count keeps its TTL.
 class LiveUpdatesDataProviderTest {
 
+    private final ManualExecutor executor = new ManualExecutor();
     private final FakeSource client = new FakeSource();
-    private final LiveUpdatesDataProvider provider =
-            new LiveUpdatesDataProvider(client, "lastSeenAt", SortDirection.DESCENDING, message -> message);
+    private final LiveUpdatesDataProvider provider = new LiveUpdatesDataProvider(
+            client, "lastSeenAt", SortDirection.DESCENDING, message -> message, executor, () -> true);
+
+    @BeforeEach
+    void noUiCurrent() {
+        // A landed load delivers through UI.access only when a UI is current; these tests read the
+        // cache through the provider instead.
+        UI.setCurrent(null);
+    }
 
     @Test
     void loadsOnePageOfTripsAndCountsThem() {
+        assertThat(provider.size(query(0, 25)))
+                .as("the count is scheduled, not blocking")
+                .isEqualTo(0);
+        executor.runAll();
         assertThat(provider.size(query(0, 25))).isEqualTo(2);
-        assertThat(provider.fetch(query(0, 25)).count()).isEqualTo(2);
+
+        assertThat(provider.fetch(query(0, 25)).toList())
+                .as("the row page loads in the background too")
+                .isEmpty();
+        executor.runAll();
+        assertThat(provider.fetch(query(0, 25)).toList()).hasSize(2);
 
         assertThat(client.lastQuery.sort()).isEqualTo("lastSeenAt");
         assertThat(client.lastQuery.descending()).isTrue();
@@ -31,7 +54,8 @@ class LiveUpdatesDataProviderTest {
 
     @Test
     void pagesByTheRequestedOffset() {
-        provider.fetch(query(50, 25)).count();
+        provider.fetch(query(50, 25));
+        executor.runAll();
 
         assertThat(client.lastQuery.page()).isEqualTo(2);
         assertThat(client.lastQuery.size()).isEqualTo(25);
@@ -39,6 +63,8 @@ class LiveUpdatesDataProviderTest {
 
     @Test
     void usesTheTripUpdateIdAsStableRowIdentityAcrossRefreshes() {
+        provider.fetch(query(0, 25));
+        executor.runAll();
         var before = provider.fetch(query(0, 25)).findFirst().orElseThrow();
         var after = before.withCurrentDelay(240);
 
@@ -52,7 +78,8 @@ class LiveUpdatesDataProviderTest {
     void passesTheSearchTermToTheBackend() {
         provider.setSearch("12ab");
 
-        provider.fetch(query(0, 25)).count();
+        provider.fetch(query(0, 25));
+        executor.runAll();
 
         assertThat(client.lastQuery.search())
                 .as("the backend does the filtering, not the grid")
@@ -63,7 +90,8 @@ class LiveUpdatesDataProviderTest {
     void passesTheAgencyFilterToTheBackend() {
         provider.setAgency("Verkehrsgemeinschaft Osnabrück");
 
-        provider.fetch(query(0, 25)).count();
+        provider.fetch(query(0, 25));
+        executor.runAll();
 
         assertThat(client.lastQuery.agency()).isEqualTo("Verkehrsgemeinschaft Osnabrück");
     }
@@ -73,7 +101,8 @@ class LiveUpdatesDataProviderTest {
         provider.setRoute("221");
         provider.setRouteType(3);
 
-        provider.fetch(query(0, 25)).count();
+        provider.fetch(query(0, 25));
+        executor.runAll();
 
         assertThat(client.lastQuery.route()).isEqualTo("221");
         assertThat(client.lastQuery.routeType()).isEqualTo(3);
@@ -82,19 +111,26 @@ class LiveUpdatesDataProviderTest {
     @Test
     void countsOncePerFilterCombination() {
         provider.size(query(0, 25));
+        executor.runAll();
         provider.size(query(25, 25));
-        assertThat(client.calls)
+        assertThat(executor.pending())
                 .as("the count does not depend on the page offset")
-                .isEqualTo(1);
+                .isEqualTo(0);
+        assertThat(client.calls).isEqualTo(1);
 
         provider.setRouteType(3);
         provider.size(query(0, 25));
-        assertThat(client.calls).as("a changed filter needs a fresh count").isEqualTo(2);
+        assertThat(executor.pending())
+                .as("a changed filter needs a fresh count")
+                .isEqualTo(1);
+        executor.runAll();
+        assertThat(client.calls).isEqualTo(2);
     }
 
     @Test
     void doesNotCountARowPage() {
-        provider.fetch(query(0, 25)).count();
+        provider.fetch(query(0, 25));
+        executor.runAll();
 
         assertThat(client.calls).isEqualTo(1);
         assertThat(client.lastCount)
@@ -105,8 +141,61 @@ class LiveUpdatesDataProviderTest {
     @Test
     void countsTheSizeQuery() {
         provider.size(query(0, 25));
+        executor.runAll();
 
         assertThat(client.lastCount).isTrue();
+    }
+
+    @Test
+    void servesStaleRowsWhileAPollReloads() {
+        provider.fetch(query(0, 25));
+        executor.runAll();
+        var stale = provider.fetch(query(0, 25)).toList();
+
+        client.bump();
+        provider.markDirty();
+
+        assertThat(provider.fetch(query(0, 25)).toList())
+                .as("the stale rows stay on screen during the reload")
+                .isEqualTo(stale);
+        assertThat(executor.pending()).isEqualTo(1);
+
+        executor.runAll();
+
+        assertThat(provider.fetch(query(0, 25)).toList())
+                .as("the fresh rows replace them when the load lands")
+                .isNotEqualTo(stale);
+    }
+
+    @Test
+    void doesNotRetryAFailedPageUntilMarkDirty() {
+        client.failing = true;
+
+        assertThat(provider.fetch(query(0, 25)).toList()).isEmpty();
+        executor.runAll();
+
+        assertThat(provider.fetch(query(0, 25)).toList())
+                .as("the failure is not retried on every fetch")
+                .isEmpty();
+        assertThat(executor.pending()).isEqualTo(0);
+
+        provider.markDirty();
+
+        assertThat(provider.fetch(query(0, 25)).toList()).isEmpty();
+        assertThat(executor.pending()).as("a poll retries the failed page").isEqualTo(1);
+    }
+
+    @Test
+    void dropsALateAnswerAfterAFilterChange() {
+        provider.fetch(query(0, 25));
+        provider.setSearch("12ab");
+        executor.runAll();
+
+        assertThat(provider.fetch(query(0, 25)).toList())
+                .as("the old filter's answer is dropped, not served under the new one")
+                .isEmpty();
+        executor.runAll();
+        assertThat(client.lastQuery.search()).isEqualTo("12ab");
     }
 
     private static Query<TripRow, Void> query(int offset, int limit) {
@@ -116,6 +205,8 @@ class LiveUpdatesDataProviderTest {
     private static final class FakeSource implements LiveTripSource {
 
         private int calls;
+        private int version;
+        private boolean failing;
         private PageQuery lastQuery;
         private boolean lastCount;
 
@@ -124,8 +215,15 @@ class LiveUpdatesDataProviderTest {
             calls++;
             lastQuery = query;
             lastCount = count;
-            var items = List.of(TripRow.stub(10), TripRow.stub(20));
+            if (failing) {
+                throw new DataAccessException("broken", null);
+            }
+            var items = List.of(TripRow.stub(10 + version * 100), TripRow.stub(20 + version * 100));
             return new PagedResult<>(items, items.size());
+        }
+
+        void bump() {
+            version++;
         }
 
         @Override

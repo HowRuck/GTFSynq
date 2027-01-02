@@ -4,21 +4,25 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.data.provider.AbstractBackEndDataProvider;
 import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.provider.SortDirection;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Stream;
-import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.LiveTripSource;
 import org.example.gtfsynq.ui.data.PageQuery;
 import org.example.gtfsynq.ui.data.TripRow;
 
 /// Lazy server-side data provider for the live trip table.
 ///
-/// The grid asks for one page at a time, so only the visible trips are held in memory. Trips are
-/// identified by their {@code trip_update_id}, which stays stable across polls even though every
-/// field of the row (the feed timestamp, the last-seen time) changes. That lets a poll refresh the
-/// rows without dropping the open trip detail panel.
+/// Like {@link LazyGrid}, the fetch and size callbacks run on the request thread while the session
+/// lock is held, so they answer from {@link AsyncPageCache} pages and never call the backend; the
+/// page and count queries run on a background thread and refresh the provider through
+/// {@code UI.access} when they land. Trips are identified by their {@code trip_update_id}, which
+/// stays stable across polls even though every field of the row (the feed timestamp, the last-seen
+/// time) changes. That lets a poll refresh the rows without dropping the open trip detail panel.
 final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow, Void> {
 
     /// How long a total is reused before it is counted again. The count is the expensive half of a
@@ -26,10 +30,17 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
     /// a poll reuses it and a few minutes of drift in a scrollbar is worth one query less per poll.
     private static final long COUNT_TTL_NANOS = TimeUnit.MINUTES.toNanos(2);
 
+    /// A counted total with the moment it was counted, for the TTL check in {@link #sizeInBackEnd}.
+    private record CountedTotal(long total, long countedAtNanos) {}
+
     private final LiveTripSource source;
     private final String defaultSort;
     private final SortDirection defaultDirection;
     private final Function<String, String> errorMessage;
+    private final BooleanSupplier attached;
+
+    private final AsyncPageCache<PageQuery, List<TripRow>> rows;
+    private final AsyncPageCache<CountKey, CountedTotal> counts;
 
     private String feedId;
     private String search;
@@ -37,19 +48,25 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
     private String route;
     private Integer routeType;
     private String lastError;
-    private CountKey countKey;
-    private long total = -1;
-    private long countedAt;
 
+    /// @param executor where the page and count queries run; a test passes one that runs them on
+    ///     the calling thread
+    /// @param attached whether the grid is still attached, so a load that lands after a navigation
+    ///     stays quiet instead of notifying on a view that is no longer shown
     LiveUpdatesDataProvider(
             LiveTripSource source,
             String defaultSort,
             SortDirection defaultDirection,
-            Function<String, String> errorMessage) {
+            Function<String, String> errorMessage,
+            Executor executor,
+            BooleanSupplier attached) {
         this.source = source;
         this.defaultSort = defaultSort;
         this.defaultDirection = defaultDirection;
         this.errorMessage = errorMessage;
+        this.attached = attached;
+        this.rows = new AsyncPageCache<>(key -> source.tripUpdates(key, false).items(), executor, this::settled);
+        this.counts = new AsyncPageCache<>(this::count, executor, this::settled);
     }
 
     /// Applies a feed filter; returns whether it changed.
@@ -85,7 +102,7 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
         return true;
     }
 
-    /// Applies a GTFS route-type filter; returns whether it changed.
+    /// Applies a GTFS route-type filter; {@code null} means all types. Returns whether it changed.
     boolean setRouteType(Integer value) {
         if (Objects.equals(routeType, value)) {
             return false;
@@ -107,11 +124,23 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
         return true;
     }
 
-    /// Drops the cached count, so a changed filter combination is counted again.
+    /// Drops every cached row and count, so a changed filter combination starts over.
     void invalidate() {
-        countKey = null;
-        total = -1;
-        countedAt = 0;
+        rows.invalidate();
+        counts.invalidate();
+    }
+
+    /// Marks the cached rows stale so a poll reloads them in the background without blanking the
+    /// grid, and lets a failed count be retried; a count inside its TTL is still served as is.
+    void markDirty() {
+        rows.markDirty();
+        counts.retryFailed();
+    }
+
+    /// Reloads the rows like a poll and recounts, for the user's explicit refresh button.
+    void recount() {
+        rows.markDirty();
+        counts.markDirty();
     }
 
     @Override
@@ -121,41 +150,51 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
 
     @Override
     protected Stream<TripRow> fetchFromBackEnd(Query<TripRow, Void> query) {
-        try {
-            // The row page never counts: the total belongs to the size query, so a filter change
-            // costs one count instead of one per query and a poll costs none at all.
-            var result = source.tripUpdates(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)), false);
-            lastError = null;
-            return result.items().stream();
-        } catch (DataAccessException e) {
-            report(e);
-            return Stream.empty();
-        }
+        // The row page never counts: the total belongs to the size query, so a filter change costs
+        // one count instead of one per query and a poll costs none at all.
+        var items = rows.get(pageQuery(query, query.getOffset(), Math.max(query.getLimit(), 1)));
+        return items == null ? Stream.empty() : items.stream();
     }
 
     /// Counts with a one-row page and reads its total, so the grid never transfers a full page just
     /// to display the scrollbar.
     ///
-    /// The total is reused across polls and only re-counted when the filters change or after
-    /// {@link #COUNT_TTL_NANOS}, because an exact count over millions of live trips is the costly
-    /// half of the query and moves slowly.
+    /// The total is reused across polls and only re-counted when the filters change, an explicit
+    /// refresh marks it dirty, or after {@link #COUNT_TTL_NANOS}, because an exact count over
+    /// millions of live trips is the costly half of the query and moves slowly. While a count runs,
+    /// the previous total keeps the scrollbar stable.
     @Override
     protected int sizeInBackEnd(Query<TripRow, Void> query) {
         var key = countKey(query);
-        var expired = countedAt == 0 || System.nanoTime() - countedAt > COUNT_TTL_NANOS;
-        if (total < 0 || !key.equals(countKey) || expired) {
-            try {
-                var oneRow = source.tripUpdates(pageQuery(query, 0, 1), true);
-                total = oneRow.total();
-                countKey = key;
-                countedAt = System.nanoTime();
-                lastError = null;
-            } catch (DataAccessException e) {
-                report(e);
-                return 0;
-            }
+        var counted = counts.get(key);
+        if (counted == null) {
+            return 0;
         }
-        return (int) Math.min(total, Integer.MAX_VALUE);
+        if (System.nanoTime() - counted.countedAtNanos() >= COUNT_TTL_NANOS) {
+            counts.reload(key);
+        }
+        return (int) Math.min(counted.total(), Integer.MAX_VALUE);
+    }
+
+    private CountedTotal count(CountKey key) {
+        var result = source.tripUpdates(countQuery(key), true);
+        return new CountedTotal(result.total(), System.nanoTime());
+    }
+
+    private PageQuery countQuery(CountKey key) {
+        return new PageQuery(
+                key.feedId(),
+                key.search(),
+                key.agency(),
+                key.route(),
+                key.routeType(),
+                null,
+                null,
+                null,
+                0,
+                1,
+                key.sort(),
+                key.descending());
     }
 
     private PageQuery pageQuery(Query<TripRow, Void> query, long offset, int size) {
@@ -192,11 +231,25 @@ final class LiveUpdatesDataProvider extends AbstractBackEndDataProvider<TripRow,
                 page.descending());
     }
 
+    /// Runs on the UI thread when a row page or a count lands: reports a failure once per distinct
+    /// message and refreshes the provider, so push delivers what the cache now holds.
+    private void settled(Object key, Object value, RuntimeException failure) {
+        if (!attached.getAsBoolean()) {
+            return;
+        }
+        if (failure == null) {
+            lastError = null;
+        } else {
+            report(failure);
+        }
+        refreshAll();
+    }
+
     private static String normalize(String value) {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private void report(DataAccessException e) {
+    private void report(RuntimeException e) {
         // Polling views would otherwise repeat the same notification every interval.
         var message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         if (!message.equals(lastError)) {

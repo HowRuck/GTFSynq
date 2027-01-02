@@ -44,7 +44,13 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
         // Resolve translations while the component is constructed on the UI thread; the data
         // provider and component renderers can run during a fetch, where VaadinService is absent.
         loadErrorPattern = getTranslation("grid.error.load", "{0}");
-        provider = new LiveUpdatesDataProvider(source, defaultSort, defaultDirection, this::errorMessage);
+        provider = new LiveUpdatesDataProvider(
+                source,
+                defaultSort,
+                defaultDirection,
+                this::errorMessage,
+                BackgroundLoads.executor(),
+                this::isAttached);
 
         // Rows open the trip detail pane, so they read as clickable.
         addClassName("live-trips");
@@ -218,16 +224,18 @@ public class LiveUpdatesGrid extends ConsoleGrid<TripRow> {
 
     /// Reloads the current page, keeping the open trip marked.
     ///
-    /// The cached total survives a poll: re-counting millions of live trips every minute is the
-    /// expensive half of the query and the number barely moves. A filter change drops it on its own,
-    /// and {@link #reload()} drops it for an explicit refresh.
+    /// The cached rows stay on screen while the reload runs in the background, and the cached
+    /// total survives a poll: re-counting millions of live trips every minute is the expensive
+    /// half of the query and the number barely moves. A filter change drops both on its own, and
+    /// {@link #reload()} recounts for an explicit refresh.
     public void refresh() {
+        provider.markDirty();
         provider.refreshAll();
     }
 
     /// Reloads the current page and counts it again, for the user's refresh button.
     public void reload() {
-        provider.invalidate();
+        provider.recount();
         provider.refreshAll();
     }
 

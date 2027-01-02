@@ -35,29 +35,27 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
 
     private Registration pollRegistration;
 
-    private String kind;
+    /// Read by the grid's page loader on a background thread, so volatile.
+    private volatile String kind;
 
     private int pollIntervalMs = POLL_INTERVAL_MS;
 
     @Inject
     public FeedsView(GtfsQueryClient client) {
         table = new LazyGrid<StaticFeed>(
-                query -> {
-                    var page = client.staticFeeds(
-                            query.page(),
-                            query.size(),
-                            true,
-                            query.feedId(),
-                            query.search(),
-                            kind,
-                            query.sort(),
-                            query.direction());
-                    trackActiveIngestions(page);
-                    return page;
-                },
+                query -> client.staticFeeds(
+                        query.page(),
+                        query.size(),
+                        true,
+                        query.feedId(),
+                        query.search(),
+                        kind,
+                        query.sort(),
+                        query.direction()),
                 "loadedAt",
                 SortDirection.DESCENDING,
-                Columns::feeds);
+                Columns::feeds,
+                this::trackActiveIngestions);
         var feed = Filters.feed(client::feedIds, getTranslation("filter.feed.placeholder"), table::setFeedId);
         var kindFilter = Filters.kind(
                 getTranslation("filter.kind.placeholder"), value -> getTranslation("feed.kind." + value), value -> {
@@ -77,7 +75,7 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
         var ui = attachEvent.getUI();
         ui.setPollInterval(pollIntervalMs);
         pollRegistration = ui.addPollListener(event -> {
-            table.refresh();
+            table.reload();
             lastRefresh.markRefreshed();
         });
     }
@@ -99,8 +97,8 @@ public class FeedsView extends VerticalLayout implements HasDynamicTitle {
 
     /// Narrows the poll interval while any loaded feed is mid-ingestion and restores the slow
     /// cadence once none is. Only the loaded page is inspected, so a run on another page keeps
-    /// the slow cadence until it scrolls into view. Runs on the request thread that fetched the
-    /// page, which holds the session lock, so the UI may be touched directly.
+    /// the slow cadence until it scrolls into view. Runs on the UI thread from the grid's page
+    /// hook, so the UI may be touched directly.
     ///
     /// @param page page the grid just loaded
     private void trackActiveIngestions(PagedResult<StaticFeed> page) {

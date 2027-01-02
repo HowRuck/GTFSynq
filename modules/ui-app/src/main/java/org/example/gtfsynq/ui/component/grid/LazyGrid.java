@@ -8,26 +8,32 @@ import com.vaadin.flow.data.provider.SortDirection;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.example.gtfsynq.ui.data.ClusterSizeFilter;
-import org.example.gtfsynq.ui.data.DataAccessException;
 import org.example.gtfsynq.ui.data.PageLoader;
 import org.example.gtfsynq.ui.data.PageQuery;
+import org.example.gtfsynq.ui.data.PagedResult;
+import org.example.gtfsynq.ui.support.BackgroundLoads;
 
 /// A server-backed grid that loads rows lazily through Vaadin's callback data provider.
 ///
-/// The grid asks the backend for a window of rows as the user scrolls or changes sorting, so only
-/// the visible slice is ever held in memory. Totals are not needed for this; the grid stops asking
-/// when the backend returns an empty page.
+/// The fetch callback runs on the request thread while the session lock is held, so it never
+/// calls the backend: it answers from an {@link AsyncPageCache}, which runs the page query on a
+/// background thread and refreshes the provider through {@code UI.access} when the page lands.
+/// Navigation therefore returns with a grid that fills in over push instead of holding the
+/// session lock for the whole query. Totals are not needed for this; the grid stops asking when
+/// the backend returns an empty page.
 public class LazyGrid<T> extends ConsoleGrid<T> {
 
     private static final int MIN_SEARCH_LENGTH = 3;
 
-    private final PageLoader<T> loader;
+    private final AsyncPageCache<PageQuery, PagedResult<T>> pages;
     private final String defaultSort;
     private final SortDirection defaultDirection;
     private final String loadErrorPattern;
+    private final Consumer<PagedResult<T>> onPageLoaded;
 
     private String feedId;
     private String search;
@@ -42,12 +48,37 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
             String defaultSort,
             SortDirection defaultDirection,
             Consumer<Grid<T>> columnConfigurer) {
+        this(loader, defaultSort, defaultDirection, columnConfigurer, _ -> {});
+    }
+
+    /// @param onPageLoaded runs on the UI thread after each page that loaded successfully; a view
+    ///     that reacts to the loaded rows (the feeds view's ingestion cadence, for example) hooks
+    ///     here instead of inside the loader, which now runs on a background thread
+    public LazyGrid(
+            PageLoader<T> loader,
+            String defaultSort,
+            SortDirection defaultDirection,
+            Consumer<Grid<T>> columnConfigurer,
+            Consumer<PagedResult<T>> onPageLoaded) {
+        this(loader, defaultSort, defaultDirection, columnConfigurer, onPageLoaded, BackgroundLoads.executor());
+    }
+
+    /// @param executor where the page queries run; a test passes one that runs them on the calling
+    ///     thread
+    LazyGrid(
+            PageLoader<T> loader,
+            String defaultSort,
+            SortDirection defaultDirection,
+            Consumer<Grid<T>> columnConfigurer,
+            Consumer<PagedResult<T>> onPageLoaded,
+            Executor executor) {
         super(columnConfigurer);
-        this.loader = loader;
         this.defaultSort = defaultSort;
         this.defaultDirection = defaultDirection;
-        // Resolve the localised pattern on the UI thread; fetch() may run during a backend load.
+        this.onPageLoaded = onPageLoaded;
+        // Resolve the localised pattern on the UI thread; the settled callback may run during a push.
         this.loadErrorPattern = getTranslation("grid.error.load", "{0}");
+        this.pages = new AsyncPageCache<>(loader::load, executor, this::onPageSettled);
 
         setItems(this::fetch);
         getColumns().stream()
@@ -113,12 +144,32 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         refresh();
     }
 
-    /// Reloads the grid from the backend.
+    /// Reloads after a filter change: drops every cached page, so the grid refills from the
+    /// backend under the new filter.
     public void refresh() {
+        pages.invalidate();
+        getDataProvider().refreshAll();
+    }
+
+    /// Reloads after a poll: keeps the cached pages on screen and reloads them in the background.
+    public void reload() {
+        pages.markDirty();
         getDataProvider().refreshAll();
     }
 
     private Stream<T> fetch(Query<T, Void> query) {
+        var key = pageQuery(query);
+        var page = pages.get(key);
+        if (page == null) {
+            return Stream.empty();
+        }
+        // Read one page ahead, so a scroll usually hits the cache instead of waiting for a load.
+        pages.get(nextPage(key));
+        return page.items().stream();
+    }
+
+    /// The page request a fetch asks for, with the grid's current filters applied.
+    private PageQuery pageQuery(Query<T, Void> query) {
         var order = query.getSortOrders().stream().findFirst().orElse(null);
         var sortKey = order == null ? defaultSort : order.getSorted();
         var descending = order == null
@@ -128,32 +179,55 @@ public class LazyGrid<T> extends ConsoleGrid<T> {
         var size = Math.max(query.getLimit(), 1);
         var page = query.getOffset() / size;
 
-        try {
-            var items = loader.load(new PageQuery(
-                            feedId,
-                            search == null ? "" : search,
-                            null,
-                            null,
-                            routeType,
-                            directionId,
-                            locationType,
-                            clusterSize,
-                            page,
-                            size,
-                            sortKey,
-                            descending))
-                    .items();
+        return new PageQuery(
+                feedId,
+                search == null ? "" : search,
+                null,
+                null,
+                routeType,
+                directionId,
+                locationType,
+                clusterSize,
+                page,
+                size,
+                sortKey,
+                descending);
+    }
+
+    private static PageQuery nextPage(PageQuery key) {
+        return new PageQuery(
+                key.feedId(),
+                key.search(),
+                key.agency(),
+                key.route(),
+                key.routeType(),
+                key.directionId(),
+                key.locationType(),
+                key.clusterSize(),
+                key.page() + 1,
+                key.size(),
+                key.sort(),
+                key.descending());
+    }
+
+    /// Runs on the UI thread when a page load lands: refreshes the provider so push delivers the
+    /// rows, hands a loaded page to the view's hook, and reports a failure once per distinct
+    /// message.
+    private void onPageSettled(PageQuery key, PagedResult<T> page, RuntimeException failure) {
+        if (!isAttached()) {
+            return;
+        }
+        if (failure == null) {
             lastError = null;
-            return items.stream();
-        } catch (DataAccessException e) {
-            // Polling views would otherwise repeat the same notification every interval.
-            var message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            onPageLoaded.accept(page);
+        } else {
+            var message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             if (!message.equals(lastError)) {
                 lastError = message;
                 Notification.show(
                         MessageFormat.format(loadErrorPattern, message), 5000, Notification.Position.BOTTOM_END);
             }
-            return Stream.empty();
         }
+        getDataProvider().refreshAll();
     }
 }
